@@ -1,0 +1,49 @@
+name: Rewrite checks
+
+on:
+  push:
+    paths: ["rewrite/backend/**", "rewrite/frontend/**", "rewrite/scripts/**", ".github/workflows/rewrite-ci.yml"]
+  pull_request:
+    paths: ["rewrite/backend/**", "rewrite/frontend/**", "rewrite/scripts/**", ".github/workflows/rewrite-ci.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rewrite/backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: docker pull postgres:17-alpine
+      - run: bash ../scripts/check-f0.sh
+      - run: docker pull postgres:16
+      - run: bash ../scripts/check-compose-f0.sh
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rewrite/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: rewrite/frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: rewrite/frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - run: pnpm run build

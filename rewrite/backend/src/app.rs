@@ -1,0 +1,197 @@
+use std::sync::Arc;
+
+use axum::{Router, middleware, routing::get};
+use sqlx::PgPool;
+
+use crate::{
+    modules::system::transport,
+    shared::observability::{Metrics, request_context},
+};
+
+#[derive(Clone)]
+pub struct AppState {
+    pub pool: PgPool,
+    pub environment: Arc<str>,
+    pub metrics: Arc<Metrics>,
+    pub metrics_token: Option<Arc<str>>,
+}
+
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/health/live", get(transport::live))
+        .route("/health/ready", get(transport::ready))
+        .route("/internal/metrics", get(transport::metrics))
+        .fallback(transport::not_found)
+        .method_not_allowed_fallback(transport::method_not_allowed)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            request_context,
+        ))
+        .with_state(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::StatusCode;
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+    use serde_json::Value;
+    use tower::ServiceExt;
+    use uuid::Uuid;
+
+    fn app_with_token(token: Option<&str>) -> Router {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(std::time::Duration::from_millis(50))
+            .connect_lazy("postgres://test:test@127.0.0.1:1/test")
+            .expect("synthetic URL");
+        router(AppState {
+            pool,
+            environment: Arc::from("test"),
+            metrics: Arc::default(),
+            metrics_token: token.map(Arc::from),
+        })
+    }
+
+    fn app() -> Router {
+        app_with_token(None)
+    }
+
+    #[tokio::test]
+    async fn metrics_require_token_and_never_include_request_identifiers() {
+        let token = "synthetic_token_12345678901234567890";
+        let app = app_with_token(Some(token));
+        let rejected = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/internal/metrics")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(rejected.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(rejected.headers()["www-authenticate"], "Bearer");
+        let valid = app
+            .oneshot(
+                Request::builder()
+                    .uri("/internal/metrics?token=do-not-record")
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(valid.status(), StatusCode::OK);
+        let body = valid.into_body().collect().await.unwrap().to_bytes();
+        let text = std::str::from_utf8(&body).unwrap();
+        assert!(text.contains("http_server_requests_total 1\n"));
+        assert!(text.contains("http_server_request_duration_seconds_count 1\n"));
+        assert!(!text.contains("do-not-record") && !text.contains(token));
+        let disabled = app_with_token(None)
+            .oneshot(
+                Request::builder()
+                    .uri("/internal/metrics")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(disabled.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn live_has_matching_request_id() {
+        let response = app()
+            .oneshot(
+                Request::builder()
+                    .uri("/health/live")
+                    .header("x-request-id", "00000000-0000-4000-8000-000000000001")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()["x-request-id"],
+            "00000000-0000-4000-8000-000000000001"
+        );
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let json: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            json["meta"]["requestId"],
+            "00000000-0000-4000-8000-000000000001"
+        );
+    }
+
+    #[tokio::test]
+    async fn readiness_failure_is_safe_and_bounded() {
+        let response = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            app().oneshot(
+                Request::builder()
+                    .uri("/health/ready")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body = String::from_utf8(bytes.to_vec()).unwrap();
+        assert!(body.contains("SERVICE_UNAVAILABLE"));
+        assert!(!body.contains("postgres://"));
+    }
+
+    #[tokio::test]
+    async fn unknown_route_is_safe() {
+        let response = app()
+            .oneshot(
+                Request::builder()
+                    .uri("/unknown")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert!(response.headers().contains_key("x-request-id"));
+    }
+
+    #[tokio::test]
+    async fn untrusted_request_id_is_replaced() {
+        let response = app()
+            .oneshot(
+                Request::builder()
+                    .uri("/health/live")
+                    .header("x-request-id", "untrusted-user-value")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let id = response.headers()["x-request-id"].to_str().unwrap();
+        assert!(Uuid::parse_str(id).is_ok());
+        assert_ne!(id, "untrusted-user-value");
+    }
+
+    #[tokio::test]
+    async fn unsupported_method_has_allow_header() {
+        let response = app()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/health/live")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(response.headers()["allow"], "GET, HEAD");
+    }
+}

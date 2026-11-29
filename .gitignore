@@ -46,3 +46,7 @@ scripts/update-valid-from-2025-08-28.ts
 
 # db migration export files (keep .gitkeep, ignore actual JSON dumps)
 scripts/export-data/*.json
+
+# Local database backups may contain personal data and account credentials
+/docs/data/
+/.pnpm-store/

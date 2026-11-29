@@ -1,0 +1,17 @@
+---
+name: sigap-backend-module
+description: Merancang atau mengubah modul backend Rust SIGAP, dari aturan domain dan otorisasi hingga transaksi, API dan pengujian yang relevan.
+---
+
+# Modul backend SIGAP
+
+Baca `rewrite/docs/decisions.md`, `architecture.md`, `engineering.md`, `api-response-standard.md`, `observability.md`, `access-matrix.md`, dan backlog slice terkait. Gunakan `sigap-legacy-analysis` saat perlu menelusuri legacy dan `sigap-api-contract` untuk kontrak API; jangan mengasumsikan stack atau folder yang belum ada sudah berjalan.
+
+Sebelum implementasi, petakan setiap tanggung jawab ke lokasi di `architecture.md` dan periksa file aktual. Pertahankan `main.rs` untuk bootstrap, `app.rs` untuk perakitan, dan `config.rs` untuk konfigurasi; letakkan logging, tracing dan metrics yang memang dibutuhkan di `shared/observability`, serta kode domain pada modul pemilik sesuai batas yang disepakati. Pindahkan kode yang salah tempat bila termasuk cakupan pekerjaan, tanpa mengubah perilaku; jangan membuat folder kosong atau lapisan passthrough. Jika ada alasan konkret untuk berbeda, dokumentasikan dan selaraskan arsitektur, bukan diam-diam menyimpang.
+
+1. Tentukan aktor, use case, batas domain, input/output, permission putra/putri dan asrama, serta aturan yang telah disetujui. Pisahkan hal yang perlu keputusan.
+2. Tentukan data dan invariant, identitas, waktu Jakarta, transaksi dan concurrency. Buat atau ubah migrasi berversi bila dibutuhkan; periksa dampak data lama dan rollback. Gunakan DB uji terisolasi.
+3. Implementasikan validasi pada batas, use case, query terparameterisasi, dan handler/API sesuai tanggung jawab `architecture.md`; hindari lapisan passthrough. Aktor berasal dari autentikasi server, bukan input client.
+4. Terapkan batas domain/application/infrastructure/transport; response mengikuti standar. Tambahkan log/trace/metrics dan audit sesuai risiko, tanpa data sensitif dan dengan isolasi side effect. Verifikasi aturan, otorisasi silang, transaksi dan kegagalan yang relevan, lalu perbarui kontrak dan status berdasarkan bukti.
+
+Urutan ini panduan; sesuaikan dengan perubahan kecil. Jangan menandai vertical slice selesai jika UI, integrasi atau pengujian yang diminta belum ada.

@@ -1,0 +1,12 @@
+---
+name: sigap-quality
+description: Memverifikasi kualitas, logging, keamanan dan penyelesaian perubahan rewrite SIGAP berdasarkan risiko dan bukti yang tersedia.
+---
+
+# Verifikasi SIGAP
+
+Baca `rewrite/docs/engineering.md`, `rewrite/docs/product-and-security.md` dan `rewrite/docs/verification.md`; untuk API dan telemetry baca `api-response-standard.md`, `observability.md`, `activity-audit-design.md` dan `access-matrix.md` sesuai relevansi. Pilih pemeriksaan yang relevan untuk perubahan: aturan, akses server lintas cakupan, transaksi/DB, API, UI, log, migrasi atau shadow. Gunakan data sintetis dan uji hasil nyata; jangan menambah tes yang hanya mencerminkan kode.
+
+Periksa response/status/pagination bila relevan, structured logging/tracing/metrics dan redaksi, audit terpisah dari telemetry, akses lintas scope, tidak ada secret/PII, error aman, tidak ada side effect eksternal tak disengaja, serta konfigurasi tidak fallback ke produksi. Jalankan perintah yang tersedia sesuai lingkungan. Catat apa yang lulus, gagal atau tidak dapat dijalankan beserta penyebab; hanya tandai slice selesai jika definition of done dan bukti terpenuhi. Jangan mengubah produksi saat memverifikasi.
+
+Periksa penempatan kode dan arah dependensi terhadap `architecture.md`, termasuk isi file, bukan hanya keberadaan folder. Periksa bahwa `main.rs`/`app.rs` tidak mengumpulkan tanggung jawab yang seharusnya menjadi modul, dan bahwa observability atau kode feature ditempatkan sesuai pemiliknya. Jika ada penyimpangan yang belum terselesaikan dalam cakupan slice, catat secara spesifik dan jangan tandai bagian itu selesai; tidak adanya folder kosong bukan penyimpangan.

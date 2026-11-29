@@ -1,0 +1,35 @@
+# Keputusan dan pertanyaan terbuka
+
+Keputusan pengguna terbaru mengungguli catatan ini. Catat perubahan bersama tanggal, sumber dan akibatnya; usulan tidak boleh ditulis sebagai keputusan final.
+
+## Disepakati
+
+- Satu repo, branch rewrite; sistem Rust backend dan React/Vite + shadcn/ui. PostgreSQL baru/terisolasi adalah arah desain, penempatan fisik bergantung kapasitas.
+- Rewrite menggunakan legacy sebagai acuan utama proses, aktor dan fitur; perbedaan yang telah diminta pengguna dan perbaikan yang disetujui tetap berlaku. **Tidak ada login santri**. Login berlaku bagi pengguna operasional sesuai kebutuhan/role legacy dan keputusan akses baru, bukan membuat akun santri. Identitas santri baru bersumber dari integrasi data anggota eksternal seperti di legacy.
+- Fokus akademik; asrama, fan, kelas tetap ada. Pengelolaan kependudukan dan kamar tidak termasuk; identitas santri minimum belum ditentukan.
+- Fitur dan riwayat lama dalam cakupan akademik serta keamanan dan UKS tersedia sebelum pindah. Data di luar cakupan tidak boleh dihapus berdasarkan asumsi.
+- Akses putra dan putri terpisah; pengguna tertentu dapat mengakses keduanya. Cakupan tambahan asrama/kelas perlu dirumuskan.
+- Keamanan mencatat waktu keluar dan kembali aktual; saat pengajar membuka absensi untuk periode yang terkait, pilihan awal mengikuti status izin karena santri berada di luar.
+- UKS mencatat keluhan, memungkinkan inap, dan mencatat waktu masuk serta kembali ke kamar secara manual. Saat pengajar membuka absensi untuk slot yang bersinggungan dengan periode UKS, pilihan awal mengikuti status izin; kunjungan tidak otomatis menyimpan absensi atau membuat izin belajar terpisah.
+- Setiap pengajar utama mempunyai satu pengganti yang ditetapkan dan satu pengganti hanya untuk satu pengajar utama. Keduanya dapat membuka jadwal yang sama, tetapi hanya pengisi pertama yang dapat mengisi absensi. Pengganti tidak menunggu konfirmasi petugas; ketika ia mengisi, pengganti hadir dan pengajar utama tidak hadir.
+- Keluhan dan catatan UKS rinci hanya dapat dilihat petugas UKS dan admin yang diberi hak khusus.
+- Status izin dari UKS atau keamanan menjadi pilihan awal saat pengajar melakukan absensi. Pengajar boleh mengubah pilihan sebelum menyimpan. Koreksi periode UKS/keamanan tidak otomatis mengubah absensi yang sudah tersimpan; koreksi absensi dilakukan petugas berwenang.
+- Menurut aturan operasional pengguna, pengajar pengganti tidak mungkin bentrok. Validasi integritas dan perilaku jika data legacy bertentangan dengan asumsi tersebut belum ditentukan; jangan menambahkan alur penanganan manual seolah sudah disetujui.
+- Pengguna mengonfirmasi nilai `attemptNumber = 2` pada data legacy memang disengaja dan bukan kesalahan. Pertahankan nilai historis; arti bisnis lengkap dan aturan untuk percobaan baru tetap perlu dipastikan tanpa menganggap nilainya salah.
+- Seluruh aktivitas terkait pengguna perlu tercatat dan dapat ditelusuri dalam sistem baru. Rincian tingkat aktivitas, retensi, hak akses dan kapasitas harus dirancang serta diuji; jangan menyimpan rahasia atau isi keluhan UKS dalam log.
+- ID internal entitas rewrite menggunakan UUID baru. ID legacy, termasuk CUID maupun UUID lama, disimpan sebagai acuan/mapping migrasi; relasi memakai UUID baru. NIS dan ID anggota tetap identifier bisnis/eksternal, bukan diganti menjadi UUID. Migrasi ulang harus menghasilkan mapping yang stabil.
+- Periode survei dan dauroh adalah **satu periode bersama**; periode kepengurusan berdiri sendiri dan tidak bergantung pada periode survei/dauroh.
+- Pengguna mengonfirmasi backup database di `docs/data/` mencakup seluruh riwayat yang perlu dipindahkan. Konfirmasi ini terkait cakupan riwayat database; keberadaan dan akses file fisik eksternal seperti video Google Drive tetap harus diverifikasi.
+- Shadow testing dengan monitoring; downtime migrasi yang dijadwalkan dapat diterima. Legacy tetap sumber utama sampai cutover.
+
+## Terbuka — jangan dijadikan perilaku final tanpa keputusan
+
+1. **Pengajar:** apa yang terjadi bila pengganti berhalangan atau data bertentangan dengan aturan tidak mungkin bentrok; koreksi setelah pengisian pertama, perubahan pasangan, onboarding pengajar tanpa pasangan. Default `ABSENT` legacy bukan bukti konfirmasi ketidakhadiran.
+2. **UKS:** batas waktu bersinggungan tepat pada awal/akhir slot, rawat inap lintas hari, koreksi dan pemberian hak khusus admin.
+3. **Keamanan:** pemetaan periode keluar ke slot pelajaran, rencana kembali, koreksi waktu dan penanganan keterlambatan.
+4. **Identitas dan akses:** field santri minimum dan penanganan gangguan integrasi anggota, migrasi akun operasional legacy dan detail login/sesi, matriks role dan cakupan, akses pengganti dan akses ke dua kelompok. Tidak ada login santri.
+5. **Migrasi:** kebijakan untuk data di luar cakupan, pengecualian kualitas, ketersediaan file fisik eksternal, integrasi konsumen dan jaminan rollback pasca-write. Backup database lokal dikonfirmasi pengguna mencakup seluruh riwayat.
+6. **Operasional:** kapasitas server, pengguna bersamaan, baseline dan target, jendela downtime, retensi backup dan observability.
+7. **Akademik:** kelulusan vs penyelesaian tes, percobaan, penghitungan nilai historis, hari operasional dan koreksi laporan.
+
+Tanyakan keputusan yang memblokir pekerjaan yang sedang dilakukan; lanjutkan bagian independen. Jangan memaksa keputusan dari daftar ini untuk pekerjaan yang tidak bergantung padanya. Simpan jawaban yang diperoleh di sini dan ubah spesifikasi/backlog terkait.

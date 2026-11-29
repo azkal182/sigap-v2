@@ -1,0 +1,57 @@
+name: sigap-rewrite-local
+
+services:
+  db-rewrite:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: sigap_rewrite_dev
+      POSTGRES_USER: sigap_rewrite_dev
+      POSTGRES_PASSWORD: ${SIGAP_REWRITE_DB_PASSWORD:?Set SIGAP_REWRITE_DB_PASSWORD in rewrite/.env}
+    ports:
+      - "127.0.0.1:${SIGAP_REWRITE_DB_PORT:-55432}:5432"
+    volumes:
+      - rewrite-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  db-legacy-copy:
+    profiles: [migration]
+    image: postgres:16
+    environment:
+      POSTGRES_DB: sigap_legacy_copy
+      POSTGRES_USER: sigap_legacy_copy
+      POSTGRES_PASSWORD: ${SIGAP_LEGACY_COPY_DB_PASSWORD:?Set SIGAP_LEGACY_COPY_DB_PASSWORD in rewrite/.env}
+    ports:
+      - "127.0.0.1:${SIGAP_LEGACY_COPY_DB_PORT:-55433}:5432"
+    volumes:
+      - legacy-copy-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  db-shadow:
+    profiles: [shadow]
+    image: postgres:16
+    environment:
+      POSTGRES_DB: sigap_shadow_test
+      POSTGRES_USER: sigap_shadow_test
+      POSTGRES_PASSWORD: ${SIGAP_SHADOW_DB_PASSWORD:?Set SIGAP_SHADOW_DB_PASSWORD in rewrite/.env}
+    ports:
+      - "127.0.0.1:${SIGAP_SHADOW_DB_PORT:-55434}:5432"
+    volumes:
+      - shadow-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  rewrite-db-data:
+  legacy-copy-db-data:
+  shadow-db-data:
