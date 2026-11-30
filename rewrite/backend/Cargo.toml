@@ -9,10 +9,12 @@ axum = "0.8.9"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 subtle = "2.6.1"
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "macros"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "macros", "uuid"] }
 time = { version = "0.3.55", features = ["formatting"] }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
 uuid = { version = "1.29.3", features = ["v4"] }
+bcrypt = "0.18.0"
+sha2 = "0.10.9"
 
 [dev-dependencies]
 http-body-util = "0.1.5"

@@ -1,0 +1,19 @@
+{
+  "name": "sigap-openapi-tools",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.21.0",
+  "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript openapi.yaml -o ../frontend/src/lib/api.generated.ts",
+    "check": "openapi-typescript openapi.yaml -o ../frontend/src/lib/api.generated.ts --check",
+    "check:runtime": "node verify-runtime.mjs",
+    "check:routes": "node check-routes.mjs"
+  },
+  "devDependencies": {
+    "ajv": "8.17.1",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "yaml": "2.8.1"
+  }
+}

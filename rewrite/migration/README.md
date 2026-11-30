@@ -1,5 +1,11 @@
 # Uji awal mapping ID dan transformasi migrasi
 
+## Rehearsal akun A0
+
+`bash rewrite/migration/rehearse-a0-users.sh docs/data/database_sigap_v2_29_11_2026.sql` membuat dua database baru dalam container PostgreSQL 16 tanpa jaringan dan memakai tmpfs. Runner memulihkan salinan backup, menyalin hanya akun/role ke staging target, menerapkan schema identity, menjalankan pemetaan dua kali, memeriksa data/relasi dan kestabilan UUID, lalu membuang container. Keluaran hanya angka agregat; jangan menampilkan log restore atau data/hash sumber. Nama database uji adalah `sigap_test`; ini bukan perlindungan cukup jika SQL dijalankan terpisah terhadap database lain, sehingga jalankan hanya melalui runner terisolasi.
+
+Pada snapshot yang diperiksa, 387 akun dan 9 role terpetakan, seluruhnya semula nonaktif, tanpa perubahan UUID pada replay; 9 kelompok username bertabrakan ditemukan. Pemeriksaan agregat menemukan 0 format/cost bcrypt di luar dukungan backend, 0 username lebih dari 255 byte, 0 username multibyte, dan 0 role hilang. [Simulasi aktivasi](a0-activation-rehearsal.sql) dalam transaksi sementara mengelompokkan 368 kandidat berdasarkan pemeriksaan identitas awal dan 19 akun yang ditahan, lalu rollback; tidak ada akun asli yang diaktifkan. Ini bukan persetujuan hak/aktivasi produksi, tidak membuktikan plaintext password atau permission, dan hanya berlaku untuk snapshot tersebut. Rekonsiliasi 19 akun, hak efektif, sumber terbaru dan prosedur cutover tetap diperlukan.
+
 Ini **bukan migrator rewrite, bukan schema final dan bukan bukti siap cutover**. Runner membuat container PostgreSQL baru menggunakan image lokal `postgres:16` secara default, tanpa jaringan dan port; data ditempatkan pada tmpfs berukuran terbatas. `SIGAP_REHEARSAL_IMAGE=postgres:17-alpine` dapat dipilih secara eksplisit untuk pengujian alternatif, tetapi tidak membuktikan hasil Compose PostgreSQL 16. Hanya menerima file SQL di `docs/data/` atau fixture sintetis dalam folder ini. Ia tidak menerima URL database dan tidak menghubungkan sistem aktif. Container hasil runner dihapus otomatis; hasil hanya angka agregat dan tidak ada file backup ditulis ke repo. Bila host/container mati mendadak, periksa container berlabel `sigap.migration-rehearsal=ephemeral` dan bersihkan hanya setelah memastikan target.
 
 Contoh urutan dari root repo, setelah Docker aktif dan image tersedia:

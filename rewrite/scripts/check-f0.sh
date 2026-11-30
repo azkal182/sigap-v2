@@ -36,15 +36,15 @@ for _ in 1 2; do
   SIGAP_ENV=test SIGAP_DATABASE_URL="postgres://sigap_test:synthetic_test_only@$db_address/sigap_test" \
     "$target_dir/debug/sigap-backend" migrate >"$work_dir/migrate.out" 2>"$work_dir/migrate.err"
 done
-count=$(docker exec "$container_id" psql -U sigap_test -d sigap_test -tAc 'SELECT count(*) FROM _sqlx_migrations WHERE success')
+count=$(docker exec "$container_id" psql -U sigap_test -d sigap_test -tAc 'SELECT count(*) FROM _sqlx_migrations WHERE success AND version = 20261129000000')
 [ "$count" = 1 ] || { printf 'Unexpected migration state.\n' >&2; exit 1; }
-checksum=$(docker exec "$container_id" psql -U sigap_test -d sigap_test -tAc "SELECT encode(checksum, 'hex') FROM _sqlx_migrations")
-docker exec "$container_id" psql -U sigap_test -d sigap_test -c "UPDATE _sqlx_migrations SET checksum = decode('00', 'hex')" >/dev/null
+checksum=$(docker exec "$container_id" psql -U sigap_test -d sigap_test -tAc "SELECT encode(checksum, 'hex') FROM _sqlx_migrations WHERE version = 20261129000000")
+docker exec "$container_id" psql -U sigap_test -d sigap_test -c "UPDATE _sqlx_migrations SET checksum = decode('00', 'hex') WHERE version = 20261129000000" >/dev/null
 if SIGAP_ENV=test SIGAP_DATABASE_URL="postgres://sigap_test:synthetic_test_only@$db_address/sigap_test" \
   "$target_dir/debug/sigap-backend" migrate >"$work_dir/migrate-invalid.out" 2>"$work_dir/migrate-invalid.err"; then
   printf 'Changed migration checksum was accepted.\n' >&2; exit 1
 fi
-docker exec "$container_id" psql -U sigap_test -d sigap_test -c "UPDATE _sqlx_migrations SET checksum = decode('$checksum', 'hex')" >/dev/null
+docker exec "$container_id" psql -U sigap_test -d sigap_test -c "UPDATE _sqlx_migrations SET checksum = decode('$checksum', 'hex') WHERE version = 20261129000000" >/dev/null
 SIGAP_ENV=test SIGAP_BIND_ADDRESS="127.0.0.1:$backend_port" \
   SIGAP_DATABASE_URL="postgres://sigap_test:synthetic_test_only@$db_address/sigap_test" \
   SIGAP_METRICS_TOKEN=synthetic_token_12345678901234567890 \

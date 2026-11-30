@@ -7,6 +7,7 @@ pub struct Config {
     pub pool: PgPool,
     pub environment: String,
     pub metrics_token: Option<String>,
+    pub web_origin: Option<String>,
 }
 
 impl Config {
@@ -41,11 +42,30 @@ impl Config {
                 "SIGAP_METRICS_TOKEN must contain 32-128 ASCII letters, numbers, hyphens or underscores",
             );
         }
+        let web_origin = env::var("SIGAP_WEB_ORIGIN").ok();
+        if let Some(origin) = &web_origin {
+            let uri: axum::http::Uri = origin
+                .parse()
+                .map_err(|_| "SIGAP_WEB_ORIGIN must be an origin")?;
+            let scheme = uri.scheme_str().unwrap_or("");
+            if !matches!(scheme, "http" | "https")
+                || uri.authority().is_none()
+                || uri.path() != "/"
+                || uri.query().is_some()
+                || origin.ends_with('/')
+                || (environment == "production" && scheme != "https")
+            {
+                return Err(
+                    "SIGAP_WEB_ORIGIN must be an origin without a path; production requires HTTPS",
+                );
+            }
+        }
         Ok(Self {
             address,
             pool,
             environment,
             metrics_token,
+            web_origin,
         })
     }
 }

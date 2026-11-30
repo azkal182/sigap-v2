@@ -1,6 +1,6 @@
 # Draft kontrak API rewrite SIGAP
 
-Status: **usulan teknis yang belum diimplementasikan dan belum final**. Rujukan perilaku: [audit detail legacy](legacy-audit-detail.md), keputusan pengguna dan [database draft](database-design.md). Jangan menganggap path, nama field atau status di sini adalah kontrak legacy; konsumen v1/v2 harus diinventarisasi sebelum perubahan. Tujuan dokumen ini memberi agent rancangan konkret untuk ditinjau, bukan mengunci keputusan yang masih terbuka.
+Status: peta dan rancangan sebagian endpoint, termasuk penjelasan A0 yang sedang diimplementasikan. [OpenAPI](../openapi/openapi.yaml) adalah sumber berversi untuk kontrak endpoint yang sudah ada; dokumen ini juga berisi usulan yang belum tersedia. Rujukan perilaku: [audit detail legacy](legacy-audit-detail.md), keputusan pengguna dan [database draft](database-design.md). Jangan menganggap path, nama field atau status di sini adalah kontrak legacy; konsumen v1/v2 harus diinventarisasi sebelum perubahan.
 
 ## Konvensi lintas endpoint
 
@@ -8,10 +8,18 @@ Status: **usulan teknis yang belum diimplementasikan dan belum final**. Rujukan 
 - Identitas user dan scope diambil dari sesi/token tervalidasi, tidak dari body. Setiap read/write memeriksa permission dan putra/putri/asrama sesuai kebijakan server. Tidak ada login santri. Detail UKS hanya petugas UKS atau admin berhak khusus.
 - Bentuk sukses/error, 201/202/204, pagination default `page`/`limit`, cursor opt-in, batch, file, header, retry dan katalog status mengikuti sumber tunggal [standar respons API](api-response-standard.md); pengecualian endpoint harus tertulis di kontraknya.
 - Tindakan tulis yang diretry (terutama submit absensi dan replay) menggunakan `Idempotency-Key` yang dibatasi actor/endpoint dan request hash, disimpan atomik dengan efek. Key sama + body sama mengembalikan hasil bisnis/status sama dengan request ID baru; key sama + body berbeda ditolak; key berbeda tidak boleh mengalahkan aturan pengisi pertama. Retensi idempotensi perlu keputusan.
-- `X-Request-Id` dibuat/diterima dengan validasi panjang/karakter; log menggunakan route template, bukan body atau query string. JWT vs cookie/session dan kebijakan CSRF belum final. Health tidak membocorkan URL DB.
+- `X-Request-Id` dibuat/diterima dengan validasi panjang/karakter; log menggunakan route template, bukan body atau query string. Sesi web memakai cookie dan CSRF; autentikasi konsumen integrasi masih perlu desain dan uji. Health tidak membocorkan URL DB.
 - ID internal pada kontrak rewrite menggunakan UUID baru. Konsumen lama mungkin masih mengirim ID legacy; adaptor/lookup harus memakai `legacy_id_map` yang diotorisasi, bukan memperlakukan CUID sebagai UUID. NIS dan ID anggota tetap identifier eksternal. Kompatibilitas dan masa transisi tiap konsumen harus diuji.
 
 ## Peta endpoint usulan
+
+### A0 backend dalam pengembangan
+
+`POST /api/v1/auth/login` menerima JSON `{ "username": "...", "password": "..." }` dan header `Origin` yang sama persis dengan konfigurasi `SIGAP_WEB_ORIGIN`. Login tidak dibatasi role pengajar dan tidak mewajibkan pergantian password. Respons berhasil mengatur cookie `sigap_session` HttpOnly, SameSite=Strict dan Secure di production, serta mengembalikan `data.user` dan `data.csrfToken`; token sesi hanya ada di cookie. Flag legacy `mustChangeCredentials` tidak disajikan sebagai kewajiban baru. `GET /api/v1/auth/me` menggunakan cookie dan mengembalikan identitas serta token CSRF. `POST /api/v1/auth/logout` mengharuskan cookie, origin yang sesuai dan `X-CSRF-Token`; sukses mencabut sesi server-side. Respons autentikasi memakai `Cache-Control: no-store`. Sesi berlaku paling lama 8 jam. Tanpa origin yang dikonfigurasi, login dinonaktifkan. Token, password dan hash tidak masuk log.
+
+`POST /api/v1/auth/change-password` adalah perubahan password sukarela; menerima `currentPassword` dan `newPassword`, serta cookie, Origin dan `X-CSRF-Token`. Password baru harus berbeda, dengan panjang 8–72 byte; bcrypt baru memakai cost 12. Sukses memperbarui kredensial dan mencabut seluruh sesi akun secara atomik bersama audit; respons meminta login ulang. Password salah, CSRF tidak valid, audit gagal dan sesi yang sudah dicabut ditolak. Mekanisme reset oleh admin belum termasuk endpoint ini.
+
+Kebijakan ini masih diuji; role/permission dan cakupan belum diimplementasikan, akun legacy belum diimpor, dan sesi bukan pengganti otorisasi fitur. Frontend harus menggunakan origin yang dikonfigurasi dan menyimpan token CSRF dalam memori, bukan localStorage. Saat ada lebih dari satu deployment frontend, dukungan origin tidak boleh ditambahkan tanpa aturan dan pengujian CSRF.
 
 | Slice | Method dan path | Aktor / hasil |
 |---|---|---|

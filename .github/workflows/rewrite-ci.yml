@@ -2,9 +2,9 @@ name: Rewrite checks
 
 on:
   push:
-    paths: ["rewrite/backend/**", "rewrite/frontend/**", "rewrite/scripts/**", ".github/workflows/rewrite-ci.yml"]
+    paths: ["rewrite/backend/**", "rewrite/frontend/**", "rewrite/openapi/**", "rewrite/scripts/**", ".github/workflows/rewrite-ci.yml"]
   pull_request:
-    paths: ["rewrite/backend/**", "rewrite/frontend/**", "rewrite/scripts/**", ".github/workflows/rewrite-ci.yml"]
+    paths: ["rewrite/backend/**", "rewrite/frontend/**", "rewrite/openapi/**", "rewrite/scripts/**", ".github/workflows/rewrite-ci.yml"]
 
 permissions:
   contents: read
@@ -17,14 +17,25 @@ jobs:
         working-directory: rewrite/backend
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: rewrite/openapi/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: rewrite/openapi/pnpm-lock.yaml
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - run: pnpm --dir ../openapi install --frozen-lockfile
+      - run: pnpm --dir ../openapi run check:routes
       - run: docker pull postgres:17-alpine
       - run: bash ../scripts/check-f0.sh
+      - run: bash ../scripts/check-a0.sh
       - run: docker pull postgres:16
       - run: bash ../scripts/check-compose-f0.sh
   frontend:
@@ -43,6 +54,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: rewrite/frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir ../openapi install --frozen-lockfile
+      - run: pnpm --dir ../openapi run check
       - run: pnpm run lint
       - run: pnpm run typecheck
       - run: pnpm run test

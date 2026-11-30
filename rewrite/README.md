@@ -19,6 +19,7 @@ Mulai setiap sesi dengan [STATUS](STATUS.md), [BACKLOG](BACKLOG.md), [keputusan]
 | Data, migrasi dan shadow | [data-and-shadow.md](docs/data-and-shadow.md) |
 | PostgreSQL lokal dan Compose | [local-database.md](docs/local-database.md) |
 | Menjalankan dan memverifikasi F0 | [f0-development.md](docs/f0-development.md) |
+| Autentikasi A0 backend dan batas uji | [a0-backend.md](docs/a0-backend.md) |
 | Audit kesiapan dan keterbatasan | [readiness-audit.md](docs/readiness-audit.md) |
 | UX, aksesibilitas dan keamanan | [product-and-security.md](docs/product-and-security.md) |
 | Tes, CI dan definition of done | [verification.md](docs/verification.md) |
@@ -38,6 +39,7 @@ Mulai setiap sesi dengan [STATUS](STATUS.md), [BACKLOG](BACKLOG.md), [keputusan]
 | Alur login dan sumber identitas santri legacy | [legacy-identity-flow.md](docs/legacy-identity-flow.md) |
 | Rancangan endpoint dan contoh kontrak | [api-contract.md](docs/api-contract.md) |
 | Standar seluruh respons, status dan pagination API | [api-response-standard.md](docs/api-response-standard.md) |
+| OpenAPI, tipe frontend dan pemeriksaan kontrak | [openapi.md](docs/openapi.md), [openapi.yaml](openapi/openapi.yaml) |
 | Langkah teknis setiap slice | [implementation-plan.md](docs/implementation-plan.md) |
 | Alur kerja agent | [skills proyek](../.agents/skills/) |
 

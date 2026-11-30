@@ -4,6 +4,8 @@
 
 Gunakan fixture sintetis. Uji aturan domain, waktu dan batas status; integrasi API + PostgreSQL untuk transaksi, constraint dan concurrency; role/cakupan putra–putri/asrama termasuk akses silang; kontrak dan error API; frontend untuk alur pengguna termasuk loading/empty/error; migrasi/rekonsiliasi dan idempotensi/shadow untuk perubahan yang menyentuhnya. Perilaku baru UKS tidak bisa divalidasi hanya dengan membandingkan legacy. Jangan menulis tes yang hanya menyalin detail implementasi atau mengklaim tes lengkap dari unit test semata.
 
+Setiap perubahan API wajib menyertakan dan menguji [OpenAPI, tipe generated, inventaris rute dan respons runtime](openapi.md). Catat operasi/status yang benar-benar diuji; pemeriksaan generator atau inventaris rute saja tidak membuktikan seluruh server sesuai kontrak.
+
 Gunakan [matriks akses](access-matrix.md) dan uji logging, tracing, metrics, redaksi, kegagalan exporter serta health sesuai [observability](observability.md). Pastikan audit mutasi diuji terpisah dari pengiriman telemetry yang boleh mengalami kehilangan.
 
 Untuk API, uji envelope, status/header, empty/pagination, 204, validasi, otorisasi, retry idempotent dan pengecualian file/batch sesuai [standar respons](api-response-standard.md) jika relevan pada slice.

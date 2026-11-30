@@ -1,8 +1,7 @@
 import { apiRequest, type ApiSuccessEnvelope } from '@/lib/api-client'
+import type { components } from '@/lib/api.generated'
 
-export interface ReadinessData {
-  status: 'ready'
-}
+export type ReadinessData = components['schemas']['ReadinessResponse']['data']
 
 export async function fetchReadiness(
   signal?: AbortSignal,

@@ -1,5 +1,16 @@
 export const DEFAULT_API_TIMEOUT_MS = 5000
 
+let inMemoryCsrfToken: string | null = null
+
+export function setCsrfToken(token: string | null): void {
+  const trimmed = token?.trim() ?? ''
+  inMemoryCsrfToken = trimmed.length > 0 ? trimmed : null
+}
+
+export function getCsrfToken(): string | null {
+  return inMemoryCsrfToken
+}
+
 export interface ApiErrorDetail {
   field?: string
   code: string
@@ -54,6 +65,7 @@ export interface ApiRequestOptions {
   body?: unknown
   signal?: AbortSignal
   timeoutMs?: number
+  csrfToken?: string | null
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -107,10 +119,22 @@ export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<ApiSuccessEnvelope<T>> {
+  const method = options.method ?? 'GET'
   const headers = new Headers(options.headers)
   if (!headers.has('accept')) {
     headers.set('accept', 'application/json')
   }
+
+  const effectiveCsrf =
+    options.csrfToken !== undefined ? options.csrfToken : inMemoryCsrfToken
+  if (
+    effectiveCsrf &&
+    method !== 'GET' &&
+    !headers.has('x-csrf-token')
+  ) {
+    headers.set('x-csrf-token', effectiveCsrf)
+  }
+
   let body: BodyInit | undefined
   if (options.body !== undefined) {
     if (!headers.has('content-type')) {
@@ -123,14 +147,29 @@ export async function apiRequest<T>(
   const requestController = new AbortController()
   let timedOut = false
   let timeoutId: ReturnType<typeof setTimeout> | undefined
+  let rejectAbortSignal: ((reason?: unknown) => void) | undefined
+
+  const abortPromise = new Promise<never>((_resolve, reject) => {
+    rejectAbortSignal = reject
+  })
+
+  const triggerAbort = (reason: unknown) => {
+    requestController.abort(reason)
+    rejectAbortSignal?.(
+      reason ?? new DOMException('The operation was aborted.', 'AbortError'),
+    )
+  }
 
   const handleCallerAbort = () => {
-    requestController.abort(options.signal?.reason)
+    triggerAbort(
+      options.signal?.reason ??
+        new DOMException('The operation was aborted.', 'AbortError'),
+    )
   }
 
   if (options.signal) {
     if (options.signal.aborted) {
-      requestController.abort(options.signal.reason)
+      handleCallerAbort()
     } else {
       options.signal.addEventListener('abort', handleCallerAbort, {
         once: true,
@@ -141,28 +180,63 @@ export async function apiRequest<T>(
   if (timeoutMs > 0) {
     timeoutId = setTimeout(() => {
       timedOut = true
-      requestController.abort(
-        new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+      triggerAbort(
+        new DOMException(
+          'The operation was aborted due to timeout',
+          'TimeoutError',
+        ),
       )
     }, timeoutMs)
   }
 
   let response: Response
+  let headerRequestId: string | null = null
+  let payload: unknown = null
+
   try {
-    response = await fetch(path, {
-      method: options.method ?? 'GET',
-      headers,
-      body,
-      signal: requestController.signal,
-      cache: 'no-store',
-    })
+    response = await Promise.race([
+      fetch(path, {
+        method,
+        headers,
+        body,
+        credentials: 'same-origin',
+        signal: requestController.signal,
+        cache: 'no-store',
+      }),
+      abortPromise,
+    ])
+
+    headerRequestId = extractHeaderRequestId(response.headers)
+
+    if (response.status === 204) {
+      return {
+        data: null as T,
+        meta: { requestId: headerRequestId ?? '' },
+      }
+    }
+
+    const contentType = response.headers.get('content-type') ?? ''
+    if (contentType.includes('application/json')) {
+      try {
+        payload = await Promise.race([response.json(), abortPromise])
+      } catch (bodyCause) {
+        if (
+          timedOut ||
+          options.signal?.aborted ||
+          requestController.signal.aborted
+        ) {
+          throw bodyCause
+        }
+        payload = null
+      }
+    }
   } catch (cause) {
     if (timedOut) {
       throw new ApiClientError({
         status: 504,
         code: 'DEPENDENCY_TIMEOUT',
         message: 'Permintaan ke layanan melewati batas waktu.',
-        requestId: null,
+        requestId: headerRequestId,
       })
     }
     if (
@@ -175,32 +249,13 @@ export async function apiRequest<T>(
       status: 0,
       code: 'NETWORK_ERROR',
       message: 'Tidak dapat terhubung ke layanan.',
-      requestId: null,
+      requestId: headerRequestId,
     })
   } finally {
     if (timeoutId !== undefined) {
       clearTimeout(timeoutId)
     }
     options.signal?.removeEventListener('abort', handleCallerAbort)
-  }
-
-  const headerRequestId = extractHeaderRequestId(response.headers)
-
-  if (response.status === 204) {
-    return {
-      data: null as T,
-      meta: { requestId: headerRequestId ?? '' },
-    }
-  }
-
-  let payload: unknown = null
-  const contentType = response.headers.get('content-type') ?? ''
-  if (contentType.includes('application/json')) {
-    try {
-      payload = await response.json()
-    } catch {
-      payload = null
-    }
   }
 
   const requestId = parseMetaRequestId(payload) ?? headerRequestId

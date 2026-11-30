@@ -14,6 +14,7 @@ pub struct AppState {
     pub environment: Arc<str>,
     pub metrics: Arc<Metrics>,
     pub metrics_token: Option<Arc<str>>,
+    pub web_origin: Option<Arc<str>>,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -21,6 +22,22 @@ pub fn router(state: AppState) -> Router {
         .route("/health/live", get(transport::live))
         .route("/health/ready", get(transport::ready))
         .route("/internal/metrics", get(transport::metrics))
+        .route(
+            "/api/v1/auth/login",
+            axum::routing::post(crate::modules::identity::transport::login),
+        )
+        .route(
+            "/api/v1/auth/me",
+            get(crate::modules::identity::transport::me),
+        )
+        .route(
+            "/api/v1/auth/logout",
+            axum::routing::post(crate::modules::identity::transport::logout),
+        )
+        .route(
+            "/api/v1/auth/change-password",
+            axum::routing::post(crate::modules::identity::transport::change_password),
+        )
         .fallback(transport::not_found)
         .method_not_allowed_fallback(transport::method_not_allowed)
         .layer(middleware::from_fn_with_state(
@@ -50,6 +67,7 @@ mod tests {
             environment: Arc::from("test"),
             metrics: Arc::default(),
             metrics_token: token.map(Arc::from),
+            web_origin: None,
         })
     }
 
@@ -193,5 +211,20 @@ mod tests {
             .unwrap();
         assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
         assert_eq!(response.headers()["allow"], "GET, HEAD");
+    }
+
+    #[tokio::test]
+    async fn login_only_allows_post() {
+        let response = app()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/auth/login")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(response.headers()["allow"], "POST");
     }
 }

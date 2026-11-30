@@ -62,6 +62,7 @@ async fn main() {
         environment: Arc::from(config.environment.as_str()),
         metrics: Arc::default(),
         metrics_token: config.metrics_token.map(Arc::from),
+        web_origin: config.web_origin.map(Arc::from),
     });
     service_event(
         "INFO",

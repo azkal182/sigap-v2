@@ -1,0 +1,299 @@
+openapi: 3.1.0
+info:
+  title: SIGAP Rewrite API
+  version: 0.1.0
+  description: >-
+    Kontrak endpoint rewrite yang sudah diimplementasikan. A0 masih dalam
+    pengembangan dan belum berarti siap produksi; endpoint usulan dicatat terpisah.
+paths:
+  /health/live:
+    get:
+      operationId: getLiveness
+      responses:
+        '200':
+          description: Proses hidup.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LivenessResponse' }
+  /health/ready:
+    get:
+      operationId: getReadiness
+      responses:
+        '200':
+          description: Database dapat diakses.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadinessResponse' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /internal/metrics:
+    get:
+      operationId: getMetrics
+      description: Endpoint internal; dinonaktifkan jika token tidak dikonfigurasi dan harus dibatasi pada jaringan internal.
+      security: [{ metricsBearer: [] }]
+      responses:
+        '200':
+          description: Metrics dalam format Prometheus.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            text/plain:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      description: Login pengguna operasional semua role. Perubahan password tidak diwajibkan.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Login berhasil; cookie HttpOnly diterbitkan.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Set-Cookie:
+              description: Cookie sesi HttpOnly, SameSite=Strict; Secure di production.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/auth/me:
+    get:
+      operationId: getCurrentSession
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Identitas sesi dan token CSRF.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Sesi dicabut dan cookie dihapus.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Set-Cookie:
+              description: Menghapus cookie sesi.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogoutResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/auth/change-password:
+    post:
+      operationId: changePassword
+      security: [{ sessionCookie: [] }]
+      description: Perubahan sukarela. Seluruh sesi dicabut setelah berhasil.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
+      responses:
+        '200':
+          description: Password berubah; login ulang diperlukan.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Set-Cookie:
+              description: Menghapus cookie sesi.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangePasswordResponse' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    sessionCookie: { type: apiKey, in: cookie, name: sigap_session }
+    metricsBearer: { type: http, scheme: bearer }
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Harus sama dengan SIGAP_WEB_ORIGIN.
+      schema: { type: string }
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string }
+  headers:
+    RequestId:
+      description: ID korelasi UUID; sama dengan meta.requestId pada respons JSON.
+      schema: { type: string, format: uuid }
+  schemas:
+    Meta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId: { type: string, format: uuid }
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        field: { type: string }
+        code: { type: string }
+        message: { type: string }
+    ErrorResponse:
+      type: object
+      required: [error, meta]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: array
+              items: { $ref: '#/components/schemas/ErrorDetail' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    LivenessResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [status]
+          properties:
+            status: { type: string, const: ok }
+        meta: { $ref: '#/components/schemas/Meta' }
+    ReadinessResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [status]
+          properties:
+            status: { type: string, const: ready }
+        meta: { $ref: '#/components/schemas/Meta' }
+    Role:
+      type: object
+      description: Metadata role; bukan bukti permission atau scope telah diterapkan.
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    User:
+      type: object
+      required: [id, username, name, role]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string }
+        name: { type: string }
+        role:
+          oneOf:
+            - $ref: '#/components/schemas/Role'
+            - type: 'null'
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1, description: Maksimum 255 byte. }
+        password: { type: string, minLength: 1, format: password, description: Maksimum 1024 byte. }
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, minLength: 1, format: password, description: Maksimum 1024 byte. }
+        newPassword: { type: string, format: password, description: Berbeda dari password lama; panjang 8–72 byte. }
+    SessionResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [user, csrfToken]
+          properties:
+            user: { $ref: '#/components/schemas/User' }
+            csrfToken: { type: string }
+        meta: { $ref: '#/components/schemas/Meta' }
+    LogoutResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [loggedOut]
+          properties:
+            loggedOut: { type: boolean, const: true }
+        meta: { $ref: '#/components/schemas/Meta' }
+    ChangePasswordResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [changed, reauthenticationRequired]
+          properties:
+            changed: { type: boolean, const: true }
+            reauthenticationRequired: { type: boolean, const: true }
+        meta: { $ref: '#/components/schemas/Meta' }
+  responses:
+    InvalidRequest:
+      description: Request tidak valid.
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Unauthenticated:
+      description: Kredensial atau sesi tidak sah.
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Forbidden:
+      description: Origin atau CSRF ditolak.
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    NotFound:
+      description: Endpoint tidak tersedia.
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    ValidationFailed:
+      description: Validasi gagal.
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    RateLimited:
+      description: Batas percobaan terlampaui.
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Unavailable:
+      description: Layanan atau dependensi belum siap.
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }

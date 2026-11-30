@@ -106,6 +106,7 @@ pub(crate) async fn not_found(axum::Extension(id): axum::Extension<RequestId>) -
 
 pub(crate) async fn method_not_allowed(
     axum::Extension(id): axum::Extension<RequestId>,
+    uri: axum::http::Uri,
 ) -> Response {
     let mut result = error(
         StatusCode::METHOD_NOT_ALLOWED,
@@ -115,7 +116,10 @@ pub(crate) async fn method_not_allowed(
     );
     result.headers_mut().insert(
         axum::http::header::ALLOW,
-        HeaderValue::from_static("GET, HEAD"),
+        HeaderValue::from_static(match uri.path() {
+            "/api/v1/auth/login" | "/api/v1/auth/logout" | "/api/v1/auth/change-password" => "POST",
+            _ => "GET, HEAD",
+        }),
     );
     result
 }

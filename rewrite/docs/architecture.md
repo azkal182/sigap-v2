@@ -11,6 +11,7 @@ rewrite/
   migration/                # mapping legacy, transformasi, rekonsiliasi
   shadow/                   # adaptor/replay uji; bukan domain implementasi kedua
   docs/                     # kontrak, aturan, keputusan dan hasil audit
+  openapi/                  # kontrak HTTP berversi dan tooling tipe/tes
   BACKLOG.md                # urutan dan penerimaan slice
   STATUS.md                 # kondisi aktual dan pekerjaan berikutnya
 ```
@@ -81,9 +82,11 @@ frontend/
   tests/                    # alur lintas halaman jika relevan
 ```
 
-`app` mengomposisi feature; feature tidak mengimpor internal feature lain. Jika benar-benar berbagi, ekspor API publik feature atau pindahkan hanya konsep yang terbukti lintas feature ke `components/shared`/`lib`. `components/ui` tidak memuat fetch atau aturan domain. Hindari barrel export yang menyebabkan cycle. Server state berada di cache query sesuai konfigurasi; local form/UI state di komponen; global state hanya untuk kebutuhan lintas halaman. Setelah mutasi, invalidasi query relevan; batasi cache dan bersihkan saat logout/perubahan scope agar data tidak bocor antar pengguna.
+`app` mengomposisi feature; feature tidak mengimpor internal feature lain. Jika benar-benar berbagi, ekspor API publik feature atau pindahkan hanya konsep yang terbukti lintas feature ke `components/shared`/`lib`. `components/ui` tidak memuat fetch atau aturan domain. Hindari barrel export yang menyebabkan cycle. Routing halaman dan batas sesi (`GuestRoute`/`ProtectedRoute`) dikelola dengan `react-router` di `src/app/` bersama layout App Shell berbasis `shadcn/ui` `Sidebar` untuk area terlindungi. Validasi formulir di `features/<domain>/schemas/` menggunakan `zod` yang diintegrasikan dengan `react-hook-form` (`@hookform/resolvers/zod`) dan diselaraskan dengan tipe dari `src/lib/api.generated.ts`. Server state berada di cache query sesuai konfigurasi; local form/UI state di komponen; global state hanya untuk kebutuhan lintas halaman. Setelah mutasi, invalidasi query relevan; batasi cache dan bersihkan saat logout/perubahan scope agar data tidak bocor antar pengguna.
 
 Frontend menggunakan API client bersama untuk base URL relatif/terkonfigurasi, timeout/error aman, request correlation dan penanganan sesi. Tidak ada akses DB, secret server atau klaim otorisasi berdasarkan data client. Jangan memasukkan nama/NIS/keluhan/ID sensitif ke URL navigasi, analytics atau error reporter. Keluhan UKS tidak disimpan di localStorage; perilaku cache data sensitif harus ditinjau dan diuji. Beri state loading/empty/error/forbidden dan aksesibilitas sesuai [produk](product-and-security.md). Kontrak frontend/backend memiliki satu sumber berversi dan pemeriksaan kesesuaian, bukan dua spesifikasi manual yang saling drift.
+
+Sumber kontrak endpoint yang terimplementasi adalah [OpenAPI YAML](../openapi/openapi.yaml); tipe TypeScript dihasilkan dan diverifikasi sesuai [panduan](openapi.md). Perubahan backend wajib menyinkronkan kontrak, tipe dan tes meskipun implementasi UI berada pada tugas lain.
 
 ## Proses, resource dan kegagalan
 
