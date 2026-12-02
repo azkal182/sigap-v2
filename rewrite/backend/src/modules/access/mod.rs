@@ -1,0 +1,10 @@
+mod infrastructure;
+
+use sqlx::PgPool;
+use uuid::Uuid;
+
+/// User override takes precedence over the user's single role, as in legacy.
+/// Missing users, roles, permissions and assignments never imply access.
+pub(crate) async fn can_view_students(pool: &PgPool, user_id: Uuid) -> Result<bool, sqlx::Error> {
+    infrastructure::has_permission(pool, user_id, "student", "view").await
+}

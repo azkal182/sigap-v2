@@ -12,6 +12,7 @@ import {
   LoginPage,
   ProtectedRoute,
 } from '@/features/auth'
+import { StudentDetailPage, StudentsPage } from '@/features/students'
 import { AppShell } from './AppShell'
 
 export function AppRoutes() {
@@ -23,6 +24,8 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route index element={<DashboardPage />} />
+          <Route path="students" element={<StudentsPage />} />
+          <Route path="students/:id" element={<StudentDetailPage />} />
           <Route
             path="account/security"
             element={<DashboardPage defaultShowPasswordForm />}

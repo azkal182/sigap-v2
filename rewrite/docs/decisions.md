@@ -39,3 +39,7 @@ Keputusan pengguna terbaru mengungguli catatan ini. Catat perubahan bersama tang
 7. **Akademik:** kelulusan vs penyelesaian tes, percobaan, penghitungan nilai historis, hari operasional dan koreksi laporan.
 
 Tanyakan keputusan yang memblokir pekerjaan yang sedang dilakukan; lanjutkan bagian independen. Jangan memaksa keputusan dari daftar ini untuk pekerjaan yang tidak bergantung padanya. Simpan jawaban yang diperoleh di sini dan ubah spesifikasi/backlog terkait.
+
+### Akses santri V0 (30 November 2026)
+
+Pengguna mengonfirmasi daftar/detail santri mensyaratkan sekaligus permission melihat santri, cakupan putra/putri, dan cakupan asrama. Mengikuti legacy, asrama role dan asrama user digabung; scope kosong tidak memberi akses. Override permission per user mengalahkan permission role sesuai implementasi legacy.

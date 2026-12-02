@@ -38,6 +38,14 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/auth/change-password",
             axum::routing::post(crate::modules::identity::transport::change_password),
         )
+        .route(
+            "/api/v1/students",
+            get(crate::modules::student::transport::list),
+        )
+        .route(
+            "/api/v1/students/{id}",
+            get(crate::modules::student::transport::detail),
+        )
         .fallback(transport::not_found)
         .method_not_allowed_fallback(transport::method_not_allowed)
         .layer(middleware::from_fn_with_state(

@@ -21,10 +21,14 @@ Status: **rancangan kerja**, bukan pemberian hak final. `D` = disepakati penggun
 
 1. Setiap akses domain memerlukan identitas terpercaya, permission operasi, scope putra/putri, lalu scope asrama/kelas/relasi objek yang berlaku. User hanya melihat kedua kelompok jika memang mendapat hak keduanya. Scope `null`, role bernama admin atau kepemilikan ID tidak otomatis memberi akses global.
 2. Untuk query daftar, filter diterapkan di server **sebelum** hitung/pagination/agregasi; detail, ekspor, file, job dan endpoint turunan memeriksa objek juga. Jangan mengungkap keberadaan data lintas scope lewat hitungan atau pesan error. Tentukan kebijakan 403/404 konsisten.
-3. Hak role, override allow/deny, scope role/user dan prioritas belum final; implementasi fail closed pada kombinasi yang tidak ditetapkan. Perubahan hak harus berlaku sesuai kebijakan sesi yang disepakati dan diuji; jangan menjadikan cache frontend sebagai sumber hak.
+3. Untuk V0, permission `student:view` mengikuti legacy: override user allow/deny mengalahkan permission role. Scope asrama adalah gabungan asrama role dan user. Pengguna harus memiliki permission, scope putra/putri dan scope asrama sekaligus; tanpa salah satunya data tidak dapat diakses. Scope putra/putri diberikan eksplisit per user. Perubahan hak diperiksa ulang pada setiap request; jangan menjadikan cache frontend sumber hak. Aturan domain lain dan administrasi akses tetap perlu ditetapkan pada slice terkait.
 4. Pengajar pengganti hanya mengakses jadwal yang terhubung melalui pasangan berlaku; satu pengisi pertama dikunci secara atomik. Untuk UKS, sumber default absensi menyampaikan minimum yang diperlukan tanpa keluhan. Akses dan koreksi sensitif dicatat sesuai [audit](activity-audit-design.md).
 5. Worker/integrasi memakai identitas layanan dan permission sempit; jika bertindak atas nama user, simpan initiator yang terbukti dan periksa scope. Shadow terisolasi, tidak menggunakan header publik untuk memalsukan aktor. Hak monitoring dan hak membaca audit adalah permission terpisah.
 
 ## Kriteria penerimaan per slice
 
 Tambahkan baris operasi nyata, permission server, objek dan scope, actor yang boleh, kondisi penolakan, hasil audit dan referensi tes sebelum fitur dinyatakan selesai. Uji user putra, putri, user berhak dua kelompok, user tanpa scope, akses ID langsung, pencarian/aggregate, ekspor, hak dicabut, worker dan akses detail UKS. Tidak ada role atau override yang dianggap diberikan hanya karena namanya tercantum di sini.
+
+## Implementasi V0 backend
+
+`GET /api/v1/students` dan `GET /api/v1/students/{id}` menggunakan sesi server dan `student:view`. Tanpa sesi: 401; tanpa permission: 403; data di luar scope atau tidak ada: 404 pada detail; daftar tanpa scope kosong. Scope diterapkan sebelum hitung dan pagination. Tidak ada akses otomatis berdasarkan nama role dan migrasi skema tidak memberikan hak. Event baca/penolakan mencatat actor, action, outcome, request ID dan waktu tanpa kata pencarian atau data santri. Pengelolaan hak dan migrasi hak legacy termasuk V0a.

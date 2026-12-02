@@ -36,6 +36,8 @@ jobs:
       - run: docker pull postgres:17-alpine
       - run: bash ../scripts/check-f0.sh
       - run: bash ../scripts/check-a0.sh
+      - run: bash ../scripts/check-v0-schema.sh
+      - run: bash ../scripts/check-v0.sh
       - run: docker pull postgres:16
       - run: bash ../scripts/check-compose-f0.sh
   frontend:

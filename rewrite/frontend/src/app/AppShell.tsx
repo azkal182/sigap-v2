@@ -41,6 +41,11 @@ const ACTIVE_MENU_ITEMS = [
     icon: LayoutDashboard,
   },
   {
+    title: 'Data & Riwayat Santri',
+    path: '/students',
+    icon: Users,
+  },
+  {
     title: 'Keamanan & Password',
     path: '/account/security',
     icon: KeyRound,
@@ -48,11 +53,6 @@ const ACTIVE_MENU_ITEMS = [
 ] as const
 
 const UPCOMING_MODULE_ITEMS = [
-  {
-    title: 'Data & Riwayat Santri',
-    slice: 'V0',
-    icon: Users,
-  },
   {
     title: 'Asrama, Fan & Kelas',
     slice: 'V0c',
@@ -127,7 +127,11 @@ export function AppShell() {
                 <SidebarMenu>
                   {ACTIVE_MENU_ITEMS.map((item) => {
                     const Icon = item.icon
-                    const isActive = location.pathname === item.path
+                    const isActive =
+                      item.path === '/'
+                        ? location.pathname === '/'
+                        : location.pathname === item.path ||
+                          location.pathname.startsWith(`${item.path}/`)
                     return (
                       <SidebarMenuItem key={item.path}>
                         <SidebarMenuButton

@@ -23,8 +23,16 @@ export interface ApiErrorPayload {
   details: ApiErrorDetail[]
 }
 
+export interface ApiPaginationMeta {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
+
 export interface ApiMeta {
   requestId: string
+  pagination?: ApiPaginationMeta
 }
 
 export interface ApiSuccessEnvelope<T> {
@@ -85,6 +93,30 @@ function parseMetaRequestId(payload: unknown): string | null {
   return typeof requestId === 'string' && requestId.trim().length > 0
     ? requestId.trim()
     : null
+}
+
+function parseMetaPagination(payload: unknown): ApiPaginationMeta | undefined {
+  if (!isObject(payload) || !isObject(payload.meta) || !isObject(payload.meta.pagination)) {
+    return undefined
+  }
+  const { page, limit, total, totalPages } = payload.meta.pagination
+  if (
+    typeof page !== 'number' ||
+    !Number.isInteger(page) ||
+    page < 1 ||
+    typeof limit !== 'number' ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    typeof total !== 'number' ||
+    !Number.isInteger(total) ||
+    total < 0 ||
+    typeof totalPages !== 'number' ||
+    !Number.isInteger(totalPages) ||
+    totalPages < 0
+  ) {
+    return undefined
+  }
+  return { page, limit, total, totalPages }
 }
 
 function parseErrorPayload(payload: unknown): ApiErrorPayload | null {
@@ -280,8 +312,10 @@ export async function apiRequest<T>(
     })
   }
 
+  const pagination = parseMetaPagination(payload)
+
   return {
     data: payload.data as T,
-    meta: { requestId },
+    meta: pagination ? { requestId, pagination } : { requestId },
   }
 }

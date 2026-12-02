@@ -94,3 +94,7 @@ Validasi semua santri pada kelas/cakupan dan tidak duplikat, jadwal/slot benar, 
 ## Migrasi kontrak dan keamanan
 
 Inventarisasi jalur `api/student`, v1/v2, integrasi anggota, laporan Telegram/WhatsApp, Drive dan jadwal pekerjaan beserta owner/konsumen. Buat matriks lama → baru → perbedaan → rencana uji → fase pemutusan; dokumentasikan endpoint lama yang sengaja publik dan penggantian autentikasinya. Jangan memakai JWT legacy fallback atau membagikan akses shadow melalui header yang dapat dipalsukan. Laporan API dan log tidak boleh mencakup identitas/keluhan melebihi izin. Lihat [peta legacy](traceability.md).
+
+### Integrasi V0 backend
+
+Kontrak implementasi ada di [`openapi.yaml`](../openapi/openapi.yaml), dan tipe TypeScript dihasilkan di [`api.generated.ts`](../frontend/src/lib/api.generated.ts). Gunakan cookie sesi A0. Daftar mendukung `page`, `limit`, `search`, `status`, dan `dormitoryId`; respons menyertakan `meta.pagination`. Detail menggunakan UUID. Tangani 401 (login ulang), 403 (tidak ada permission), 404 detail (tidak ditemukan atau di luar cakupan), 400 dan 503. Daftar kosong juga dapat berarti pengguna tidak memiliki scope; jangan menyimpulkan tidak ada data di seluruh sistem. API tidak memberikan daftar opsi asrama atau pengelolaan data; pengelolaan akses dan struktur termasuk slice berikutnya.

@@ -2,7 +2,7 @@
 
 Backlog ini menunjukkan jalan menuju aplikasi akademik baru yang siap menggantikan sistem lama, termasuk keamanan dan UKS. Setiap baris adalah **hasil yang dapat digunakan atau diverifikasi**, bukan sekadar pembuatan tabel, endpoint, atau halaman. Rinci tugas teknis ketika slice dimulai; daftar ini bukan janji bahwa kebutuhan, durasi, atau urutan sudah final.
 
-Status: **belum mulai**, **berjalan**, **terhambat**, **selesai**. Status perencanaan dan bukti aktual ada di [STATUS.md](STATUS.md). F0 **selesai berdasarkan pemeriksaan lokal dan konfirmasi pengguna**; A0 **selesai untuk cakupan lokal (backend, frontend termasuk perbaikan error logout sidebar & concurrency, OpenAPI, dan rehearsal staging akun backup)**; rekonsiliasi 19 akun dan aktivasi produksi tetap menjadi gerbang cutover. Slice berikutnya **belum mulai**. Urutan menunjukkan dependensi yang disarankan, bukan kewajiban mengerjakan satu per satu tanpa mempertimbangkan tugas pengguna.
+Status: **belum mulai**, **berjalan**, **terhambat**, **selesai**. Status perencanaan dan bukti aktual ada di [STATUS.md](STATUS.md). F0 **selesai berdasarkan pemeriksaan lokal dan konfirmasi pengguna**; A0 **selesai untuk cakupan lokal (backend, frontend termasuk perbaikan error logout sidebar & concurrency, OpenAPI, dan rehearsal staging akun backup)**; rekonsiliasi 19 akun dan aktivasi produksi tetap menjadi gerbang cutover. V0 **selesai untuk cakupan lokal** berdasarkan pengujian otomatis, rehearsal subset 100 santri dan konfirmasi pengujian pengguna; slice berikutnya **belum mulai**. Urutan menunjukkan dependensi yang disarankan, bukan kewajiban mengerjakan satu per satu tanpa mempertimbangkan tugas pengguna.
 
 ## Fondasi yang berjalan bersama setiap slice
 
