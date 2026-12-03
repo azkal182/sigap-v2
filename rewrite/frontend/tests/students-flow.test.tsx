@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/app/App'
+import { MyAccessProvider } from '@/features/access'
 import { AuthSessionProvider } from '@/features/auth'
 import { StudentDetailPage } from '@/features/students'
 import { setCsrfToken } from '@/lib/api-client'
@@ -234,6 +235,21 @@ describe('App V0 students list, filters, pagination, detail, and scope errors', 
           )
         }
         if (
+          url.includes('/api/v1/students/00000000-0000-4000-8000-000000000602/history')
+        ) {
+          return jsonResponse(
+            200,
+            {
+              data: [],
+              meta: {
+                requestId: '00000000-0000-4000-8000-000000000214',
+                pagination: { page: 1, limit: 25, total: 0, totalPages: 0 },
+              },
+            },
+            '00000000-0000-4000-8000-000000000214',
+          )
+        }
+        if (
           url.endsWith('/api/v1/students/00000000-0000-4000-8000-000000000602')
         ) {
           return jsonResponse(
@@ -454,6 +470,19 @@ describe('App V0 students list, filters, pagination, detail, and scope errors', 
         if (url.endsWith('/api/v1/access/me')) {
           return studentViewAccessResponse()
         }
+        if (url.includes('/history')) {
+          return jsonResponse(
+            200,
+            {
+              data: [],
+              meta: {
+                requestId: '00000000-0000-4000-8000-000000000239',
+                pagination: { page: 1, limit: 25, total: 0, totalPages: 0 },
+              },
+            },
+            '00000000-0000-4000-8000-000000000239',
+          )
+        }
         if (
           url.endsWith('/api/v1/students/00000000-0000-4000-8000-000000000601')
         ) {
@@ -476,6 +505,21 @@ describe('App V0 students list, filters, pagination, detail, and scope errors', 
               meta: { requestId: '00000000-0000-4000-8000-000000000231' },
             },
             '00000000-0000-4000-8000-000000000231',
+          )
+        }
+        if (
+          url.includes('/api/v1/students/00000000-0000-4000-8000-000000000602/history')
+        ) {
+          return jsonResponse(
+            200,
+            {
+              data: [],
+              meta: {
+                requestId: '00000000-0000-4000-8000-000000000214',
+                pagination: { page: 1, limit: 25, total: 0, totalPages: 0 },
+              },
+            },
+            '00000000-0000-4000-8000-000000000214',
           )
         }
         if (
@@ -528,7 +572,9 @@ describe('App V0 students list, filters, pagination, detail, and scope errors', 
         initialEntries={['/students/00000000-0000-4000-8000-000000000601']}
       >
         <AuthSessionProvider>
-          <DetailRouteSwitcher />
+          <MyAccessProvider>
+            <DetailRouteSwitcher />
+          </MyAccessProvider>
         </AuthSessionProvider>
       </MemoryRouter>,
     )

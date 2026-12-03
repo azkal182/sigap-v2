@@ -1,15 +1,61 @@
-import { useParams } from 'react-router'
+import { useState } from 'react'
+import { useLocation, useParams } from 'react-router'
+import { useMyAccess } from '@/features/access'
 import { useAuthSession } from '@/features/auth'
+import { StudentActionsPanel } from '../components/StudentActionsPanel'
 import { StudentDetailPanel } from '../components/StudentDetailPanel'
+import type { StudentMutationFeedback } from '../components/StudentFeedbackAlert'
+import { StudentHistoryPanel } from '../components/StudentHistoryPanel'
 import { useStudentDetail } from '../hooks/use-student-detail'
+import { useStudentHistory } from '../hooks/use-student-history'
+import { useStudentPlacementOptions } from '../hooks/use-student-placement-options'
+
+interface LocationFeedbackState {
+  feedback?: StudentMutationFeedback
+}
 
 export function StudentDetailPage() {
   const { id = '' } = useParams<{ id: string }>()
+  const location = useLocation()
   const { refreshSession } = useAuthSession()
-  const { status, student, requestId, errorCode, errorMessage, retry } =
-    useStudentDetail(id, () => {
-      void refreshSession()
-    })
+  const access = useMyAccess()
+
+  const initialRouteFeedback =
+    (location.state as LocationFeedbackState | null)?.feedback ?? null
+
+  const [prevStudentId, setPrevStudentId] = useState(id)
+  const [feedback, setFeedback] = useState<StudentMutationFeedback | null>(
+    initialRouteFeedback,
+  )
+
+  if (prevStudentId !== id) {
+    setPrevStudentId(id)
+    setFeedback(initialRouteFeedback)
+  }
+
+  const handleUnauthenticated = () => {
+    void refreshSession()
+  }
+
+  const detail = useStudentDetail(id, handleUnauthenticated)
+
+  const canEditStudent =
+    access.status === 'ready' && access.hasPermission('student', 'edit')
+  const detailReady = detail.status === 'ready' && detail.student !== null
+
+  const history = useStudentHistory(id, detailReady, 25, handleUnauthenticated)
+
+  const placementOptions = useStudentPlacementOptions(
+    detailReady && canEditStudent,
+    handleUnauthenticated,
+  )
+
+  const handleMutationSuccess = async (
+    nextFeedback: StudentMutationFeedback,
+  ) => {
+    setFeedback(nextFeedback)
+    await Promise.all([detail.retry(), history.retry()])
+  }
 
   return (
     <div className="space-y-6">
@@ -19,7 +65,7 @@ export function StudentDetailPage() {
             DATA AKADEMIK SANTRI
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Profil & Penempatan Akademik Santri
+            Profil &amp; Riwayat Akademik Santri
           </h1>
         </div>
         <p className="text-xs text-muted-foreground">
@@ -28,13 +74,44 @@ export function StudentDetailPage() {
       </div>
 
       <StudentDetailPanel
-        status={status}
-        student={student}
-        requestId={requestId}
-        errorCode={errorCode}
-        errorMessage={errorMessage}
-        onRetry={retry}
+        status={detail.status}
+        student={detail.student}
+        requestId={detail.requestId}
+        errorCode={detail.errorCode}
+        errorMessage={detail.errorMessage}
+        feedback={feedback}
+        onRetry={detail.retry}
       />
+
+      {detailReady && detail.student && canEditStudent && (
+        <StudentActionsPanel
+          key={`${detail.student.id}-${detail.student.status}-${detail.student.dormitory?.id ?? 'none'}-${detail.student.class?.id ?? 'none'}`}
+          student={detail.student}
+          optionsStatus={placementOptions.status}
+          dormitories={placementOptions.dormitories}
+          classes={placementOptions.classes}
+          optionsErrorCode={placementOptions.errorCode}
+          optionsErrorMessage={placementOptions.errorMessage}
+          optionsRequestId={placementOptions.requestId}
+          onRetryOptions={placementOptions.retry}
+          onMutationSuccess={handleMutationSuccess}
+          onUnauthenticated={handleUnauthenticated}
+        />
+      )}
+
+      {detailReady && (
+        <StudentHistoryPanel
+          status={history.status}
+          events={history.events}
+          pagination={history.pagination}
+          page={history.page}
+          requestId={history.requestId}
+          errorCode={history.errorCode}
+          errorMessage={history.errorMessage}
+          onPageChange={history.setPage}
+          onRetry={history.retry}
+        />
+      )}
     </div>
   )
 }

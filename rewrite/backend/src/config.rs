@@ -8,6 +8,7 @@ pub struct Config {
     pub environment: String,
     pub metrics_token: Option<String>,
     pub web_origin: Option<String>,
+    pub member_source: Option<crate::modules::student::member_source::MemberSource>,
 }
 
 impl Config {
@@ -60,12 +61,26 @@ impl Config {
                 );
             }
         }
+        let member_base = env::var("SIGAP_MEMBER_API_BASE_URL").ok();
+        let member_key = env::var("SIGAP_MEMBER_API_KEY").ok();
+        let member_source = match (member_base, member_key) {
+            (None, None) => None,
+            (Some(base), Some(key)) => {
+                Some(crate::modules::student::member_source::MemberSource::new(
+                    &base,
+                    key,
+                    &environment,
+                )?)
+            }
+            _ => return Err("Member API configuration is incomplete"),
+        };
         Ok(Self {
             address,
             pool,
             environment,
             metrics_token,
             web_origin,
+            member_source,
         })
     }
 }

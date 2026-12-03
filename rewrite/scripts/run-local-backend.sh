@@ -5,6 +5,10 @@ root=$(cd "$(dirname "$0")/../.." && pwd -P)
 set -a
 . "$root/rewrite/.env"
 set +a
+# Blank optional values in the local template mean disabled, not malformed config.
+[ -n "${SIGAP_MEMBER_API_BASE_URL:-}" ] || unset SIGAP_MEMBER_API_BASE_URL
+[ -n "${SIGAP_MEMBER_API_KEY:-}" ] || unset SIGAP_MEMBER_API_KEY
+[ -n "${SIGAP_METRICS_TOKEN:-}" ] || unset SIGAP_METRICS_TOKEN
 : "${SIGAP_REWRITE_DB_PASSWORD:?Missing local database password}"
 export SIGAP_ENV=local
 export SIGAP_BIND_ADDRESS=127.0.0.1:3001

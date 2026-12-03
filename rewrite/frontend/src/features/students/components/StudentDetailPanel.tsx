@@ -28,6 +28,10 @@ import {
 import type { Student } from '../api/students'
 import type { StudentDetailStatus } from '../hooks/use-student-detail'
 import { StudentGroupBadge, StudentStatusBadge } from './StudentBadges'
+import {
+  StudentFeedbackAlert,
+  type StudentMutationFeedback,
+} from './StudentFeedbackAlert'
 
 export interface StudentDetailPanelProps {
   status: StudentDetailStatus
@@ -35,6 +39,7 @@ export interface StudentDetailPanelProps {
   requestId: string | null
   errorCode: string | null
   errorMessage: string | null
+  feedback?: StudentMutationFeedback | null
   onRetry: () => Promise<void>
 }
 
@@ -44,6 +49,7 @@ export function StudentDetailPanel({
   requestId,
   errorCode,
   errorMessage,
+  feedback = null,
   onRetry,
 }: StudentDetailPanelProps) {
   if (status === 'loading') {
@@ -249,6 +255,8 @@ export function StudentDetailPanel({
           Kembali ke Daftar Santri
         </Link>
       </div>
+
+      <StudentFeedbackAlert feedback={feedback} />
 
       <Card className="shadow-sm">
         <CardHeader className="border-b border-border/70 pb-5">

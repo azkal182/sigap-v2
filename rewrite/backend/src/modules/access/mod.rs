@@ -12,3 +12,11 @@ pub(crate) async fn can_view_students(pool: &PgPool, user_id: Uuid) -> Result<bo
 }
 
 pub(crate) use infrastructure::PgOwnAccess;
+
+pub(crate) async fn can_add_students(pool: &PgPool, user_id: Uuid) -> Result<bool, sqlx::Error> {
+    infrastructure::has_permission(pool, user_id, "student", "add").await
+}
+
+pub(crate) async fn can_edit_students(pool: &PgPool, user_id: Uuid) -> Result<bool, sqlx::Error> {
+    infrastructure::has_permission(pool, user_id, "student", "edit").await
+}

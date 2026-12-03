@@ -58,11 +58,12 @@ CREATE TABLE legacy_import."Track" (id text PRIMARY KEY, name text NOT NULL);
 CREATE TABLE legacy_import."Class" (id text PRIMARY KEY, name text NOT NULL, "dormitoryId" text NOT NULL, "trackId" text NOT NULL);
 CREATE TABLE legacy_import."Student" (id text PRIMARY KEY, nis text NOT NULL, id_anggota text, name text NOT NULL, gender text, status text, "dormitoryId" text);
 CREATE TABLE legacy_import."History" (id text PRIMARY KEY, "studentId" text NOT NULL, "classId" text NOT NULL, status text NOT NULL, "startDate" timestamp NOT NULL);
+CREATE TABLE legacy_import."DormitoryHistory" ("studentId" text NOT NULL);
 COMMIT;
 SQL
 then printf 'Staging setup failed; details suppressed.\n' >&2; exit 1; fi
 staging_created=1
-for kind in Role User Permission Dormitory RolePermission UserPermission UserDormitory role_dormitory Track Class Student History; do
+for kind in Role User Permission Dormitory RolePermission UserPermission UserDormitory role_dormitory Track Class Student History DormitoryHistory; do
   case "$kind" in
     Role) columns='id,name,"canEdit"'; source_table='public."Role"'; source_columns="$columns" ;;
     User) columns='id,"roleId",username,name,password,"mustChangeCredentials"'; source_table='public."User"'; source_columns="$columns" ;;
@@ -75,6 +76,7 @@ for kind in Role User Permission Dormitory RolePermission UserPermission UserDor
     Track) columns='id,name'; source_table='public."Track"'; source_columns="$columns" ;;
     Class) columns='id,name,"dormitoryId","trackId"'; source_table='public."Class"'; source_columns="$columns" ;;
     Student) columns='id,nis,id_anggota,name,gender,status,"dormitoryId"'; source_table='public."Student"'; source_columns='id,nis,id_anggota,name,gender::text,status::text,"dormitoryId"' ;;
+    DormitoryHistory) columns='"studentId"'; source_table='public."DormitoryHistory"'; source_columns="$columns" ;;
     History) columns='id,"studentId","classId",status,"startDate"'; source_table='public."History"'; source_columns='id,"studentId","classId",status::text,"startDate"' ;;
   esac
   if ! docker exec "$source_cid" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d legacy -c "COPY (SELECT $source_columns FROM $source_table) TO STDOUT" 2>"$work/export.err" | docker exec -i "$target_cid" psql -X -q -v ON_ERROR_STOP=1 -U "$target_user" -d "$target_db" -c "COPY legacy_import.\"$kind\" ($columns) FROM STDIN" >"$work/import.out" 2>"$work/import.err"; then printf 'Staging failed; private details suppressed.\n' >&2; exit 1; fi
@@ -82,7 +84,7 @@ done
 if [ "$mode" = --test ]; then
   # Corrupt one temporary staged record, prove that no application data commits,
   # then restore it before running the actual rehearsal.
-  docker exec "$target_cid" psql -X -q -v ON_ERROR_STOP=1 -U "$target_user" -d "$target_db" -c 'CREATE TABLE import_test_saved AS SELECT id,gender FROM legacy_import."Student" WHERE id=(SELECT min(id) FROM legacy_import."Student"); UPDATE legacy_import."Student" SET gender='\''INVALID'\'' WHERE id=(SELECT id FROM import_test_saved)' >"$work/test.out" 2>"$work/test.err"
+  docker exec "$target_cid" psql -X -q -v ON_ERROR_STOP=1 -U "$target_user" -d "$target_db" -c 'CREATE TABLE import_test_saved AS SELECT id,gender FROM legacy_import."Student" WHERE id=(SELECT min(s.id) FROM legacy_import."Student" s WHERE s."dormitoryId" IS NOT NULL OR EXISTS (SELECT 1 FROM legacy_import."DormitoryHistory" dh WHERE dh."studentId"=s.id)); UPDATE legacy_import."Student" SET gender='\''INVALID'\'' WHERE id=(SELECT id FROM import_test_saved)' >"$work/test.out" 2>"$work/test.err"
   if docker exec -i "$target_cid" psql -X -q -v ON_ERROR_STOP=1 -v source_sha256="$source_sha" -U "$target_user" -d "$target_db" < "$root/rewrite/migration/import-v0-local.sql" >"$work/negative.out" 2>"$work/negative.err"; then printf 'Invalid fixture was accepted.\n' >&2; exit 1; fi
   count=$(docker exec "$target_cid" psql -X -q -A -t -U "$target_user" -d "$target_db" -c 'SELECT count(*) FROM identity_users')
   [ "$count" = 0 ] || { printf 'Test rollback failed.\n' >&2; exit 1; }

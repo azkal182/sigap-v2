@@ -11,12 +11,14 @@ use crate::{
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
+    pub(crate) student_repository: crate::modules::student::PgRepository,
     pub(crate) admin_repository: crate::modules::identity::admin::PgRepository,
     pub(crate) own_access_repository: crate::modules::access::PgOwnAccess,
     pub environment: Arc<str>,
     pub metrics: Arc<Metrics>,
     pub metrics_token: Option<Arc<str>>,
     pub web_origin: Option<Arc<str>>,
+    pub(crate) member_source: Option<crate::modules::student::member_source::MemberSource>,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -49,8 +51,40 @@ pub fn router(state: AppState) -> Router {
             get(crate::modules::audit::transport::detail),
         )
         .route(
+            "/api/v1/external-members/search",
+            axum::routing::post(crate::modules::student::transport::search_members),
+        )
+        .route(
             "/api/v1/students",
             get(crate::modules::student::transport::list),
+        )
+        .route(
+            "/api/v1/students",
+            axum::routing::post(crate::modules::student::transport::create_student),
+        )
+        .route(
+            "/api/v1/student-placement-options",
+            get(crate::modules::student::transport::placement_options),
+        )
+        .route(
+            "/api/v1/students/{id}/refresh-identity",
+            axum::routing::post(crate::modules::student::transport::refresh_identity),
+        )
+        .route(
+            "/api/v1/students/{id}/reactivate",
+            axum::routing::post(crate::modules::student::transport::reactivate_student),
+        )
+        .route(
+            "/api/v1/students/{id}/placement",
+            axum::routing::post(crate::modules::student::transport::assign_student),
+        )
+        .route(
+            "/api/v1/students/{id}/exit",
+            axum::routing::post(crate::modules::student::transport::exit_student),
+        )
+        .route(
+            "/api/v1/students/{id}/history",
+            get(crate::modules::student::transport::history),
         )
         .route(
             "/api/v1/students/{id}",
@@ -131,11 +165,13 @@ mod tests {
         router(AppState {
             admin_repository: crate::modules::identity::admin::PgRepository { pool: pool.clone() },
             own_access_repository: crate::modules::access::PgOwnAccess { pool: pool.clone() },
+            student_repository: crate::modules::student::PgRepository { pool: pool.clone() },
             pool,
             environment: Arc::from("test"),
             metrics: Arc::default(),
             metrics_token: token.map(Arc::from),
             web_origin: None,
+            member_source: None,
         })
     }
 

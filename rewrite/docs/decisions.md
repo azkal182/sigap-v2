@@ -63,3 +63,11 @@ Pengguna menetapkan bahwa admin yang berwenang penuh harus langsung dapat mengak
 Pengguna menyetujui role sebagai kumpulan permission; cakupan putra/putri dan asrama ditetapkan pada akun, bukan role. Admin yang diberi kewenangan cakupan penuh dapat mengakses asrama baru otomatis. Hak asrama lama yang tidak aktif karena kelompok akun tidak cocok disimpan untuk ditinjau; hak tersebut tidak menjadi aktif saat kelompok berubah dan harus ditetapkan ulang secara eksplisit. Jangan menyimpulkan kelompok legacy dari asrama. Pengajar dan pengganti diotorisasi sesuai relasi jadwal dan pasangan berlaku; hubungan cakupan akun dan jadwal yang berbeda masih perlu dirumuskan tanpa menghalangi keputusan pengguna tentang pengganti. Detail kesehatan UKS tetap memerlukan hak khusus.
 
 **Transisi:** backend dan kontrak V0f serta migrasi pratinjau sudah diterapkan; frontend V0f telah diimplementasikan dan pengguna mengonfirmasi hasilnya sesuai. [Rencana dan penerimaan V0f](access-scope-transition.md) menjadi acuan sebelum perubahan.
+
+### Akses santri keluar/lulus V0b (3 Desember 2026)
+
+Pengguna menetapkan santri yang sudah keluar atau lulus dan tidak lagi mempunyai asrama aktif diakses berdasarkan asrama terakhir yang tercatat, tetap dibatasi kelompok putra/putri dan hak asrama petugas. Jika asrama terakhir tidak dapat dipastikan dari riwayat, tahan untuk rekonsiliasi; jangan menebak.
+
+### Santri tanpa asrama V0b (3 Desember 2026)
+
+Keputusan terbaru: santri legacy yang sama sekali tidak memiliki asrama langsung maupun riwayat asrama dilewati dalam migrasi. Santri dengan riwayat asrama tetap dipertahankan; jika asrama terakhir ambigu, petugas dengan hak santri dan cakupan semua asrama sesuai kelompok dapat merekonsiliasi dan menetapkan asrama. Data pratinjau yang sudah terlanjur masuk tidak dihapus otomatis; perlu pemeriksaan perubahan dan dependensinya.

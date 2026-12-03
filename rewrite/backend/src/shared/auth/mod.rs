@@ -27,3 +27,34 @@ pub(crate) async fn authenticate(
     }
     identity::authenticated_user_id(pool, token).await
 }
+
+pub(crate) async fn authenticate_write(
+    pool: &PgPool,
+    headers: &HeaderMap,
+    origin: Option<&str>,
+) -> Result<Option<(Uuid, Vec<u8>, Vec<u8>)>, sqlx::Error> {
+    let request_origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+    if origin.is_none() || request_origin != origin {
+        return Ok(None);
+    }
+    let mut cookie_headers = headers.get_all(header::COOKIE).iter();
+    let Some(cookie) = cookie_headers.next().and_then(|v| v.to_str().ok()) else {
+        return Ok(None);
+    };
+    if cookie_headers.next().is_some() {
+        return Ok(None);
+    }
+    let mut tokens = cookie
+        .split(';')
+        .filter_map(|p| p.trim().strip_prefix("sigap_session="));
+    let Some(token) = tokens.next() else {
+        return Ok(None);
+    };
+    if tokens.next().is_some() {
+        return Ok(None);
+    }
+    let Some(csrf) = headers.get("x-csrf-token").and_then(|v| v.to_str().ok()) else {
+        return Ok(None);
+    };
+    identity::validate_csrf_session(pool, token, csrf).await
+}

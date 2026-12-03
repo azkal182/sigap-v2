@@ -58,6 +58,9 @@ async fn main() {
     };
     let pool = config.pool.clone();
     let app = app::router(AppState {
+        student_repository: modules::student::PgRepository {
+            pool: config.pool.clone(),
+        },
         admin_repository: modules::identity::admin::PgRepository {
             pool: config.pool.clone(),
         },
@@ -69,6 +72,7 @@ async fn main() {
         metrics: Arc::default(),
         metrics_token: config.metrics_token.map(Arc::from),
         web_origin: config.web_origin.map(Arc::from),
+        member_source: config.member_source,
     });
     service_event(
         "INFO",

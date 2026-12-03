@@ -44,26 +44,11 @@ const ROLE_CATALOG_PERMISSIONS = [
   'role:edit',
 ] as const
 
-const OPERATIONAL_MENU_ITEMS = [
-  {
-    title: 'Ringkasan Sesi',
-    path: '/',
-    icon: LayoutDashboard,
-    requiresPermission: null,
-  },
-  {
-    title: 'Data & Riwayat Santri',
-    path: '/students',
-    icon: Users,
-    requiresPermission: 'student:view',
-  },
-  {
-    title: 'Keamanan & Password',
-    path: '/account/security',
-    icon: KeyRound,
-    requiresPermission: null,
-  },
-] as const
+interface OperationalNavItem {
+  title: string
+  path: string
+  icon: typeof LayoutDashboard
+}
 
 interface AdminNavItem {
   title: string
@@ -109,14 +94,32 @@ export function AppShell() {
   const access = useMyAccess()
   const location = useLocation()
 
-  const visibleOperationalItems = OPERATIONAL_MENU_ITEMS.filter((item) => {
-    if (!item.requiresPermission) {
-      return true
-    }
-    if (access.status !== 'ready') {
-      return true
-    }
-    return access.hasAnyPermission([item.requiresPermission])
+  const visibleOperationalItems: OperationalNavItem[] = [
+    {
+      title: 'Ringkasan Sesi',
+      path: '/',
+      icon: LayoutDashboard,
+    },
+  ]
+
+  if (access.status !== 'ready' || access.hasPermission('student', 'view')) {
+    visibleOperationalItems.push({
+      title: 'Data & Riwayat Santri',
+      path: '/students',
+      icon: Users,
+    })
+  } else if (access.hasPermission('student', 'add')) {
+    visibleOperationalItems.push({
+      title: 'Tambah Santri',
+      path: '/students/new',
+      icon: UserPlus,
+    })
+  }
+
+  visibleOperationalItems.push({
+    title: 'Keamanan & Password',
+    path: '/account/security',
+    icon: KeyRound,
   })
 
   const visibleAdminItems: AdminNavItem[] = []

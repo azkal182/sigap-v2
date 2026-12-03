@@ -153,6 +153,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/external-members/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Mencari sumber identitas anggota yang dikonfigurasi; hanya hasil berkelompok yang cocok dengan cakupan actor. Tidak meneruskan atribut kependudukan. */
+        post: operations["searchExternalMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students": {
         parameters: {
             query?: never;
@@ -160,8 +177,111 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Memerlukan permission student:view, cakupan putra/putri dan asrama. Pencarian dilakukan sebelum pagination. */
+        /** @description Memerlukan permission student:view, cakupan putra/putri dan asrama. Santri nonaktif tanpa asrama aktif memakai asrama terakhir yang tidak ambigu; akun bercakupan semua asrama dapat melihat santri tanpa asrama sesuai kelompok. Pencarian dilakukan sebelum pagination. */
         get: operations["listStudents"];
+        put?: never;
+        /** @description Membuat santri akademik dari identitas anggota yang diperiksa ulang pada sumber eksternal, dengan asrama yang berada dalam cakupan actor. */
+        post: operations["createStudent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/student-placement-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar asrama dan kelas dalam kelompok serta cakupan aktor dengan student:add atau student:edit. Kelas belum mempunyai status aktif sampai V0c. */
+        get: operations["listStudentPlacementOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{id}/refresh-identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Perbarui nama dan NIS dari sumber identitas anggota; perubahan kelompok dan identitas yang ambigu ditahan untuk rekonsiliasi. */
+        post: operations["refreshStudentIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{id}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Reaktivasi santri nonaktif pada asrama dan kelas dalam cakupan; riwayat lama tidak dihapus. */
+        post: operations["reactivateStudent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{id}/placement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Penempatan santri aktif tanpa asrama oleh petugas bercakupan penuh sesuai kelompok. */
+        post: operations["assignStudentPlacement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{id}/exit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Menutup penempatan dan mencatat status keluar santri secara atomik; membutuhkan student:edit dan cakupan objek. */
+        post: operations["exitStudent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Riwayat kelas dan asrama dalam scope pengguna. Waktu tanpa zona mempertahankan nilai sumber; LEGACY_UNKNOWN tidak boleh diasumsikan UTC. */
+        get: operations["listStudentHistory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -381,6 +501,126 @@ export interface components {
         };
         AuditListResponse: {
             data: components["schemas"]["AuditEvent"][];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
+        PlaceStudentRequest: {
+            /**
+             * Format: date
+             * @description Tanggal operasional Asia/Jakarta.
+             */
+            date: string;
+            /** Format: uuid */
+            dormitoryId: string;
+            /** Format: uuid */
+            classId: string;
+            /** @description Maksimal 2000 byte. */
+            notes?: string | null;
+        };
+        ExitStudentRequest: {
+            /** @enum {string} */
+            exitType: "GRADUATED" | "RESIGNED" | "EXPELLED" | "TRANSFERRED";
+            /**
+             * Format: date
+             * @description Tanggal operasional Asia/Jakarta.
+             */
+            exitDate: string;
+            /** @description Wajib untuk selain GRADUATED; maksimal 500 byte. */
+            exitReason?: string | null;
+            /** @description Maksimal 2000 byte. */
+            exitNotes?: string | null;
+        };
+        UpdateStudentResponse: {
+            data: {
+                /** @constant */
+                updated: true;
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        CreateStudentRequest: {
+            /** @description ID anggota sumber; setelah trim minimal 2 karakter dan maksimal 100 byte. */
+            memberId: string;
+            /** Format: uuid */
+            dormitoryId: string;
+        };
+        CreateStudentResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        MemberSearchRequest: {
+            /** @description Setelah trim minimal 2 karakter dan maksimal 100 byte. */
+            search: string;
+        };
+        MemberSearchResponse: {
+            data: {
+                memberId: string;
+                nis: string | null;
+                name: string;
+                /** @enum {string} */
+                groupScope: "PUTRA" | "PUTRI";
+            }[];
+            meta: components["schemas"]["Meta"];
+        };
+        StudentPlacementOptionsResponse: {
+            data: {
+                dormitories: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    /** @enum {string} */
+                    groupScope: "PUTRA" | "PUTRI";
+                }[];
+                classes: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    /** Format: uuid */
+                    dormitoryId: string;
+                    /** Format: uuid */
+                    trackId: string;
+                    trackName: string;
+                }[];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        StudentHistoryEvent: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "class" | "dormitory" | "lifecycle" | "legacyExit";
+            /** @description Waktu sumber tanpa offset; null jika tanggal keluar legacy tidak tercatat. */
+            startAt: string | null;
+            endAt: string | null;
+            /** @enum {string} */
+            timeBasis: "LEGACY_UNKNOWN" | "ASIA_JAKARTA";
+            /** @enum {string|null} */
+            endTimeBasis: "LEGACY_UNKNOWN" | "ASIA_JAKARTA" | null;
+            status: string;
+            /** Format: uuid */
+            classId: string | null;
+            /** Format: uuid */
+            dormitoryId: string | null;
+            className: string | null;
+            teacherName: string | null;
+            dormitoryName: string | null;
+            trackName: string | null;
+            score: number | null;
+            reason?: string | null;
+            notes?: string | null;
+        };
+        StudentHistoryListResponse: {
+            data: components["schemas"]["StudentHistoryEvent"][];
             meta: {
                 /** Format: uuid */
                 requestId: string;
@@ -1027,6 +1267,39 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    searchExternalMembers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Maksimal 100 identitas dalam cakupan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberSearchResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listStudents: {
         parameters: {
             query?: {
@@ -1056,6 +1329,242 @@ export interface operations {
             400: components["responses"]["InvalidRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createStudent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStudentRequest"];
+            };
+        };
+        responses: {
+            /** @description Santri dan riwayat awal tersimpan atomik. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    /** @description Lokasi santri baru. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listStudentPlacementOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pilihan penempatan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentPlacementOptionsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    refreshStudentIdentity: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Identitas diperbarui. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    reactivateStudent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceStudentRequest"];
+            };
+        };
+        responses: {
+            /** @description Penempatan dan riwayat tersimpan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    assignStudentPlacement: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceStudentRequest"];
+            };
+        };
+        responses: {
+            /** @description Penempatan dan riwayat tersimpan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exitStudent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExitStudentRequest"];
+            };
+        };
+        responses: {
+            /** @description Status dan riwayat tersimpan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listStudentHistory: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Riwayat yang dapat diakses. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentHistoryListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["Unavailable"];
         };
     };

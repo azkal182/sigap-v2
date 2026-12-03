@@ -60,3 +60,8 @@ Pada 3 Desember 2026, atas permintaan pengguna, akun `admin` yang telah aktif pa
 ### V0f: scope per akun
 
 Migrasi versioned mencatat provenance assignment asrama role/user, mempertahankan yang aktif pada akun dan menyimpan hak tanpa kelompok cocok untuk review; UUID akun/asrama tidak diubah. Uji PostgreSQL 17 sintetis mencakup rollback, hak dormant dan asrama baru. Import backup di PostgreSQL 16 terisolasi lulus untuk 387 akun dan 2.223 santri dengan 0 akun diaktifkan; kelompok pengguna tidak diinfer dan semua hak sumber masuk review sampai ditetapkan. Salinan pratinjau aktual dipulihkan terisolasi dan direkonsiliasi sebelum penerapan. Database pratinjau persisten setelah migrasi: 388 akun, 2.223 santri, 34 assignment aktif, 454 review dan satu admin mode penuh; snapshot/backup lokal dibuat, migrator SQLx berhasil diulang, serta login preview dan API hak/santri/audit lulus. Ini bukan migrasi penuh atau cutover. UI review dan pemeriksaan pengguna masih tersisa.
+
+
+## V0b pratinjau lokal (3 Desember 2026)
+
+Importer aditif `import-v0b-history.sh --test|--local` memakai backup hanya sebagai sumber pada PostgreSQL sementara tanpa jaringan; ia merekonsiliasi UUID, field historis dan drift, serta tidak mengubah importer awal pada target berisi data. Uji terisolasi, penolakan drift, retry dan uji pemulihan backup pratinjau lulus. Pada target Compose lokal terverifikasi diterapkan 1.859 riwayat kelas, 2.528 riwayat asrama dan 299 catatan keluar. UUID seluruh 2.223 santri tetap; 264 baris tanpa asrama langsung maupun riwayat yang sudah diimpor sebelumnya dipertahankan tetapi ditandai agar tersembunyi. Import awal baru melewati mereka. Import bukan cutover atau sinkronisasi otomatis; lihat [rincian V0b](../docs/v0b-backend.md).

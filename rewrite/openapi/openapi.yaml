@@ -177,10 +177,32 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/external-members/search:
+    post:
+      operationId: searchExternalMembers
+      description: Mencari sumber identitas anggota yang dikonfigurasi; hanya hasil berkelompok yang cocok dengan cakupan actor. Tidak meneruskan atribut kependudukan.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemberSearchRequest' }
+      responses:
+        '200':
+          description: Maksimal 100 identitas dalam cakupan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/MemberSearchResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/students:
     get:
       operationId: listStudents
-      description: Memerlukan permission student:view, cakupan putra/putri dan asrama. Pencarian dilakukan sebelum pagination.
+      description: Memerlukan permission student:view, cakupan putra/putri dan asrama. Santri nonaktif tanpa asrama aktif memakai asrama terakhir yang tidak ambigu; akun bercakupan semua asrama dapat melihat santri tanpa asrama sesuai kelompok. Pencarian dilakukan sebelum pagination.
       security: [{ sessionCookie: [] }]
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
@@ -196,6 +218,150 @@ paths:
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createStudent
+      description: Membuat santri akademik dari identitas anggota yang diperiksa ulang pada sumber eksternal, dengan asrama yang berada dalam cakupan actor.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentRequest' } } }
+      responses:
+        '201':
+          description: Santri dan riwayat awal tersimpan atomik.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Location: { description: Lokasi santri baru., schema: { type: string } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/student-placement-options:
+    get:
+      operationId: listStudentPlacementOptions
+      description: Daftar asrama dan kelas dalam kelompok serta cakupan aktor dengan student:add atau student:edit. Kelas belum mempunyai status aktif sampai V0c.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Pilihan penempatan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/StudentPlacementOptionsResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/students/{id}/refresh-identity:
+    post:
+      operationId: refreshStudentIdentity
+      description: Perbarui nama dan NIS dari sumber identitas anggota; perubahan kelompok dan identitas yang ambigu ditahan untuk rekonsiliasi.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      responses:
+        '200':
+          description: Identitas diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/students/{id}/reactivate:
+    post:
+      operationId: reactivateStudent
+      description: Reaktivasi santri nonaktif pada asrama dan kelas dalam cakupan; riwayat lama tidak dihapus.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PlaceStudentRequest' } } }
+      responses:
+        '200':
+          description: Penempatan dan riwayat tersimpan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/students/{id}/placement:
+    post:
+      operationId: assignStudentPlacement
+      description: Penempatan santri aktif tanpa asrama oleh petugas bercakupan penuh sesuai kelompok.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PlaceStudentRequest' } } }
+      responses:
+        '200':
+          description: Penempatan dan riwayat tersimpan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/students/{id}/exit:
+    post:
+      operationId: exitStudent
+      description: Menutup penempatan dan mencatat status keluar santri secara atomik; membutuhkan student:edit dan cakupan objek.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ExitStudentRequest' } } }
+      responses:
+        '200':
+          description: Status dan riwayat tersimpan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/students/{id}/history:
+    get:
+      operationId: listStudentHistory
+      description: Riwayat kelas dan asrama dalam scope pengguna. Waktu tanpa zona mempertahankan nilai sumber; LEGACY_UNKNOWN tidak boleh diasumsikan UTC.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200':
+          description: Riwayat yang dapat diakses.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/StudentHistoryListResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/students/{id}:
     get:
@@ -533,6 +699,138 @@ components:
       required: [data, meta]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
+    PlaceStudentRequest:
+      type: object
+      additionalProperties: false
+      required: [date, dormitoryId, classId]
+      properties:
+        date: { type: string, format: date, description: Tanggal operasional Asia/Jakarta. }
+        dormitoryId: { type: string, format: uuid }
+        classId: { type: string, format: uuid }
+        notes: { type: [string, 'null'], description: Maksimal 2000 byte. }
+    ExitStudentRequest:
+      type: object
+      additionalProperties: false
+      required: [exitType, exitDate]
+      properties:
+        exitType: { type: string, enum: [GRADUATED, RESIGNED, EXPELLED, TRANSFERRED] }
+        exitDate: { type: string, format: date, description: Tanggal operasional Asia/Jakarta. }
+        exitReason: { type: [string, 'null'], description: Wajib untuk selain GRADUATED; maksimal 500 byte. }
+        exitNotes: { type: [string, 'null'], description: Maksimal 2000 byte. }
+    UpdateStudentResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [updated]
+          properties: { updated: { type: boolean, const: true } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    CreateStudentRequest:
+      type: object
+      additionalProperties: false
+      required: [memberId, dormitoryId]
+      properties:
+        memberId: { type: string, description: ID anggota sumber; setelah trim minimal 2 karakter dan maksimal 100 byte. }
+        dormitoryId: { type: string, format: uuid }
+    CreateStudentResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [id]
+          properties: { id: { type: string, format: uuid } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    MemberSearchRequest:
+      type: object
+      additionalProperties: false
+      required: [search]
+      properties:
+        search: { type: string, minLength: 2, description: Setelah trim minimal 2 karakter dan maksimal 100 byte. }
+    MemberSearchResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [memberId, nis, name, groupScope]
+            properties:
+              memberId: { type: string }
+              nis: { type: [string, 'null'] }
+              name: { type: string }
+              groupScope: { type: string, enum: [PUTRA, PUTRI] }
+        meta: { $ref: '#/components/schemas/Meta' }
+    StudentPlacementOptionsResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [dormitories, classes]
+          properties:
+            dormitories:
+              type: array
+              items:
+                type: object
+                required: [id, name, groupScope]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  groupScope: { type: string, enum: [PUTRA, PUTRI] }
+            classes:
+              type: array
+              items:
+                type: object
+                required: [id, name, dormitoryId, trackId, trackName]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  dormitoryId: { type: string, format: uuid }
+                  trackId: { type: string, format: uuid }
+                  trackName: { type: string }
+        meta: { $ref: '#/components/schemas/Meta' }
+    StudentHistoryEvent:
+      type: object
+      required: [id, kind, startAt, endAt, timeBasis, endTimeBasis, status, classId, dormitoryId, className, teacherName, dormitoryName, trackName, score]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [class, dormitory, lifecycle, legacyExit] }
+        startAt: { type: [string, 'null'], description: Waktu sumber tanpa offset; null jika tanggal keluar legacy tidak tercatat. }
+        endAt: { type: [string, 'null'] }
+        timeBasis: { type: string, enum: [LEGACY_UNKNOWN, ASIA_JAKARTA] }
+        endTimeBasis: { type: [string, 'null'], enum: [LEGACY_UNKNOWN, ASIA_JAKARTA, null] }
+        status: { type: string }
+        classId: { type: [string, 'null'], format: uuid }
+        dormitoryId: { type: [string, 'null'], format: uuid }
+        className: { type: [string, 'null'] }
+        teacherName: { type: [string, 'null'] }
+        dormitoryName: { type: [string, 'null'] }
+        trackName: { type: [string, 'null'] }
+        score: { type: [integer, 'null'] }
+        reason: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+    StudentHistoryListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/StudentHistoryEvent' } }
         meta:
           type: object
           required: [requestId, pagination]
