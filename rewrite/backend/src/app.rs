@@ -11,6 +11,7 @@ use crate::{
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
+    pub(crate) academic_structure_repository: crate::modules::academic_structure::PgRepository,
     pub(crate) student_repository: crate::modules::student::PgRepository,
     pub(crate) admin_repository: crate::modules::identity::admin::PgRepository,
     pub(crate) own_access_repository: crate::modules::access::PgOwnAccess,
@@ -23,6 +24,90 @@ pub struct AppState {
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        .route(
+            "/api/v1/dormitories",
+            get(crate::modules::academic_structure::transport::list_dormitories),
+        )
+        .route(
+            "/api/v1/dormitories",
+            axum::routing::post(crate::modules::academic_structure::transport::create_dormitory),
+        )
+        .route(
+            "/api/v1/dormitories/{id}",
+            get(crate::modules::academic_structure::transport::dormitory_detail),
+        )
+        .route(
+            "/api/v1/dormitories/{id}",
+            axum::routing::patch(crate::modules::academic_structure::transport::update_dormitory),
+        )
+        .route(
+            "/api/v1/enrollments/transfer",
+            axum::routing::post(crate::modules::academic_structure::transport::transfer_students),
+        )
+        .route(
+            "/api/v1/enrollments/promote",
+            axum::routing::post(crate::modules::academic_structure::transport::promote_students),
+        )
+        .route(
+            "/api/v1/dormitories/{id}/structure",
+            get(crate::modules::academic_structure::transport::dormitory_structure),
+        )
+        .route(
+            "/api/v1/tracks/{id}",
+            axum::routing::patch(crate::modules::academic_structure::transport::update_track),
+        )
+        .route(
+            "/api/v1/subjects/{id}",
+            axum::routing::patch(crate::modules::academic_structure::transport::update_subject),
+        )
+        .route(
+            "/api/v1/dormitories/{id}/tracks",
+            axum::routing::post(crate::modules::academic_structure::transport::create_track),
+        )
+        .route(
+            "/api/v1/dormitories/{id}/classes",
+            axum::routing::post(crate::modules::academic_structure::transport::create_class),
+        )
+        .route(
+            "/api/v1/tracks/{id}/subjects",
+            axum::routing::post(crate::modules::academic_structure::transport::create_subject),
+        )
+        .route(
+            "/api/v1/classes/{id}",
+            axum::routing::patch(crate::modules::academic_structure::transport::update_class),
+        )
+        .route(
+            "/api/v1/tracks/{id}/sks",
+            axum::routing::post(crate::modules::academic_structure::transport::create_sks),
+        )
+        .route(
+            "/api/v1/dormitories/{id}/tracks/{trackId}",
+            axum::routing::post(crate::modules::academic_structure::transport::attach_track),
+        )
+        .route(
+            "/api/v1/dormitories/{id}/tracks/{trackId}",
+            axum::routing::delete(crate::modules::academic_structure::transport::detach_track),
+        )
+        .route(
+            "/api/v1/sks/{id}",
+            axum::routing::delete(crate::modules::academic_structure::transport::archive_sks),
+        )
+        .route(
+            "/api/v1/sks/{id}/versions",
+            axum::routing::post(crate::modules::academic_structure::transport::version_sks),
+        )
+        .route(
+            "/api/v1/dormitories/{id}/tracks/{trackId}",
+            axum::routing::patch(crate::modules::academic_structure::transport::reorder_track),
+        )
+        .route(
+            "/api/v1/sks/reconciliation",
+            get(crate::modules::academic_structure::transport::sks_reconciliation),
+        )
+        .route(
+            "/api/v1/enrollments/move-dormitory",
+            axum::routing::post(crate::modules::academic_structure::transport::move_dormitory),
+        )
         .route("/health/live", get(transport::live))
         .route("/health/ready", get(transport::ready))
         .route("/internal/metrics", get(transport::metrics))
@@ -165,6 +250,9 @@ mod tests {
         router(AppState {
             admin_repository: crate::modules::identity::admin::PgRepository { pool: pool.clone() },
             own_access_repository: crate::modules::access::PgOwnAccess { pool: pool.clone() },
+            academic_structure_repository: crate::modules::academic_structure::PgRepository {
+                pool: pool.clone(),
+            },
             student_repository: crate::modules::student::PgRepository { pool: pool.clone() },
             pool,
             environment: Arc::from("test"),

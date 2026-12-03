@@ -58,6 +58,9 @@ async fn main() {
     };
     let pool = config.pool.clone();
     let app = app::router(AppState {
+        academic_structure_repository: modules::academic_structure::PgRepository {
+            pool: config.pool.clone(),
+        },
         student_repository: modules::student::PgRepository {
             pool: config.pool.clone(),
         },

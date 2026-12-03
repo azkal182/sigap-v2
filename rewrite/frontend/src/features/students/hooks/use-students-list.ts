@@ -131,11 +131,13 @@ async function resolveStudentsListSnapshot(
 export function useStudentsList(
   initialLimit = 25,
   onUnauthenticated?: () => void,
+  initialStatus: '' | StudentStatus = '',
 ): UseStudentsListResult {
   const [page, setPageState] = useState(1)
   const [limit] = useState(initialLimit)
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'' | StudentStatus>('')
+  const [statusFilter, setStatusFilter] =
+    useState<'' | StudentStatus>(initialStatus)
   const [dormitoryId, setDormitoryId] = useState('')
 
   const query = useMemo<StudentListQuery>(

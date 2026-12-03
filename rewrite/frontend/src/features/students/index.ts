@@ -52,8 +52,14 @@ export { StudentHistoryPanel } from './components/StudentHistoryPanel'
 export { StudentListPanel } from './components/StudentListPanel'
 export { useStudentDetail } from './hooks/use-student-detail'
 export { useStudentHistory } from './hooks/use-student-history'
-export { useStudentPlacementOptions } from './hooks/use-student-placement-options'
-export { useStudentsList } from './hooks/use-students-list'
+export {
+  useStudentPlacementOptions,
+  type PlacementOptionsStatus,
+} from './hooks/use-student-placement-options'
+export {
+  useStudentsList,
+  type StudentsQueryStatus,
+} from './hooks/use-students-list'
 export { CreateStudentPage } from './pages/CreateStudentPage'
 export { StudentDetailPage } from './pages/StudentDetailPage'
 export { StudentsPage } from './pages/StudentsPage'

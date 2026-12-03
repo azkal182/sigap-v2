@@ -282,7 +282,7 @@ pub async fn reactivate_student(
         tx.rollback().await?;
         return Ok(MutationOutcome::Conflict);
     }
-    let placement=sqlx::query("SELECT d.name AS dorm_name,c.name AS class_name,t.name AS track_name FROM academic_dormitories d JOIN academic_classes c ON c.dormitory_id=d.id JOIN academic_tracks t ON t.id=c.track_id WHERE d.id=$1 AND c.id=$2 AND d.group_scope=$3 AND d.id IN (SELECT dormitory_id FROM access_effective_dormitories($4)) FOR SHARE OF d,c,t").bind(c.dormitory).bind(c.class_id).bind(&group).bind(c.actor).fetch_optional(&mut *tx).await?;
+    let placement=sqlx::query("SELECT d.name AS dorm_name,c.name AS class_name,t.name AS track_name FROM academic_dormitories d JOIN academic_classes c ON c.dormitory_id=d.id JOIN academic_tracks t ON t.id=c.track_id WHERE d.id=$1 AND c.id=$2 AND c.active IS TRUE AND d.group_scope=$3 AND d.id IN (SELECT dormitory_id FROM access_effective_dormitories($4)) FOR SHARE OF d,c,t").bind(c.dormitory).bind(c.class_id).bind(&group).bind(c.actor).fetch_optional(&mut *tx).await?;
     let Some(placement) = placement else {
         tx.rollback().await?;
         return Ok(MutationOutcome::NotFound);
@@ -307,7 +307,7 @@ pub async fn reactivate_student(
 pub async fn placement_options(pool: &PgPool, user: Uuid) -> Result<Option<Value>, sqlx::Error> {
     let row = sqlx::query_scalar::<_, Value>(r#"SELECT json_build_object(
         'dormitories',COALESCE((SELECT json_agg(json_build_object('id',d.id,'name',d.name,'groupScope',d.group_scope) ORDER BY d.name,d.id) FROM academic_dormitories d WHERE d.id IN (SELECT dormitory_id FROM access_effective_dormitories(u.id)) AND EXISTS(SELECT 1 FROM access_user_groups g WHERE g.user_id=u.id AND g.group_scope=d.group_scope)),'[]'::json),
-        'classes',COALESCE((SELECT json_agg(json_build_object('id',c.id,'name',c.name,'dormitoryId',c.dormitory_id,'trackId',t.id,'trackName',t.name) ORDER BY c.name,c.id) FROM academic_classes c JOIN academic_dormitories d ON d.id=c.dormitory_id JOIN academic_tracks t ON t.id=c.track_id WHERE d.id IN (SELECT dormitory_id FROM access_effective_dormitories(u.id)) AND EXISTS(SELECT 1 FROM access_user_groups g WHERE g.user_id=u.id AND g.group_scope=d.group_scope)),'[]'::json))
+        'classes',COALESCE((SELECT json_agg(json_build_object('id',c.id,'name',c.name,'dormitoryId',c.dormitory_id,'trackId',t.id,'trackName',t.name) ORDER BY c.name,c.id) FROM academic_classes c JOIN academic_dormitories d ON d.id=c.dormitory_id JOIN academic_tracks t ON t.id=c.track_id WHERE c.active IS TRUE AND d.id IN (SELECT dormitory_id FROM access_effective_dormitories(u.id)) AND EXISTS(SELECT 1 FROM access_user_groups g WHERE g.user_id=u.id AND g.group_scope=d.group_scope)),'[]'::json))
         FROM identity_users u WHERE u.id=$1 AND u.enabled AND EXISTS(SELECT 1 FROM access_effective_permissions(u.id) p JOIN access_permissions ap ON ap.id=p.permission_id WHERE ap.resource='student' AND ap.action IN ('add','edit'))"#).bind(user).fetch_optional(pool).await?;
     Ok(row)
 }

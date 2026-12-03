@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
+import { Link } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -543,12 +544,20 @@ export function StudentActionsPanel({
             <Alert className="bg-muted/35">
               <Info aria-hidden="true" />
               <AlertTitle>Penempatan Aktif Sudah Terisi</AlertTitle>
-              <AlertDescription>
-                Santri sudah ditempatkan di{' '}
-                <strong>{student.dormitory?.name ?? 'asrama aktif'}</strong> —{' '}
-                <strong>{student.class.name}</strong>. Perpindahan antar asrama
-                atau kelas akan tersedia pada fase V0c. Saat ini Anda dapat
-                mencatat keluar/lulus atau menyegarkan identitas santri.
+              <AlertDescription className="space-y-1.5">
+                <p>
+                  Santri sudah ditempatkan di{' '}
+                  <strong>{student.dormitory?.name ?? 'asrama aktif'}</strong> —{' '}
+                  <strong>{student.class.name}</strong>. Untuk pindah kelas,
+                  naik fan, atau pindah asrama, gunakan halaman{' '}
+                  <Link
+                    to="/academic/enrollments"
+                    className="font-medium text-primary underline underline-offset-4"
+                  >
+                    Perpindahan &amp; Kenaikan Santri
+                  </Link>
+                  .
+                </p>
               </AlertDescription>
             </Alert>
           )}
@@ -794,9 +803,24 @@ export function StudentActionsPanel({
                       </p>
                     )}
                     <p className="text-[11px] text-muted-foreground">
-                      Status aktif kelas belum dimodelkan sampai fase V0c; pilih
-                      kelas yang sesuai di asrama terpilih.
+                      Hanya kelas berstatus <strong>Aktif</strong> (
+                      <code>active=true</code>) yang dapat menjadi tujuan; kelas
+                      nonaktif atau legacy tanpa status tidak ditawarkan.
                     </p>
+                    {effectivePlaceDormId &&
+                      availableClassesForDorm.length === 0 && (
+                        <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                          Tidak ada kelas aktif yang tersedia pada asrama ini.
+                          Aktifkan atau buat kelas baru terlebih dahulu di menu{' '}
+                          <Link
+                            to="/academic/dormitories"
+                            className="underline underline-offset-4"
+                          >
+                            Asrama, Fan &amp; Kelas
+                          </Link>
+                          .
+                        </p>
+                      )}
                   </div>
 
                   <div className="space-y-1.5 sm:col-span-2">
@@ -821,7 +845,14 @@ export function StudentActionsPanel({
                 </div>
 
                 <div className="flex justify-end">
-                  <Button type="submit" disabled={isMutating}>
+                  <Button
+                    type="submit"
+                    disabled={
+                      isMutating ||
+                      (Boolean(effectivePlaceDormId) &&
+                        availableClassesForDorm.length === 0)
+                    }
+                  >
                     {runningAction === 'placement' ||
                     runningAction === 'reactivate' ? (
                       <>

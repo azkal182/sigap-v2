@@ -6,6 +6,12 @@ import {
   Routes,
 } from 'react-router'
 import {
+  DormitoriesPage,
+  DormitoryDetailPage,
+  EnrollmentsPage,
+  SksReconciliationPage,
+} from '@/features/academic'
+import {
   CreateRolePage,
   CreateUserPage,
   MyAccessProvider,
@@ -41,6 +47,16 @@ export function AppRoutes() {
           <Route path="students" element={<StudentsPage />} />
           <Route path="students/new" element={<CreateStudentPage />} />
           <Route path="students/:id" element={<StudentDetailPage />} />
+          <Route path="academic/dormitories" element={<DormitoriesPage />} />
+          <Route
+            path="academic/dormitories/:id"
+            element={<DormitoryDetailPage />}
+          />
+          <Route
+            path="academic/sks-reconciliation"
+            element={<SksReconciliationPage />}
+          />
+          <Route path="academic/enrollments" element={<EnrollmentsPage />} />
           <Route path="admin/users" element={<UsersPage />} />
           <Route path="admin/users/new" element={<CreateUserPage />} />
           <Route path="admin/users/:id" element={<UserDetailPage />} />

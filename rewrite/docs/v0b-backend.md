@@ -6,7 +6,7 @@ Backend menyediakan daftar/detail santri, riwayat, pencarian anggota, pembuatan 
 
 Sumber tipe adalah `frontend/src/lib/api.generated.ts`, dihasilkan dari `openapi/openapi.yaml`. Endpoint tambahan:
 
-- `GET /api/v1/student-placement-options`: asrama dan kelas dalam scope pengguna dengan `student:add` atau `student:edit`. Status aktif kelas belum dimodelkan; pengelolaan kelas ada di V0c.
+- `GET /api/v1/student-placement-options`: asrama dan kelas dalam scope pengguna dengan `student:add` atau `student:edit`. V0c membatasi pilihan dan penempatan ke kelas dengan status aktif; kelas nonaktif atau statusnya belum diketahui tidak ditawarkan.
 - `POST /api/v1/external-members/search`: cari identitas anggota dengan body `{ "search": "..." }`; hasil dibatasi kelompok. Konfigurasi sumber sudah diisi dan pengguna melaporkan integrasi berhasil; permintaan mengembalikan `503` bila layanan tidak tersedia.
 - `POST /api/v1/students`: buat santri dari `{ "memberId": "...", "dormitoryId": "UUID" }`; asrama wajib. NIS/nama/kelompok berasal dari sumber anggota.
 - `POST /api/v1/students/{id}/refresh-identity`: segarkan nama/NIS dari sumber anggota; `409` berarti perubahan kelompok, duplikasi atau identitas perlu rekonsiliasi. Pengguna tidak dapat mengirim identitas sembarang.

@@ -65,3 +65,8 @@ Migrasi versioned mencatat provenance assignment asrama role/user, mempertahanka
 ## V0b pratinjau lokal (3 Desember 2026)
 
 Importer aditif `import-v0b-history.sh --test|--local` memakai backup hanya sebagai sumber pada PostgreSQL sementara tanpa jaringan; ia merekonsiliasi UUID, field historis dan drift, serta tidak mengubah importer awal pada target berisi data. Uji terisolasi, penolakan drift, retry dan uji pemulihan backup pratinjau lulus. Pada target Compose lokal terverifikasi diterapkan 1.859 riwayat kelas, 2.528 riwayat asrama dan 299 catatan keluar. UUID seluruh 2.223 santri tetap; 264 baris tanpa asrama langsung maupun riwayat yang sudah diimpor sebelumnya dipertahankan tetapi ditandai agar tersembunyi. Import awal baru melewati mereka. Import bukan cutover atau sinkronisasi otomatis; lihat [rincian V0b](../docs/v0b-backend.md).
+
+
+## V0c pratinjau lokal (3 Desember 2026)
+
+`import-v0c-structure.sh --test|--local` memulihkan sumber di PostgreSQL sementara tanpa jaringan, memakai mapping UUID yang sudah ada, menyimpan snapshot sumber untuk deteksi drift, dan tidak menimpa edit target saat replay. Setelah uji terisolasi, backup serta uji restore pratinjau, migrasi berversi dan importer diterapkan dua kali ke target Compose lokal yang terverifikasi. Hasil: 156 mata pelajaran, 206 SKS, 63 relasi asrama–fan, 27 interval SKS terbalik, 0 kelas tanpa relasi fan–asrama, 0 urutan fan tidak konsisten; UUID santri/asrama/fan/kelas tetap. Timestamp legacy tanpa zona tidak dikonversi dan data bermasalah ditahan untuk rekonsiliasi. Rincian ada di [V0c backend](../docs/v0c-backend.md).

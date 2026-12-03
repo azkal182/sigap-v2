@@ -1,5 +1,7 @@
 import {
   Activity,
+  AlertTriangle,
+  ArrowLeftRight,
   BookOpenCheck,
   CalendarClock,
   GraduationCap,
@@ -58,11 +60,6 @@ interface AdminNavItem {
 
 const UPCOMING_MODULE_ITEMS = [
   {
-    title: 'Asrama, Fan & Kelas',
-    slice: 'V0c',
-    icon: BookOpenCheck,
-  },
-  {
     title: 'Jadwal & Absensi',
     slice: 'V1',
     icon: CalendarClock,
@@ -113,6 +110,42 @@ export function AppShell() {
       title: 'Tambah Santri',
       path: '/students/new',
       icon: UserPlus,
+    })
+  }
+
+  if (access.status !== 'ready' || access.hasPermission('dormitory', 'view')) {
+    visibleOperationalItems.push({
+      title: 'Asrama, Fan & Kelas',
+      path: '/academic/dormitories',
+      icon: BookOpenCheck,
+    })
+  }
+
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' &&
+      access.hasPermission('student', 'view') &&
+      access.hasPermission('student', 'edit'))
+  ) {
+    visibleOperationalItems.push({
+      title: 'Perpindahan & Kenaikan',
+      path: '/academic/enrollments',
+      icon: ArrowLeftRight,
+    })
+  }
+
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' &&
+      access.hasPermission('dormitory', 'view') &&
+      access.allDormitories &&
+      access.groupScopes.includes('PUTRA') &&
+      access.groupScopes.includes('PUTRI'))
+  ) {
+    visibleOperationalItems.push({
+      title: 'Rekonsiliasi SKS',
+      path: '/academic/sks-reconciliation',
+      icon: AlertTriangle,
     })
   }
 

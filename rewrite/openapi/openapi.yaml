@@ -6,6 +6,570 @@ info:
     Kontrak endpoint rewrite yang sudah diimplementasikan untuk pengembangan lokal.
     Kesiapan produksi dan endpoint usulan dicatat terpisah.
 paths:
+  /api/v1/dormitories:
+    get:
+      operationId: listDormitories
+      description: Daftar asrama dalam cakupan kelompok dan asrama pengguna dengan permission dormitory:view.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: Daftar asrama.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/DormitoryListResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createDormitory
+      description: Memerlukan dormitory:edit, mode semua asrama dan kelompok sesuai; asrama baru otomatis masuk scope penuh.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, groupScope, level]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 255 }
+                groupScope: { type: string, enum: [PUTRA, PUTRI] }
+                level: { type: integer, minimum: -2147483648, maximum: 2147483647 }
+      responses:
+        '201':
+          description: Asrama dibuat.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Location: { schema: { type: string }, description: URL detail asrama. }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/dormitories/{id}:
+    get:
+      operationId: getDormitory
+      description: Detail asrama dalam permission dan cakupan pengguna.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Detail asrama.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/DormitoryResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: updateDormitory
+      description: Ubah nama dan level asrama dalam scope dengan permission dormitory:edit; kelompok tidak dapat diubah melalui operasi ini.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, level]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 255 }
+                level: { type: integer, minimum: -2147483648, maximum: 2147483647 }
+      responses:
+        '200':
+          description: Asrama diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/enrollments/transfer:
+    post:
+      operationId: transferStudents
+      description: Perpindahan santri aktif batch atomik; actor harus memiliki student:edit serta scope kelompok dan asrama sumber dan tujuan. Riwayat ambigu menghasilkan konflik.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [studentIds, targetClassId, date]
+              properties:
+                studentIds: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+                targetClassId: { type: string, format: uuid }
+                date: { type: string, format: date }
+      responses:
+        '200':
+          description: Seluruh santri dipindahkan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/enrollments/promote:
+    post:
+      operationId: promoteStudents
+      description: Kenaikan fan batch atomik pada asrama yang sama; kelas sumber ditutup dengan status GRADUATED dan kelas tujuan pada fan berbeda.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [studentIds, targetClassId, date]
+              properties:
+                studentIds: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+                targetClassId: { type: string, format: uuid }
+                date: { type: string, format: date }
+      responses:
+        '200':
+          description: Seluruh santri dinaikkan ke fan tujuan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/dormitories/{id}/structure:
+    get:
+      operationId: getDormitoryStructure
+      description: Fan terhubung beserta kelas, mata pelajaran dan versi SKS untuk asrama dalam cakupan. Zona waktu legacy tidak diketahui; interval terbalik ditandai tanpa koreksi otomatis.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Struktur asrama.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AcademicStructureResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/tracks/{id}:
+    patch:
+      operationId: updateAcademicTrack
+      description: Ubah nama dan target hari fan; memerlukan akses seluruh asrama terkait.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, targetDays]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 255 }
+                targetDays: { type: integer, minimum: 0, maximum: 2147483647 }
+      responses:
+        '200':
+          description: Data diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/subjects/{id}:
+    patch:
+      operationId: updateAcademicSubject
+      description: Ubah nama mata pelajaran; memerlukan akses seluruh asrama terkait.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 255 }
+      responses:
+        '200':
+          description: Data diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/dormitories/{id}/tracks:
+    post:
+      operationId: createAcademicTrack
+      description: Buat fan baru pada asrama dalam cakupan.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, targetDays, level]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 255 }
+                targetDays: { type: integer, minimum: 0 }
+                level: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Data dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/dormitories/{id}/classes:
+    post:
+      operationId: createAcademicClass
+      description: Buat kelas aktif untuk fan yang terhubung pada asrama dalam cakupan.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, trackId]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 255 }
+                trackId: { type: string, format: uuid }
+                teacherName: { type: [string, 'null'], maxLength: 255 }
+      responses:
+        '201':
+          description: Data dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/tracks/{id}/subjects:
+    post:
+      operationId: createAcademicSubject
+      description: Buat mata pelajaran pada fan; actor harus mencakup seluruh asrama yang menggunakan fan.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 255 }
+      responses:
+        '201':
+          description: Data dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/classes/{id}:
+    patch:
+      operationId: updateAcademicClass
+      description: Ubah kelas dalam scope; penonaktifan ditolak jika masih memiliki santri aktif atau riwayat belajar aktif.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, active]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 255 }
+                teacherName: { type: [string, 'null'], maxLength: 255 }
+                active: { type: boolean }
+      responses:
+        '200':
+          description: Kelas diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/tracks/{id}/sks:
+    post:
+      operationId: createAcademicSks
+      description: Buat SKS baru dengan kunci internal stabil; actor harus mencakup semua asrama yang menggunakan fan. Tanggal ditafsirkan sebagai tanggal bisnis Jakarta.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, passingGrade, validFrom]
+              properties:
+                name: { type: string, minLength: 3, maxLength: 255 }
+                passingGrade: { type: integer, minimum: 0, maximum: 100 }
+                validFrom: { type: string, format: date }
+                validTo: { type: [string, 'null'], format: date }
+      responses:
+        '201':
+          description: SKS dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/dormitories/{id}/tracks/{trackId}:
+    post:
+      operationId: attachTrackToDormitory
+      description: Hubungkan fan yang ada ke asrama; actor memerlukan scope seluruh asrama terkait dan tujuan.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: trackId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [level]
+              properties: { level: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Fan terhubung.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: reorderTrackInDormitory
+      description: Ubah urutan fan; urutan legacy yang tidak konsisten ditahan untuk rekonsiliasi dan tidak dinormalisasi diam-diam.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: trackId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [level]
+              properties: { level: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Urutan diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: detachTrackFromDormitory
+      description: Lepas hubungan fan jika tidak ada kelas terkait; actor memerlukan scope semua asrama terkait.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: trackId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      responses:
+        '200':
+          description: Hubungan dilepas.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/sks/{id}:
+    delete:
+      operationId: archiveAcademicSks
+      description: Arsipkan versi SKS tanpa menghapus relasi historis; memerlukan hak atas semua asrama yang menggunakan fan.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      responses:
+        '200':
+          description: Versi SKS diarsipkan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/sks/{id}/versions:
+    post:
+      operationId: createAcademicSksVersion
+      description: Membuat versi baru untuk SKS dengan zona Jakarta dan periode valid; versi legacy berzona tidak diketahui atau bermasalah ditahan untuk rekonsiliasi. Tanggal akhir versi baru mengikuti versi sebelumnya.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, passingGrade, validFrom]
+              properties:
+                name: { type: string, minLength: 3, maxLength: 255 }
+                passingGrade: { type: integer, minimum: 0, maximum: 100 }
+                validFrom: { type: string, format: date }
+      responses:
+        '201':
+          description: Versi SKS dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/sks/reconciliation:
+    get:
+      operationId: listSksReconciliation
+      description: Daftar SKS bermasalah untuk pengguna dormitory:view dengan mode semua asrama dan kedua kelompok.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: SKS yang memerlukan rekonsiliasi.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/SksReconciliationResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/enrollments/move-dormitory:
+    post:
+      operationId: moveStudentsDormitory
+      description: Pindahkan santri aktif ke asrama lain secara atomik, tutup riwayat belajar yang ada dan biarkan kelas belum ditentukan; cakupan sumber dan tujuan wajib.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [studentIds, targetDormitoryId, date]
+              properties:
+                studentIds: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+                targetDormitoryId: { type: string, format: uuid }
+                date: { type: string, format: date }
+      responses:
+        '200':
+          description: Seluruh santri dipindahkan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /health/live:
     get:
       operationId: getLiveness
@@ -245,7 +809,7 @@ paths:
   /api/v1/student-placement-options:
     get:
       operationId: listStudentPlacementOptions
-      description: Daftar asrama dan kelas dalam kelompok serta cakupan aktor dengan student:add atau student:edit. Kelas belum mempunyai status aktif sampai V0c.
+      description: Daftar asrama dan kelas aktif dalam kelompok serta cakupan aktor dengan student:add atau student:edit. Kelas berstatus tidak aktif atau belum diketahui tidak ditawarkan.
       security: [{ sessionCookie: [] }]
       responses:
         '200':
@@ -831,6 +1395,138 @@ components:
       required: [data, meta]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/StudentHistoryEvent' } }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
+    SksReconciliationResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, trackId, name, sksKey, validFrom, validTo, timeBasis, invalidInterval, missingTrack, missingKey]
+            properties:
+              id: { type: string, format: uuid }
+              trackId: { type: [string, 'null'], format: uuid }
+              name: { type: string }
+              sksKey: { type: [string, 'null'] }
+              validFrom: { type: string }
+              validTo: { type: [string, 'null'] }
+              timeBasis: { type: string, enum: [LEGACY_UNKNOWN, ASIA_JAKARTA] }
+              invalidInterval: { type: boolean }
+              missingTrack: { type: boolean }
+              missingKey: { type: boolean }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
+    AcademicStructureResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [id, name, groupScope, level, tracks]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            groupScope: { type: string, enum: [PUTRA, PUTRI] }
+            level: { type: [integer, 'null'] }
+            tracks:
+              type: array
+              items: { $ref: '#/components/schemas/AcademicStructureTrack' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    AcademicStructureTrack:
+      type: object
+      required: [id, name, targetDays, level, dormitoryLevel, classes, subjects, sks]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        targetDays: { type: [integer, 'null'] }
+        level: { type: [integer, 'null'] }
+        dormitoryLevel: { type: integer }
+        classes:
+          type: array
+          items:
+            type: object
+            required: [id, name, active, teacherName]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              active: { type: [boolean, 'null'] }
+              teacherName: { type: [string, 'null'] }
+        subjects:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+        sks:
+          type: array
+          items:
+            type: object
+            required: [id, name, sksKey, passingGrade, validFrom, validTo, deletedAt, deletedTimeBasis, timeBasis, invalidInterval]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              sksKey: { type: [string, 'null'] }
+              passingGrade: { type: [integer, 'null'] }
+              validFrom: { type: string }
+              validTo: { type: [string, 'null'] }
+              deletedAt: { type: [string, 'null'] }
+              deletedTimeBasis: { type: [string, 'null'], enum: [LEGACY_UNKNOWN, ASIA_JAKARTA, null] }
+              timeBasis: { type: string, enum: [LEGACY_UNKNOWN, ASIA_JAKARTA] }
+              invalidInterval: { type: boolean }
+    DormitoryResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [id, name, groupScope, level]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            groupScope: { type: string, enum: [PUTRA, PUTRI] }
+            level: { type: [integer, 'null'] }
+        meta: { $ref: '#/components/schemas/Meta' }
+    DormitoryListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, name, groupScope, level]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              groupScope: { type: string, enum: [PUTRA, PUTRI] }
+              level: { type: [integer, 'null'] }
         meta:
           type: object
           required: [requestId, pagination]

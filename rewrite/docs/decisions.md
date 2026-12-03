@@ -71,3 +71,11 @@ Pengguna menetapkan santri yang sudah keluar atau lulus dan tidak lagi mempunyai
 ### Santri tanpa asrama V0b (3 Desember 2026)
 
 Keputusan terbaru: santri legacy yang sama sekali tidak memiliki asrama langsung maupun riwayat asrama dilewati dalam migrasi. Santri dengan riwayat asrama tetap dipertahankan; jika asrama terakhir ambigu, petugas dengan hak santri dan cakupan semua asrama sesuai kelompok dapat merekonsiliasi dan menetapkan asrama. Data pratinjau yang sudah terlanjur masuk tidak dihapus otomatis; perlu pemeriksaan perubahan dan dependensinya.
+
+### Otorisasi data bersama dan perpindahan batch V0c (3 Desember 2026)
+
+Pengguna menetapkan bahwa perubahan fan, mata pelajaran, dan SKS yang digunakan beberapa asrama memerlukan akses ke seluruh asrama terkait. Untuk permintaan perpindahan banyak santri, satu kegagalan validasi membatalkan seluruh perpindahan dalam permintaan. Hak operasi dan kelompok pengguna tetap diperiksa server; perubahan dan audit harus atomik.
+
+### Versi SKS legacy bermasalah V0c (3 Desember 2026)
+
+Pengguna menetapkan SKS legacy dengan interval terbalik atau zona sumber yang tidak diketahui ditahan untuk rekonsiliasi sebelum pembuatan versi terkait. Jangan memperbaiki atau menafsirkan tanggal historis secara otomatis.
