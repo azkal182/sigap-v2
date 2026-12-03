@@ -34,7 +34,7 @@ INSERT INTO access_permissions(id,resource,action) VALUES ('00000000-0000-4000-8
 INSERT INTO access_role_permissions VALUES ('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000201');
 INSERT INTO access_user_overrides VALUES ('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000201',false);
 INSERT INTO academic_dormitories(id,name,group_scope) VALUES ('00000000-0000-4000-8000-000000000301','Synthetic A','PUTRA'),('00000000-0000-4000-8000-000000000302','Synthetic B','PUTRI'),('00000000-0000-4000-8000-000000000303','Synthetic C','PUTRA');
-INSERT INTO access_role_dormitories VALUES ('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000301');
+INSERT INTO access_user_dormitories(user_id,dormitory_id) SELECT id,'00000000-0000-4000-8000-000000000301' FROM identity_users;
 INSERT INTO access_user_dormitories VALUES ('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000302'),('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000302');
 INSERT INTO access_user_groups VALUES ('00000000-0000-4000-8000-000000000001','PUTRA'),('00000000-0000-4000-8000-000000000003','PUTRA'),('00000000-0000-4000-8000-000000000003','PUTRI');
 INSERT INTO academic_tracks(id,name) VALUES ('00000000-0000-4000-8000-000000000401','Synthetic fan');
@@ -173,7 +173,7 @@ assert call('admin/catalog/roles',cookie=target)[0]==403
 status,_,roles=call('admin/catalog/roles',cookie=admin); assert status==200 and all(role['name']!='Synthetic privileged' for role in roles['data'])
 status,_,dorms=call('admin/catalog/dormitories',cookie=restricted); assert status==200 and all(d['groupScope']=='PUTRA' for d in dorms['data'])
 status,_,perms=call('admin/catalog/permissions',cookie=admin); assert status==200 and not any(p['resource']=='role' and p['action']=='delete' for p in perms['data'])
-role_body={'name':'Synthetic new role','permissionIds':['00000000-0000-4000-8000-000000000201'],'dormitoryIds':['00000000-0000-4000-8000-000000000301']}
+role_body={'name':'Synthetic new role','permissionIds':['00000000-0000-4000-8000-000000000201'],'dormitoryIds':[]}
 assert call('roles','POST',role_body)[0]==401
 assert call('roles','POST',role_body,admin)[0]==403
 assert call('roles','POST',{**role_body,'permissionIds':['00000000-0000-4000-8000-000000000206']},admin,csrf)[0]==403
@@ -191,7 +191,7 @@ assert call('roles/00000000-0000-4000-8000-000000000102','PUT',role_body,admin,c
 sql("INSERT INTO identity_users(id,username,display_name,password_hash,enabled,role_id) SELECT '00000000-0000-4000-8000-000000000099','outside-synthetic','Synthetic Outside',password_hash,true,'"+role_id+"' FROM identity_users WHERE username='both'; INSERT INTO access_user_overrides VALUES('00000000-0000-4000-8000-000000000099','00000000-0000-4000-8000-000000000206',true)")
 assert call('roles/'+role_id,'PUT',role_body,admin,csrf)[0]==403
 sql("DELETE FROM access_user_overrides WHERE user_id='00000000-0000-4000-8000-000000000099'; DELETE FROM identity_users WHERE id='00000000-0000-4000-8000-000000000099'")
-assert call('roles/'+role_id,'PUT',{**role_body,'dormitoryIds':['00000000-0000-4000-8000-000000000303']},admin,csrf)[0]==403
+assert call('roles/'+role_id,'PUT',{**role_body,'dormitoryIds':['00000000-0000-4000-8000-000000000303']},admin,csrf)[0]==400
 # A competing access change holds the same admin lock and revokes role:edit.
 # The queued role update must recheck the current permission after the lock.
 import time
@@ -280,7 +280,7 @@ login('renamed-synthetic','synthetic-reset-password')
 # Restore the fixture for independent contract checks.
 assert call(user_path,'PATCH',{'username':'no-scope'},admin,csrf)[0]==200
 # Legacy user:delete permits deactivation without implicitly granting user:edit.
-sql("INSERT INTO identity_users(id,username,display_name,password_hash,enabled,role_id) SELECT '00000000-0000-4000-8000-000000000098','delete-only','Synthetic Delete',password_hash,true,'00000000-0000-4000-8000-000000000101' FROM identity_users WHERE username='both'; INSERT INTO access_user_overrides VALUES ('00000000-0000-4000-8000-000000000098','00000000-0000-4000-8000-000000000209',true); INSERT INTO access_user_groups VALUES ('00000000-0000-4000-8000-000000000098','PUTRA')")
+sql("INSERT INTO identity_users(id,username,display_name,password_hash,enabled,role_id) SELECT '00000000-0000-4000-8000-000000000098','delete-only','Synthetic Delete',password_hash,true,'00000000-0000-4000-8000-000000000101' FROM identity_users WHERE username='both'; INSERT INTO access_user_overrides VALUES ('00000000-0000-4000-8000-000000000098','00000000-0000-4000-8000-000000000209',true); INSERT INTO access_user_groups VALUES ('00000000-0000-4000-8000-000000000098','PUTRA'); INSERT INTO access_user_dormitories VALUES ('00000000-0000-4000-8000-000000000098','00000000-0000-4000-8000-000000000301')")
 delete_actor,delete_csrf=login('delete-only')
 assert call(user_path,'PATCH',{'name':'Not authorized'},delete_actor,delete_csrf)[0]==403
 assert call(user_path,'PATCH',{'enabled':False},delete_actor,delete_csrf)[0]==200

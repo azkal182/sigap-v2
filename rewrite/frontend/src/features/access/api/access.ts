@@ -20,6 +20,9 @@ export type AdminRoleSummary = components['schemas']['Role']
 export type AdminUserSummary = components['schemas']['AdminUser']
 export type AdminUserDetail =
   components['schemas']['AdminUserDetailResponse']['data']
+export type ScopeReviewItem = NonNullable<
+  AdminUserDetail['scopeReview']
+>[number]
 export type PermissionOverride =
   AdminUserDetail['permissionOverrides'][number]
 export type RoleDetail = components['schemas']['RoleDetailResponse']['data']
@@ -180,11 +183,44 @@ function parseAdminUserSummary(value: unknown): AdminUserSummary | null {
   }
 }
 
+function parseScopeReview(value: unknown): ScopeReviewItem[] | null {
+  if (value === undefined) {
+    return []
+  }
+  if (!Array.isArray(value)) {
+    return null
+  }
+  const result: ScopeReviewItem[] = []
+  for (const item of value) {
+    if (
+      !isObject(item) ||
+      !isNonEmptyString(item.dormitoryId) ||
+      item.reason !== 'GROUP_NOT_ASSIGNED'
+    ) {
+      return null
+    }
+    result.push({
+      dormitoryId: item.dormitoryId,
+      reason: 'GROUP_NOT_ASSIGNED',
+    })
+  }
+  return result
+}
+
+function parseOptionalBoolean(value: unknown): boolean | null {
+  if (value === undefined) {
+    return false
+  }
+  return typeof value === 'boolean' ? value : null
+}
+
 function parseAdminUserDetail(value: unknown): AdminUserDetail | null {
   const base = parseAdminUserSummary(value)
   if (!base || !isObject(value)) {
     return null
   }
+  const allDormitories = parseOptionalBoolean(value.allDormitories)
+  const scopeReview = parseScopeReview(value.scopeReview)
   const groupScopes = parseGroupScopes(value.groupScopes)
   const dormitoryIds = parseStringArray(value.dormitoryIds)
   const permissionIds = parseStringArray(value.permissionIds)
@@ -192,6 +228,8 @@ function parseAdminUserDetail(value: unknown): AdminUserDetail | null {
   const permissionOverrides = parseOverrides(value.permissionOverrides)
 
   if (
+    allDormitories === null ||
+    !scopeReview ||
     !groupScopes ||
     !dormitoryIds ||
     !permissionIds ||
@@ -203,6 +241,8 @@ function parseAdminUserDetail(value: unknown): AdminUserDetail | null {
 
   return {
     ...base,
+    allDormitories,
+    scopeReview,
     groupScopes,
     dormitoryIds,
     permissionIds,
@@ -221,7 +261,8 @@ function parseRoleDetail(value: unknown): RoleDetail | null {
     return null
   }
   const permissionIds = parseStringArray(value.permissionIds)
-  const dormitoryIds = parseStringArray(value.dormitoryIds)
+  const dormitoryIds =
+    value.dormitoryIds === undefined ? [] : parseStringArray(value.dormitoryIds)
   if (!permissionIds || !dormitoryIds) {
     return null
   }
@@ -260,8 +301,9 @@ export async function fetchMyAccess(
   if (!isObject(raw) || !Array.isArray(raw.permissions) || !Array.isArray(raw.dormitories)) {
     throw invalidResponse(response.meta.requestId || null)
   }
+  const allDormitories = parseOptionalBoolean(raw.allDormitories)
   const groupScopes = parseGroupScopes(raw.groupScopes)
-  if (!groupScopes) {
+  if (allDormitories === null || !groupScopes) {
     throw invalidResponse(response.meta.requestId || null)
   }
   const permissions: AccessPermission[] = []
@@ -281,7 +323,7 @@ export async function fetchMyAccess(
     dormitories.push(parsed)
   }
   return {
-    data: { permissions, groupScopes, dormitories },
+    data: { allDormitories, permissions, groupScopes, dormitories },
     meta: response.meta,
   }
 }

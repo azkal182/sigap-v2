@@ -41,6 +41,14 @@ pub fn router(state: AppState) -> Router {
             axum::routing::post(crate::modules::identity::transport::change_password),
         )
         .route(
+            "/api/v1/audit-events",
+            get(crate::modules::audit::transport::list),
+        )
+        .route(
+            "/api/v1/audit-events/{id}",
+            get(crate::modules::audit::transport::detail),
+        )
+        .route(
             "/api/v1/students",
             get(crate::modules::student::transport::list),
         )

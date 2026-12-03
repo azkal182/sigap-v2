@@ -29,6 +29,13 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { ApiClientError } from '@/lib/api-client'
 import {
   resetAdminUserPassword,
@@ -48,16 +55,17 @@ import {
   GROUP_SCOPE_LABELS,
   GROUP_SCOPE_OPTIONS,
   resetUserPasswordFormSchema,
+  SCOPE_REVIEW_REASON_LABELS,
   updateUserProfileFormSchema,
   type ResetUserPasswordFormValues,
   type UpdateUserProfileFormValues,
 } from '../schemas/access-schemas'
+import type { OverrideChoice } from '../schemas/permission-groups'
 import {
   AccessFeedbackAlert,
   type MutationFeedback,
 } from './AccessFeedbackAlert'
-
-type OverrideChoice = 'inherit' | 'allow' | 'deny'
+import { GroupedPermissionOverrides } from './GroupedPermissionOverrides'
 
 export interface UserDetailPanelsProps {
   userDetail: AdminUserDetail
@@ -67,6 +75,7 @@ export interface UserDetailPanelsProps {
   permissions: AccessPermission[]
   dormitories: AccessDormitory[]
   actorGroupScopes: GroupScope[]
+  actorAllDormitories: boolean
   canEditUser: boolean
   canDeactivateUser: boolean
   banner: MutationFeedback | null
@@ -83,6 +92,7 @@ export function UserDetailPanels({
   permissions,
   dormitories,
   actorGroupScopes,
+  actorAllDormitories,
   canEditUser,
   canDeactivateUser,
   banner,
@@ -92,6 +102,8 @@ export function UserDetailPanels({
 }: UserDetailPanelsProps) {
   const isSelf = currentUserId === userDetail.id
   const setBanner = onBannerChange
+  const scopeReview = userDetail.scopeReview ?? []
+  const effectiveAllDormitories = userDetail.allDormitories ?? false
 
   // Profile state
   const [confirmUsernameRevocation, setConfirmUsernameRevocation] =
@@ -113,6 +125,9 @@ export function UserDetailPanels({
   const [selectedGroups, setSelectedGroups] = useState<GroupScope[]>(
     userDetail.groupScopes,
   )
+  const [selectedAllDormitories, setSelectedAllDormitories] = useState(
+    effectiveAllDormitories,
+  )
   const [selectedDirectDormitories, setSelectedDirectDormitories] = useState<
     string[]
   >(userDetail.directDormitoryIds)
@@ -125,7 +140,6 @@ export function UserDetailPanels({
       return next
     },
   )
-  const [permissionSearch, setPermissionSearch] = useState('')
   const [confirmAccessRevocation, setConfirmAccessRevocation] = useState(false)
   const [isSavingAccess, setIsSavingAccess] = useState(false)
 
@@ -198,16 +212,6 @@ export function UserDetailPanels({
     }
     return [...GROUP_SCOPE_OPTIONS]
   }, [actorGroupScopes])
-
-  const filteredPermissions = useMemo(() => {
-    const keyword = permissionSearch.trim().toLowerCase()
-    if (!keyword) {
-      return permissions
-    }
-    return permissions.filter((p) =>
-      formatPermissionKey(p.resource, p.action).toLowerCase().includes(keyword),
-    )
-  }, [permissions, permissionSearch])
 
   const roleOptions = useMemo(() => {
     if (
@@ -420,12 +424,35 @@ export function UserDetailPanels({
     }
   }
 
+  const matchingDormitories = useMemo(
+    () =>
+      dormitories.filter((dorm) => selectedGroups.includes(dorm.groupScope)),
+    [dormitories, selectedGroups],
+  )
+
   const toggleGroup = (group: GroupScope) => {
-    setSelectedGroups((prev) =>
-      prev.includes(group)
-        ? prev.filter((item) => item !== group)
-        : [...prev, group],
+    const nextGroups = selectedGroups.includes(group)
+      ? selectedGroups.filter((item) => item !== group)
+      : [...selectedGroups, group]
+    setSelectedGroups(nextGroups)
+    const allowedDormIds = new Set(
+      dormitories
+        .filter((dorm) => nextGroups.includes(dorm.groupScope))
+        .map((dorm) => dorm.id),
     )
+    setSelectedDirectDormitories((prev) =>
+      prev.filter((id) => allowedDormIds.has(id)),
+    )
+  }
+
+  const toggleAllDormitories = (checked: boolean) => {
+    if (!actorAllDormitories) {
+      return
+    }
+    setSelectedAllDormitories(checked)
+    if (checked) {
+      setSelectedDirectDormitories([])
+    }
   }
 
   const toggleDirectDormitory = (dormId: string) => {
@@ -433,6 +460,15 @@ export function UserDetailPanels({
       prev.includes(dormId)
         ? prev.filter((item) => item !== dormId)
         : [...prev, dormId],
+    )
+  }
+
+  const assignReviewDormitory = (dormId: string) => {
+    if (selectedAllDormitories || isSelf || !canEditUser) {
+      return
+    }
+    setSelectedDirectDormitories((prev) =>
+      prev.includes(dormId) ? prev : [...prev, dormId],
     )
   }
 
@@ -447,6 +483,16 @@ export function UserDetailPanels({
     })
   }
 
+  const resetOverrideGroup = (permissionIds: string[]) => {
+    setOverrideMap((prev) => {
+      const next = { ...prev }
+      for (const id of permissionIds) {
+        delete next[id]
+      }
+      return next
+    })
+  }
+
   const handleSaveAccess = async (e: React.FormEvent) => {
     e.preventDefault()
     if (anyMutationRunning || isSelf) {
@@ -457,6 +503,19 @@ export function UserDetailPanels({
         kind: 'error',
         title: 'Role Wajib Dipilih',
         message: 'Pilih role sebelum menyimpan perubahan akses akun.',
+        code: 'INVALID_REQUEST',
+      })
+      return
+    }
+    if (
+      selectedAllDormitories &&
+      !(selectedGroups.includes('PUTRA') && selectedGroups.includes('PUTRI'))
+    ) {
+      setBanner({
+        kind: 'error',
+        title: 'Kedua Kelompok Diperlukan',
+        message:
+          'Mode semua asrama mewajibkan kedua kelompok (Putra dan Putri) dipilih pada akun.',
         code: 'INVALID_REQUEST',
       })
       return
@@ -481,6 +540,15 @@ export function UserDetailPanels({
         allow: choice === 'allow',
       }))
 
+    const allowedDormIds = new Set(
+      dormitories
+        .filter((dorm) => selectedGroups.includes(dorm.groupScope))
+        .map((dorm) => dorm.id),
+    )
+    const effectiveDormitoryIds = selectedAllDormitories
+      ? []
+      : selectedDirectDormitories.filter((id) => allowedDormIds.has(id))
+
     const controller = new AbortController()
     activeControllerRef.current = controller
     setIsSavingAccess(true)
@@ -491,7 +559,8 @@ export function UserDetailPanels({
         {
           roleId: selectedRoleId,
           groups: selectedGroups,
-          dormitoryIds: selectedDirectDormitories,
+          allDormitories: selectedAllDormitories,
+          dormitoryIds: effectiveDormitoryIds,
           permissionOverrides,
         },
         controller.signal,
@@ -503,8 +572,9 @@ export function UserDetailPanels({
       setBanner({
         kind: 'success',
         title: 'Hak Akses & Cakupan Diperbarui',
-        message:
-          'Role, kelompok, asrama langsung, dan override permission telah diperbarui; seluruh sesi aktif akun sasaran dicabut.',
+        message: selectedAllDormitories
+          ? 'Role, kelompok, mode semua asrama, dan override permission telah diperbarui; seluruh sesi aktif akun sasaran dicabut.'
+          : 'Role, kelompok, asrama akun, dan override permission telah diperbarui; seluruh sesi aktif akun sasaran dicabut.',
         requestId: response.meta.requestId || null,
       })
       await onReload()
@@ -923,10 +993,10 @@ export function UserDetailPanels({
               <Shield aria-hidden="true" size={18} />
             </div>
             <div>
-              <CardTitle>Role, Cakupan & Hak Akses</CardTitle>
+              <CardTitle>Role, Cakupan &amp; Hak Akses</CardTitle>
               <CardDescription>
-                Menampilkan ringkasan hak efektif hasil gabungan role + penetapan
-                langsung, serta formulir perubahan penetapan langsung.
+                Role mengatur permission, sedangkan cakupan kelompok, mode semua
+                asrama, dan asrama ditetapkan langsung pada akun.
               </CardDescription>
             </div>
           </div>
@@ -935,9 +1005,28 @@ export function UserDetailPanels({
         <CardContent className="space-y-6 pt-4">
           {/* Read-only effective access summary */}
           <div className="space-y-3 rounded-xl border border-border/80 bg-muted/30 p-4">
-            <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-              Hak Efektif Saat Ini (Read-Only)
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                Hak Efektif Saat Ini (Read-Only)
+              </h3>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge
+                  variant={effectiveAllDormitories ? 'default' : 'outline'}
+                >
+                  {effectiveAllDormitories
+                    ? 'Mode Semua Asrama (Otomatis)'
+                    : 'Mode Asrama Tertentu'}
+                </Badge>
+                {scopeReview.length > 0 && (
+                  <Badge
+                    variant="outline"
+                    className="border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                  >
+                    {scopeReview.length} Catatan Tinjauan
+                  </Badge>
+                )}
+              </div>
+            </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
                 <p className="text-xs font-medium text-muted-foreground">
@@ -960,7 +1049,11 @@ export function UserDetailPanels({
 
               <div>
                 <p className="text-xs font-medium text-muted-foreground">
-                  Asrama Efektif ({userDetail.dormitoryIds.length})
+                  Asrama Efektif (
+                  {effectiveAllDormitories
+                    ? `Semua (${userDetail.dormitoryIds.length})`
+                    : userDetail.dormitoryIds.length}
+                  )
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {userDetail.dormitoryIds.length > 0 ? (
@@ -1011,6 +1104,97 @@ export function UserDetailPanels({
             </div>
           </div>
 
+          {/* Scope Review Panel (legacy inactive dormitory grants requiring explicit review) */}
+          <div
+            aria-label="Tinjauan hak asrama lama"
+            className="space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                Tinjauan Hak Asrama Lama (scopeReview)
+              </h3>
+              <Badge variant="outline">{scopeReview.length} dalam cakupan Anda</Badge>
+            </div>
+
+            {scopeReview.length > 0 ? (
+              <div className="space-y-3">
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Hak asrama legacy berikut belum aktif karena kelompok akun
+                  belum ditetapkan. Hak lama tidak otomatis aktif saat kelompok
+                  diubah. Pilih asrama secara eksplisit di bawah atau aktifkan
+                  mode semua asrama lalu simpan untuk menyelesaikan catatan
+                  terkait. Belum tersedia fitur untuk menolak/menutup catatan
+                  tanpa pemberian akses.
+                </p>
+                <ul className="space-y-2">
+                  {scopeReview.map((item) => {
+                    const dorm = dormitoryLookup.get(item.dormitoryId)
+                    const groupSelected = dorm
+                      ? selectedGroups.includes(dorm.groupScope)
+                      : false
+                    const alreadyPicked = selectedDirectDormitories.includes(
+                      item.dormitoryId,
+                    )
+                    return (
+                      <li
+                        key={item.dormitoryId}
+                        className="flex flex-col justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 sm:flex-row sm:items-center"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground">
+                            <span>
+                              {dorm ? dorm.name : item.dormitoryId}
+                            </span>
+                            {dorm && (
+                              <Badge variant="outline" className="text-[10px]">
+                                {GROUP_SCOPE_LABELS[dorm.groupScope]}
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-muted-foreground">
+                            {SCOPE_REVIEW_REASON_LABELS[item.reason]}
+                          </p>
+                        </div>
+
+                        {!isSelf && canEditUser && !selectedAllDormitories && (
+                          <div className="flex items-center gap-2">
+                            {dorm && groupSelected ? (
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant={alreadyPicked ? 'secondary' : 'outline'}
+                                disabled={anyMutationRunning || alreadyPicked}
+                                onClick={() =>
+                                  assignReviewDormitory(item.dormitoryId)
+                                }
+                              >
+                                {alreadyPicked
+                                  ? 'Sudah Dipilih'
+                                  : 'Pilih untuk Ditetapkan'}
+                              </Button>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">
+                                {dorm
+                                  ? `Pilih kelompok ${GROUP_SCOPE_LABELS[dorm.groupScope]} terlebih dahulu`
+                                  : 'Di luar katalog asrama'}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Tidak ada catatan tinjauan hak asrama lama dalam cakupan Anda.
+                Daftar kosong bukan bukti bahwa akun tidak memiliki catatan
+                tinjauan di luar cakupan Anda.
+              </p>
+            )}
+          </div>
+
           {isSelf && (
             <Alert className="border-amber-500/40 bg-amber-500/10">
               <ShieldAlert aria-hidden="true" />
@@ -1027,20 +1211,34 @@ export function UserDetailPanels({
           <form onSubmit={(e) => void handleSaveAccess(e)} className="space-y-5">
             <div className="space-y-1.5 sm:max-w-sm">
               <Label htmlFor="access-role-select">Role Akun</Label>
-              <select
-                id="access-role-select"
-                value={selectedRoleId}
-                onChange={(e) => setSelectedRoleId(e.target.value)}
+              <Select
+                value={selectedRoleId || '__none__'}
+                onValueChange={(value) => {
+                  if (value === null) {
+                    return
+                  }
+                  setSelectedRoleId(value === '__none__' ? '' : value)
+                }}
                 disabled={anyMutationRunning || isSelf || !canEditUser}
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-sm text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <option value="">Pilih role…</option>
-                {roleOptions.map((role) => (
-                  <option key={role.id} value={role.id}>
-                    {role.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  id="access-role-select"
+                  className="w-full bg-background"
+                >
+                  <SelectValue>
+                    {roleOptions.find((role) => role.id === selectedRoleId)
+                      ?.name ?? 'Pilih role…'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Pilih role…</SelectItem>
+                  {roleOptions.map((role) => (
+                    <SelectItem key={role.id} value={role.id}>
+                      {role.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <fieldset className="space-y-2">
@@ -1068,20 +1266,67 @@ export function UserDetailPanels({
 
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium text-foreground">
-                Asrama Langsung Akun ({selectedDirectDormitories.length}{' '}
-                dipilih)
+                Mode Cakupan Asrama
+              </legend>
+              <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5">
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 rounded border-input accent-primary"
+                    checked={selectedAllDormitories}
+                    onChange={(e) => toggleAllDormitories(e.target.checked)}
+                    disabled={
+                      anyMutationRunning ||
+                      isSelf ||
+                      !canEditUser ||
+                      !actorAllDormitories
+                    }
+                  />
+                  <span>
+                    <span className="font-medium text-foreground">
+                      Mode semua asrama (otomatis mencakup asrama baru)
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      {actorAllDormitories
+                        ? 'Mewajibkan kedua kelompok (Putra dan Putri) dan menyelesaikan seluruh catatan tinjauan target. Bukan permission wildcard atau hak khusus UKS.'
+                        : 'Hanya admin bermode cakupan penuh yang dapat memberikan atau mengubah mode semua asrama.'}
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium text-foreground">
+                Asrama Akun (
+                {selectedAllDormitories
+                  ? 'Semua asrama otomatis'
+                  : `${selectedDirectDormitories.length} dipilih`}
+                )
               </legend>
               <p className="text-xs text-muted-foreground">
-                Daftar ini hanya mengubah asrama langsung akun; asrama dari role
-                tetap tergabung secara otomatis di server.
+                Role tidak lagi menetapkan asrama. Hanya asrama yang cocok
+                dengan kelompok terpilih yang dapat ditetapkan pada akun.
               </p>
-              {dormitories.length === 0 ? (
+              {selectedAllDormitories ? (
+                <p className="rounded-lg border border-border/80 bg-muted/30 p-3 text-xs text-muted-foreground">
+                  Mode semua asrama aktif — akun mencakup seluruh asrama saat
+                  ini maupun asrama baru secara otomatis tanpa perlu memilih
+                  daftar asrama satu per satu.
+                </p>
+              ) : selectedGroups.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  Tidak ada asrama dalam kewenangan Anda.
+                  Pilih minimal satu kelompok (Putra atau Putri) terlebih dahulu
+                  untuk memilih asrama akun.
+                </p>
+              ) : matchingDormitories.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Tidak ada asrama dalam kewenangan Anda untuk kelompok yang
+                  dipilih.
                 </p>
               ) : (
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {dormitories.map((dorm) => (
+                  {matchingDormitories.map((dorm) => (
                     <label
                       key={dorm.id}
                       className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40"
@@ -1107,64 +1352,15 @@ export function UserDetailPanels({
               )}
             </fieldset>
 
-            <fieldset className="space-y-3">
-              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                <legend className="text-sm font-medium text-foreground">
-                  Override Permission Langsung ({Object.keys(overrideMap).length}{' '}
-                  diatur)
-                </legend>
-                <Input
-                  type="search"
-                  value={permissionSearch}
-                  onChange={(e) => setPermissionSearch(e.target.value)}
-                  placeholder="Saring permission…"
-                  aria-label="Saring permission override"
-                  className="h-8 sm:w-64"
-                  disabled={anyMutationRunning || isSelf}
-                />
-              </div>
-
-              {permissions.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  Tidak ada permission dalam katalog yang dapat diatur.
-                </p>
-              ) : (
-                <div className="max-h-72 space-y-1.5 overflow-y-auto rounded-xl border border-border p-3">
-                  {filteredPermissions.map((perm) => {
-                    const key = formatPermissionKey(perm.resource, perm.action)
-                    const choice = overrideMap[perm.id] ?? 'inherit'
-                    return (
-                      <div
-                        key={perm.id}
-                        className="flex flex-col justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 sm:flex-row sm:items-center"
-                      >
-                        <span className="font-mono text-xs font-medium text-foreground">
-                          {key}
-                        </span>
-                        <select
-                          aria-label={`Override ${key}`}
-                          value={choice}
-                          onChange={(e) =>
-                            setOverrideChoice(
-                              perm.id,
-                              e.target.value as OverrideChoice,
-                            )
-                          }
-                          disabled={
-                            anyMutationRunning || isSelf || !canEditUser
-                          }
-                          className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
-                        >
-                          <option value="inherit">Ikuti Role</option>
-                          <option value="allow">Izinkan (Grant)</option>
-                          <option value="deny">Tolak (Deny)</option>
-                        </select>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </fieldset>
+            <GroupedPermissionOverrides
+              permissions={permissions}
+              overrideMap={overrideMap}
+              disabled={anyMutationRunning || isSelf || !canEditUser}
+              searchAriaLabel="Saring permission override"
+              emptyMessage="Tidak ada permission dalam katalog yang dapat diatur."
+              onChangeChoice={setOverrideChoice}
+              onResetGroup={resetOverrideGroup}
+            />
 
             {!isSelf && canEditUser && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">

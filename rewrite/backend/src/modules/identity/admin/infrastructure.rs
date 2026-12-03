@@ -130,7 +130,7 @@ pub async fn detail(
     request: Uuid,
 ) -> Result<Option<serde_json::Value>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let data=sqlx::query_scalar::<_,serde_json::Value>("SELECT json_build_object('id',u.id,'username',u.username,'name',u.display_name,'enabled',u.enabled,'role',CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('id',r.id,'name',r.name) END,'groupScopes',COALESCE((SELECT json_agg(g.group_scope ORDER BY g.group_scope) FROM access_user_groups g WHERE g.user_id=u.id),'[]'::json),'dormitoryIds',COALESCE((SELECT json_agg(d.dormitory_id ORDER BY d.dormitory_id) FROM access_effective_dormitories(u.id) d),'[]'::json),'permissionIds',COALESCE((SELECT json_agg(p.permission_id ORDER BY p.permission_id) FROM access_effective_permissions(u.id) p),'[]'::json),'directDormitoryIds',COALESCE((SELECT json_agg(d.dormitory_id ORDER BY d.dormitory_id) FROM access_user_dormitories d WHERE d.user_id=u.id),'[]'::json),'permissionOverrides',COALESCE((SELECT json_agg(json_build_object('permissionId',o.permission_id,'allow',o.allow) ORDER BY o.permission_id) FROM access_user_overrides o WHERE o.user_id=u.id),'[]'::json)) FROM identity_users u LEFT JOIN identity_roles r ON r.id=u.role_id WHERE u.id=$2 AND access_is_user_within_authority($1,u.id) AND EXISTS(SELECT 1 FROM identity_users a WHERE a.id=$1 AND a.enabled) AND EXISTS(SELECT 1 FROM access_effective_permissions($1) p JOIN access_permissions ap ON ap.id=p.permission_id WHERE ap.resource='user' AND ap.action='view')")
+    let data=sqlx::query_scalar::<_,serde_json::Value>("SELECT json_build_object('id',u.id,'username',u.username,'name',u.display_name,'enabled',u.enabled,'role',CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('id',r.id,'name',r.name) END,'groupScopes',COALESCE((SELECT json_agg(g.group_scope ORDER BY g.group_scope) FROM access_user_groups g WHERE g.user_id=u.id),'[]'::json),'dormitoryIds',COALESCE((SELECT json_agg(d.dormitory_id ORDER BY d.dormitory_id) FROM access_effective_dormitories(u.id) d),'[]'::json),'permissionIds',COALESCE((SELECT json_agg(p.permission_id ORDER BY p.permission_id) FROM access_effective_permissions(u.id) p),'[]'::json),'allDormitories',u.all_dormitories,'scopeReview',COALESCE((SELECT json_agg(json_build_object('dormitoryId',v.dormitory_id,'reason',v.reason) ORDER BY v.dormitory_id) FROM access_scope_review v WHERE v.user_id=u.id AND v.resolved_at IS NULL AND v.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))),'[]'::json),'directDormitoryIds',COALESCE((SELECT json_agg(d.dormitory_id ORDER BY d.dormitory_id) FROM access_user_dormitories d WHERE d.user_id=u.id),'[]'::json),'permissionOverrides',COALESCE((SELECT json_agg(json_build_object('permissionId',o.permission_id,'allow',o.allow) ORDER BY o.permission_id) FROM access_user_overrides o WHERE o.user_id=u.id),'[]'::json)) FROM identity_users u LEFT JOIN identity_roles r ON r.id=u.role_id WHERE u.id=$2 AND access_is_user_within_authority($1,u.id) AND EXISTS(SELECT 1 FROM identity_users a WHERE a.id=$1 AND a.enabled) AND EXISTS(SELECT 1 FROM access_effective_permissions($1) p JOIN access_permissions ap ON ap.id=p.permission_id WHERE ap.resource='user' AND ap.action='view')")
         .bind(actor).bind(target).fetch_optional(&mut *tx).await?;
     let outcome = if data.is_some() { "success" } else { "denied" };
     // Never record a target ID on a hidden or missing object.
@@ -281,13 +281,13 @@ async fn create_user(
         .await?;
     lock_admin_session(&mut tx, c.actor, c.session_hash).await?;
     let override_ids: Vec<Uuid> = c.overrides.iter().map(|o| o.permission_id).collect();
-    let valid:bool=sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM identity_sessions s JOIN identity_users u ON u.id=s.user_id WHERE s.user_id=$1 AND u.enabled AND s.token_hash=$2 AND s.csrf_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now()) AND EXISTS(SELECT 1 FROM access_effective_permissions($1) p JOIN access_permissions ap ON ap.id=p.permission_id WHERE ap.resource='user' AND ap.action='add') AND EXISTS(SELECT 1 FROM identity_roles WHERE id=$4) AND NOT EXISTS ((SELECT permission_id FROM access_role_permissions WHERE role_id=$4 UNION SELECT unnest($5::uuid[])) EXCEPT SELECT permission_id FROM access_effective_permissions($1)) AND NOT EXISTS ((SELECT dormitory_id FROM access_role_dormitories WHERE role_id=$4 UNION SELECT unnest($6::uuid[])) EXCEPT SELECT dormitory_id FROM access_manageable_dormitories($1)) AND NOT EXISTS (SELECT unnest($7::text[]) EXCEPT SELECT group_scope FROM access_user_groups WHERE user_id=$1)")
-        .bind(c.actor).bind(c.session_hash).bind(c.csrf_hash).bind(c.role_id).bind(&override_ids).bind(c.dormitories).bind(c.groups).fetch_one(&mut *tx).await?;
+    let valid:bool=sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM identity_sessions s JOIN identity_users u ON u.id=s.user_id WHERE s.user_id=$1 AND u.enabled AND s.token_hash=$2 AND s.csrf_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now()) AND EXISTS(SELECT 1 FROM access_effective_permissions($1) p JOIN access_permissions ap ON ap.id=p.permission_id WHERE ap.resource='user' AND ap.action='add') AND EXISTS(SELECT 1 FROM identity_roles WHERE id=$4) AND NOT EXISTS ((SELECT permission_id FROM access_role_permissions WHERE role_id=$4 UNION SELECT unnest($5::uuid[])) EXCEPT SELECT permission_id FROM access_effective_permissions($1)) AND NOT EXISTS (SELECT unnest($6::uuid[]) EXCEPT SELECT dormitory_id FROM access_manageable_dormitories($1)) AND NOT EXISTS (SELECT 1 FROM academic_dormitories d WHERE d.id=ANY($6::uuid[]) AND NOT (d.group_scope=ANY($7::text[]))) AND NOT EXISTS (SELECT unnest($7::text[]) EXCEPT SELECT group_scope FROM access_user_groups WHERE user_id=$1) AND (NOT $8 OR (cardinality($7::text[])=2 AND EXISTS(SELECT 1 FROM identity_users WHERE id=$1 AND all_dormitories)))")
+        .bind(c.actor).bind(c.session_hash).bind(c.csrf_hash).bind(c.role_id).bind(&override_ids).bind(c.dormitories).bind(c.groups).bind(c.all_dormitories).fetch_one(&mut *tx).await?;
     if !valid {
         tx.rollback().await?;
         return Ok(false);
     }
-    sqlx::query("INSERT INTO identity_users(id,username,display_name,password_hash,role_id,enabled) VALUES($1,$2,$3,$4,$5,$6)").bind(c.id).bind(c.username).bind(c.name).bind(c.password_hash).bind(c.role_id).bind(c.enabled).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO identity_users(id,username,display_name,password_hash,role_id,enabled,all_dormitories) VALUES($1,$2,$3,$4,$5,$6,$7)").bind(c.id).bind(c.username).bind(c.name).bind(c.password_hash).bind(c.role_id).bind(c.enabled).bind(c.all_dormitories).execute(&mut *tx).await?;
     for group in c.groups {
         sqlx::query("INSERT INTO access_user_groups(user_id,group_scope) VALUES($1,$2)")
             .bind(c.id)
@@ -342,16 +342,17 @@ async fn set_access(
         .await?;
     lock_admin_session(&mut tx, c.actor, c.session_hash).await?;
     let override_ids: Vec<Uuid> = c.overrides.iter().map(|o| o.permission_id).collect();
-    let valid:bool=sqlx::query_scalar("SELECT $1 <> $2 AND EXISTS (SELECT 1 FROM identity_sessions s JOIN identity_users u ON u.id=s.user_id WHERE s.user_id=$1 AND u.enabled AND s.token_hash=$3 AND s.csrf_hash=$4 AND s.revoked_at IS NULL AND s.expires_at>now()) AND EXISTS(SELECT 1 FROM access_effective_permissions($1) p JOIN access_permissions ap ON ap.id=p.permission_id WHERE ap.resource='user' AND ap.action='edit') AND access_is_user_within_authority($1,$2) AND EXISTS(SELECT 1 FROM identity_roles WHERE id=$5) AND NOT EXISTS ((SELECT permission_id FROM access_role_permissions WHERE role_id=$5 UNION SELECT unnest($6::uuid[])) EXCEPT SELECT permission_id FROM access_effective_permissions($1)) AND NOT EXISTS ((SELECT dormitory_id FROM access_role_dormitories WHERE role_id=$5 UNION SELECT unnest($7::uuid[])) EXCEPT SELECT dormitory_id FROM access_manageable_dormitories($1)) AND NOT EXISTS (SELECT unnest($8::text[]) EXCEPT SELECT group_scope FROM access_user_groups WHERE user_id=$1)")
-        .bind(c.actor).bind(c.target).bind(c.session_hash).bind(c.csrf_hash).bind(c.role_id).bind(&override_ids).bind(c.dormitories).bind(c.groups).fetch_one(&mut *tx).await?;
+    let valid:bool=sqlx::query_scalar("SELECT $1 <> $2 AND EXISTS (SELECT 1 FROM identity_sessions s JOIN identity_users u ON u.id=s.user_id WHERE s.user_id=$1 AND u.enabled AND s.token_hash=$3 AND s.csrf_hash=$4 AND s.revoked_at IS NULL AND s.expires_at>now()) AND EXISTS(SELECT 1 FROM access_effective_permissions($1) p JOIN access_permissions ap ON ap.id=p.permission_id WHERE ap.resource='user' AND ap.action='edit') AND access_is_user_within_authority($1,$2) AND EXISTS(SELECT 1 FROM identity_roles WHERE id=$5) AND NOT EXISTS ((SELECT permission_id FROM access_role_permissions WHERE role_id=$5 UNION SELECT unnest($6::uuid[])) EXCEPT SELECT permission_id FROM access_effective_permissions($1)) AND NOT EXISTS (SELECT unnest($7::uuid[]) EXCEPT SELECT dormitory_id FROM access_manageable_dormitories($1)) AND NOT EXISTS (SELECT 1 FROM academic_dormitories d WHERE d.id=ANY($7::uuid[]) AND NOT (d.group_scope=ANY($8::text[]))) AND NOT EXISTS (SELECT unnest($8::text[]) EXCEPT SELECT group_scope FROM access_user_groups WHERE user_id=$1) AND (NOT COALESCE($9::boolean,(SELECT all_dormitories FROM identity_users WHERE id=$2)) OR (cardinality($8::text[])=2 AND EXISTS(SELECT 1 FROM identity_users WHERE id=$1 AND all_dormitories)))")
+        .bind(c.actor).bind(c.target).bind(c.session_hash).bind(c.csrf_hash).bind(c.role_id).bind(&override_ids).bind(c.dormitories).bind(c.groups).bind(c.all_dormitories).fetch_one(&mut *tx).await?;
     if !valid {
         tx.rollback().await?;
         return Ok(false);
     }
     let before = user_access_snapshot(&mut tx, c.target).await?;
-    sqlx::query("UPDATE identity_users SET role_id=$2 WHERE id=$1")
+    sqlx::query("UPDATE identity_users SET role_id=$2,all_dormitories=COALESCE($3,all_dormitories) WHERE id=$1")
         .bind(c.target)
         .bind(c.role_id)
+        .bind(c.all_dormitories)
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM access_user_groups WHERE user_id=$1")
@@ -390,6 +391,16 @@ async fn set_access(
         .execute(&mut *tx)
         .await?;
     }
+    // An explicit assignment resolves the corresponding retained migration exception.
+    sqlx::query(
+        "UPDATE access_scope_review SET resolved_at=now(),resolved_by=$3 WHERE user_id=$1 AND (dormitory_id=ANY($2::uuid[]) OR $4::boolean) AND resolved_at IS NULL",
+    )
+    .bind(c.target)
+    .bind(c.dormitories)
+    .bind(c.actor)
+    .bind(c.all_dormitories == Some(true))
+    .execute(&mut *tx)
+    .await?;
     let within: bool = sqlx::query_scalar("SELECT access_is_user_within_authority($1,$2)")
         .bind(c.actor)
         .bind(c.target)
@@ -427,7 +438,7 @@ async fn catalog(
         return Ok(None);
     }
     let data:serde_json::Value=match kind {
-        "roles"=>sqlx::query_scalar("SELECT COALESCE(json_agg(json_build_object('id',r.id,'name',r.name) ORDER BY r.name,r.id),'[]'::json) FROM identity_roles r WHERE NOT EXISTS (SELECT permission_id FROM access_role_permissions WHERE role_id=r.id EXCEPT SELECT permission_id FROM access_effective_permissions($1)) AND NOT EXISTS (SELECT dormitory_id FROM access_role_dormitories WHERE role_id=r.id EXCEPT SELECT dormitory_id FROM access_manageable_dormitories($1))").bind(actor).fetch_one(&mut *tx).await?,
+        "roles"=>sqlx::query_scalar("SELECT COALESCE(json_agg(json_build_object('id',r.id,'name',r.name) ORDER BY r.name,r.id),'[]'::json) FROM identity_roles r WHERE NOT EXISTS (SELECT permission_id FROM access_role_permissions WHERE role_id=r.id EXCEPT SELECT permission_id FROM access_effective_permissions($1)) ").bind(actor).fetch_one(&mut *tx).await?,
         "permissions"=>sqlx::query_scalar("SELECT COALESCE(json_agg(json_build_object('id',p.id,'resource',p.resource,'action',p.action) ORDER BY p.resource,p.action),'[]'::json) FROM access_permissions p WHERE p.id IN (SELECT permission_id FROM access_effective_permissions($1))").bind(actor).fetch_one(&mut *tx).await?,
         "dormitories"=>sqlx::query_scalar("SELECT COALESCE(json_agg(json_build_object('id',d.id,'name',d.name,'groupScope',d.group_scope) ORDER BY d.name,d.id),'[]'::json) FROM academic_dormitories d WHERE d.id IN (SELECT dormitory_id FROM access_effective_dormitories($1)) AND d.group_scope IN (SELECT group_scope FROM access_user_groups WHERE user_id=$1)").bind(actor).fetch_one(&mut *tx).await?,
         _=>return Ok(None),
@@ -606,7 +617,7 @@ async fn user_access_snapshot(
     conn: &mut sqlx::PgConnection,
     user: Uuid,
 ) -> Result<serde_json::Value, sqlx::Error> {
-    sqlx::query_scalar("SELECT jsonb_build_object('roleId',u.role_id,'groups',COALESCE((SELECT jsonb_agg(g.group_scope ORDER BY g.group_scope) FROM access_user_groups g WHERE g.user_id=u.id),'[]'::jsonb),'dormitoryIds',COALESCE((SELECT jsonb_agg(d.dormitory_id ORDER BY d.dormitory_id) FROM access_user_dormitories d WHERE d.user_id=u.id),'[]'::jsonb),'overrides',COALESCE((SELECT jsonb_agg(jsonb_build_object('permissionId',o.permission_id,'allow',o.allow) ORDER BY o.permission_id) FROM access_user_overrides o WHERE o.user_id=u.id),'[]'::jsonb)) FROM identity_users u WHERE u.id=$1").bind(user).fetch_one(conn).await
+    sqlx::query_scalar("SELECT jsonb_build_object('roleId',u.role_id,'allDormitories',u.all_dormitories,'groups',COALESCE((SELECT jsonb_agg(g.group_scope ORDER BY g.group_scope) FROM access_user_groups g WHERE g.user_id=u.id),'[]'::jsonb),'dormitoryIds',COALESCE((SELECT jsonb_agg(d.dormitory_id ORDER BY d.dormitory_id) FROM access_user_dormitories d WHERE d.user_id=u.id),'[]'::jsonb),'overrides',COALESCE((SELECT jsonb_agg(jsonb_build_object('permissionId',o.permission_id,'allow',o.allow) ORDER BY o.permission_id) FROM access_user_overrides o WHERE o.user_id=u.id),'[]'::jsonb)) FROM identity_users u WHERE u.id=$1").bind(user).fetch_one(conn).await
 }
 async fn role_access_snapshot(
     conn: &mut sqlx::PgConnection,

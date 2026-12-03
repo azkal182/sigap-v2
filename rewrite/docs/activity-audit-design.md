@@ -1,6 +1,6 @@
 # Rancangan audit aktivitas pengguna
 
-Status: **rancangan**, belum dibuat atau diuji. Pengguna meminta seluruh aktivitas terkait user dapat dicatat. Audit ini adalah rekam kejadian yang dapat ditelusuri; log teknis dan shadow memiliki tujuan, hak akses dan retensi berbeda. Aktivitas dipetakan per endpoint dan aksi bisnis, termasuk akses sensitif; detail seperti pencatatan klik, IP dan lama penyimpanan masih memerlukan kebijakan. Jangan mengklaim ada audit lengkap sebelum cakupan dan ketahanannya diuji.
+Status: **rancangan menyeluruh**; penelusuran metadata untuk sumber yang sudah tersedia diimplementasikan sebagian pada [V0e backend](v0e-backend.md). Pengguna meminta seluruh aktivitas terkait user dapat dicatat. Audit ini adalah rekam kejadian yang dapat ditelusuri; log teknis dan shadow memiliki tujuan, hak akses dan retensi berbeda. Aktivitas dipetakan per endpoint dan aksi bisnis, termasuk akses sensitif; detail seperti pencatatan klik, IP dan lama penyimpanan masih memerlukan kebijakan. Jangan mengklaim ada audit lengkap sebelum cakupan dan ketahanannya diuji.
 
 ## Bukti legacy
 

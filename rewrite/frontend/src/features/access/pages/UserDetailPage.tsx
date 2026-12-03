@@ -55,6 +55,7 @@ export function UserDetailPage() {
   const { user, refreshSession } = useAuthSession()
   const {
     status: accessStatus,
+    allDormitories,
     groupScopes,
     hasPermission,
     hasAnyPermission,
@@ -373,6 +374,7 @@ export function UserDetailPage() {
           permissions={catalog.permissions}
           dormitories={catalog.dormitories}
           actorGroupScopes={groupScopes}
+          actorAllDormitories={allDormitories}
           canEditUser={canEditUser}
           canDeactivateUser={canDeactivateUser}
           banner={banner}

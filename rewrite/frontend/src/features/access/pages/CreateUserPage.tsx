@@ -29,6 +29,7 @@ export function CreateUserPage() {
   const { refreshSession } = useAuthSession()
   const {
     status: accessStatus,
+    allDormitories,
     groupScopes,
     hasPermission,
   } = useMyAccess()
@@ -174,6 +175,7 @@ export function CreateUserPage() {
           permissions={catalog.permissions}
           dormitories={catalog.dormitories}
           actorGroupScopes={groupScopes}
+          actorAllDormitories={allDormitories}
           canViewUsers={canViewUsers}
           initialFeedback={createdBanner}
           onCreated={(userId, requestId) => {

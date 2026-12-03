@@ -32,9 +32,9 @@ DO $$ BEGIN
  IF current_database() <> 'sigap_rewrite_dev' OR NOT EXISTS(SELECT 1 FROM local_migration_batches WHERE scope='A0,V0,V0a') OR EXISTS(SELECT 1 FROM identity_users WHERE enabled OR legacy_id IS NULL) OR NOT EXISTS(SELECT 1 FROM access_permissions WHERE resource='student' AND action='view') THEN RAISE EXCEPTION 'Unexpected target state'; END IF;
 END $$;
 INSERT INTO identity_roles(id,name) VALUES('{role_id}','{role_name}');
-INSERT INTO identity_users(id,username,display_name,password_hash,enabled,role_id) VALUES('{user_id}','{username}','Local preview','{password_hash}',true,'{role_id}');
+INSERT INTO identity_users(id,username,display_name,password_hash,enabled,role_id,all_dormitories) VALUES('{user_id}','{username}','Local preview','{password_hash}',true,'{role_id}',true);
 INSERT INTO access_role_permissions(role_id,permission_id) SELECT '{role_id}',id FROM access_permissions;
-INSERT INTO access_role_dormitories(role_id,dormitory_id) SELECT '{role_id}',id FROM academic_dormitories;
+
 INSERT INTO access_user_groups(user_id,group_scope) VALUES('{user_id}','PUTRA'),('{user_id}','PUTRI');
 INSERT INTO access_admin_audit_events(id,actor_id,request_id,action,target_id,details,outcome) VALUES(gen_random_uuid(),'{user_id}','{request_id}','user.create','{user_id}',jsonb_build_object('localPreviewBootstrap',true),'success');
 COMMIT;

@@ -36,11 +36,12 @@ export function RolesPage() {
             ADMINISTRASI AKSES
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Manajemen Role & Cakupan
+            Manajemen Role &amp; Permission
           </h1>
         </div>
         <p className="text-xs text-muted-foreground">
-          Role legacy dilindungi dan role milik Anda sendiri tidak dapat diubah
+          Role hanya mengatur permission; cakupan kelompok dan asrama diatur pada
+          akun
         </p>
       </div>
 

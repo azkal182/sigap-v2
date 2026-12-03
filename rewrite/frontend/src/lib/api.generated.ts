@@ -119,6 +119,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Memerlukan audit:view, cakupan kedua kelompok dan seluruh asrama. Tanggal inklusif memakai Asia/Jakarta. Hanya metadata aman; data UKS belum tersedia. */
+        get: operations["listAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit-events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Memerlukan audit:view, cakupan kedua kelompok dan seluruh asrama. */
+        get: operations["getAuditEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students": {
         parameters: {
             query?: never;
@@ -324,6 +358,40 @@ export interface components {
             data: components["schemas"]["Student"];
             meta: components["schemas"]["Meta"];
         };
+        AuditEvent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            actorId: string | null;
+            /** Format: uuid */
+            requestId: string;
+            /** @enum {string} */
+            source: "identity" | "student" | "access" | "audit";
+            action: string;
+            /** @enum {string} */
+            outcome: "success" | "denied";
+            /** Format: uuid */
+            targetId: string | null;
+        };
+        AuditResponse: {
+            data: components["schemas"]["AuditEvent"];
+            meta: components["schemas"]["Meta"];
+        };
+        AuditListResponse: {
+            data: components["schemas"]["AuditEvent"][];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
         StudentListResponse: {
             data: components["schemas"]["Student"][];
             meta: {
@@ -339,6 +407,8 @@ export interface components {
         };
         MyAccessResponse: {
             data: {
+                /** @description Cakupan semua asrama sesuai kelompok dan permission. */
+                allDormitories?: boolean;
                 permissions: {
                     /** Format: uuid */
                     id: string;
@@ -385,6 +455,14 @@ export interface components {
         };
         AdminUserDetailResponse: {
             data: components["schemas"]["AdminUser"] & {
+                allDormitories?: boolean;
+                /** @description Pengecualian yang dapat ditinjau actor dalam cakupannya. */
+                scopeReview?: {
+                    /** Format: uuid */
+                    dormitoryId: string;
+                    /** @enum {string} */
+                    reason: "GROUP_NOT_ASSIGNED";
+                }[];
                 groupScopes: ("PUTRA" | "PUTRI")[];
                 dormitoryIds: string[];
                 permissionIds: string[];
@@ -430,6 +508,8 @@ export interface components {
                 permissionId: string;
                 allow: boolean;
             }[];
+            /** @description Hanya actor bercakupan penuh; target harus memiliki kedua kelompok. */
+            allDormitories?: boolean;
             /** @default false */
             enabled: boolean;
         };
@@ -462,9 +542,12 @@ export interface components {
             /** @description Maksimum 255 byte. */
             name: string;
             permissionIds: string[];
-            dormitoryIds: string[];
+            /** @description Deprecated; jika dikirim harus kosong. Asrama diatur pada akun. */
+            dormitoryIds?: string[];
         };
         SetUserAccessRequest: {
+            /** @description Opsional; jika tidak dikirim mode yang ada dipertahankan. Mode penuh memerlukan kedua kelompok. */
+            allDormitories?: boolean;
             /** Format: uuid */
             roleId: string;
             groups: ("PUTRA" | "PUTRI")[];
@@ -878,6 +961,69 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listAuditEvents: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                actorId?: string;
+                /** @description Hanya event yang menyimpan target. */
+                targetId?: string;
+                action?: string;
+                outcome?: "success" | "denied";
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Event audit dan pagination. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAuditEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Metadata event audit. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["Unavailable"];
         };
     };

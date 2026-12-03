@@ -1,3 +1,5 @@
+> **Perhatian:** Dokumen ini merekam runtime V0a sebelum V0f. Backend dan frontend telah diselaraskan pada V0f dan menunggu pengujian pengguna; lihat [V0f](access-scope-transition.md).
+
 # V0a backend: administrasi akun dan akses
 
 Status: backend tersedia untuk pengembangan lokal dan frontend; frontend V0a, aktivasi akun legacy, penyusunan cakupan putra/putri dan cutover belum selesai. Kontrak rinci dan tipe ada di [OpenAPI](../openapi/openapi.yaml) dan [tipe generated](../frontend/src/lib/api.generated.ts). Gunakan data sintetis untuk pengembangan.

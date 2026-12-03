@@ -14,3 +14,5 @@ Dari `rewrite/openapi`, jalankan `pnpm install --frozen-lockfile`, `pnpm run gen
 Gunakan envelope, status/header, pagination dan retry sesuai standar; jelaskan pengecualian file, batch, 204 dan protokol khusus. Untuk retry idempotent, hasil bisnis/status sama tetapi request ID baru. Periksa konsumen legacy v1/v2 dan integrasi hanya jika terdampak; rencanakan versi dan kompatibilitas saat perubahan breaking.
 
 Jangan menaruh data UKS, secret, payload aktual atau data santri pada contoh/kontrak. Perbarui dokumentasi dan bukti setelah implementasi, bukan mengklaim API tersedia berdasarkan rancangan.
+
+Untuk perubahan kontrak role/cakupan V0f, [rencana transisi](../../../rewrite/docs/access-scope-transition.md) menjelaskan kontrak backend baru dan pekerjaan frontend yang tersisa. Perlakukan penghapusan asrama role sebagai breaking change, inventaris konsumen, sinkronkan server, YAML, tipe dan uji runtime; jangan mendokumentasikan target di OpenAPI sebelum tersedia.

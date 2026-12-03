@@ -14,6 +14,7 @@ import {
   UserDetailPage,
   UsersPage,
 } from '@/features/access'
+import { AuditEventDetailPage, AuditEventsPage } from '@/features/audit'
 import {
   AuthSessionProvider,
   DashboardPage,
@@ -41,6 +42,11 @@ export function AppRoutes() {
           <Route path="admin/roles" element={<RolesPage />} />
           <Route path="admin/roles/new" element={<CreateRolePage />} />
           <Route path="admin/roles/:id" element={<RoleDetailPage />} />
+          <Route path="admin/audit-events" element={<AuditEventsPage />} />
+          <Route
+            path="admin/audit-events/:id"
+            element={<AuditEventDetailPage />}
+          />
           <Route
             path="account/security"
             element={<DashboardPage defaultShowPasswordForm />}

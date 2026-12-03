@@ -20,6 +20,7 @@ export type {
   ResetUserPasswordRequest,
   RoleDetail,
   SaveRoleRequest,
+  ScopeReviewItem,
   SetUserAccessRequest,
   UpdateUserRequest,
 } from './api/access'

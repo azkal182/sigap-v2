@@ -38,6 +38,7 @@ pub struct CreateCommand<'a> {
     pub password_hash: &'a str,
     pub role_id: Uuid,
     pub groups: &'a [String],
+    pub all_dormitories: bool,
     pub dormitories: &'a [Uuid],
     pub overrides: &'a [PermissionOverride],
     pub enabled: bool,
@@ -50,6 +51,7 @@ pub struct SetAccessCommand<'a> {
     pub csrf_hash: &'a [u8],
     pub role_id: Uuid,
     pub groups: &'a [String],
+    pub all_dormitories: Option<bool>,
     pub dormitories: &'a [Uuid],
     pub overrides: &'a [PermissionOverride],
     pub request: Uuid,
@@ -422,6 +424,7 @@ pub struct CreateInput<'a> {
     pub password: String,
     pub role_id: Uuid,
     pub groups: Vec<String>,
+    pub all_dormitories: bool,
     pub dormitories: Vec<Uuid>,
     pub overrides: Vec<PermissionOverride>,
     pub enabled: bool,
@@ -537,6 +540,7 @@ pub async fn create_user(repo: &impl Repository, input: CreateInput<'_>) -> Resu
         role_id: input.role_id,
         groups: &input.groups,
         dormitories: &input.dormitories,
+        all_dormitories: input.all_dormitories,
         overrides: &input.overrides,
         enabled: input.enabled,
         request: input.request,
@@ -570,6 +574,7 @@ pub struct SetAccessInput<'a> {
     pub target: Uuid,
     pub role_id: Uuid,
     pub groups: Vec<String>,
+    pub all_dormitories: Option<bool>,
     pub dormitories: Vec<Uuid>,
     pub overrides: Vec<PermissionOverride>,
     pub request: Uuid,
@@ -631,6 +636,7 @@ pub async fn set_access(repo: &impl Repository, input: SetAccessInput<'_>) -> Re
         role_id: input.role_id,
         groups: &input.groups,
         dormitories: &input.dormitories,
+        all_dormitories: input.all_dormitories,
         overrides: &input.overrides,
         request: input.request,
     };
@@ -712,7 +718,7 @@ pub async fn save_role(repo: &impl Repository, input: RoleInput<'_>) -> Result<U
     if input.name.trim().is_empty()
         || input.name.len() > 255
         || input.permissions.len() > 200
-        || input.dormitories.len() > 100
+        || !input.dormitories.is_empty()
         || input
             .permissions
             .iter()

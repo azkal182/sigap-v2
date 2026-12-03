@@ -22,6 +22,13 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { ApiClientError } from '@/lib/api-client'
 import {
   createAdminUser,
@@ -34,23 +41,23 @@ import {
 import {
   byteLength,
   createUserFormSchema,
-  formatPermissionKey,
   GROUP_SCOPE_LABELS,
   GROUP_SCOPE_OPTIONS,
   type CreateUserFormValues,
 } from '../schemas/access-schemas'
+import type { OverrideChoice } from '../schemas/permission-groups'
 import {
   AccessFeedbackAlert,
   type MutationFeedback,
 } from './AccessFeedbackAlert'
-
-type OverrideChoice = 'inherit' | 'allow' | 'deny'
+import { GroupedPermissionOverrides } from './GroupedPermissionOverrides'
 
 export interface CreateUserFormProps {
   roles: AdminRoleSummary[]
   permissions: AccessPermission[]
   dormitories: AccessDormitory[]
   actorGroupScopes: GroupScope[]
+  actorAllDormitories: boolean
   canViewUsers: boolean
   initialFeedback?: MutationFeedback | null
   onCreated: (userId: string, requestId: string | null) => void
@@ -62,13 +69,13 @@ export function CreateUserForm({
   permissions,
   dormitories,
   actorGroupScopes,
+  actorAllDormitories,
   canViewUsers,
   initialFeedback = null,
   onCreated,
   onUnauthenticated,
 }: CreateUserFormProps) {
   const [showPassword, setShowPassword] = useState(false)
-  const [permissionSearch, setPermissionSearch] = useState('')
   const [overrideMap, setOverrideMap] = useState<Record<string, OverrideChoice>>(
     {},
   )
@@ -102,12 +109,21 @@ export function CreateUserForm({
       password: '',
       roleId: roles[0]?.id ?? '',
       groups: [],
+      allDormitories: false,
       dormitoryIds: [],
       enabled: false,
     },
   })
 
-  const selectedGroups = useWatch({ control, name: 'groups' }) ?? []
+  const watchedGroups = useWatch({ control, name: 'groups' })
+  const selectedGroups = useMemo(() => watchedGroups ?? [], [watchedGroups])
+  const selectedRoleId = useWatch({ control, name: 'roleId' }) ?? ''
+  const selectedRoleName = useMemo(
+    () => roles.find((role) => role.id === selectedRoleId)?.name ?? null,
+    [roles, selectedRoleId],
+  )
+  const selectedAllDormitories =
+    useWatch({ control, name: 'allDormitories' }) ?? false
   const selectedDormitories = useWatch({ control, name: 'dormitoryIds' }) ?? []
   const passwordValue = useWatch({ control, name: 'password' }) ?? ''
   const enabledValue = useWatch({ control, name: 'enabled' }) ?? false
@@ -119,21 +135,38 @@ export function CreateUserForm({
     return [...GROUP_SCOPE_OPTIONS]
   }, [actorGroupScopes])
 
-  const filteredPermissions = useMemo(() => {
-    const keyword = permissionSearch.trim().toLowerCase()
-    if (!keyword) {
-      return permissions
-    }
-    return permissions.filter((p) =>
-      formatPermissionKey(p.resource, p.action).toLowerCase().includes(keyword),
-    )
-  }, [permissions, permissionSearch])
+  const matchingDormitories = useMemo(
+    () =>
+      dormitories.filter((dorm) => selectedGroups.includes(dorm.groupScope)),
+    [dormitories, selectedGroups],
+  )
 
   const toggleGroup = (group: GroupScope) => {
     const next = selectedGroups.includes(group)
       ? selectedGroups.filter((item) => item !== group)
       : [...selectedGroups, group]
     setValue('groups', next, { shouldValidate: true })
+    const allowedDormIds = new Set(
+      dormitories
+        .filter((dorm) => next.includes(dorm.groupScope))
+        .map((dorm) => dorm.id),
+    )
+    const prunedDormitories = selectedDormitories.filter((id) =>
+      allowedDormIds.has(id),
+    )
+    if (prunedDormitories.length !== selectedDormitories.length) {
+      setValue('dormitoryIds', prunedDormitories, { shouldValidate: true })
+    }
+  }
+
+  const toggleAllDormitories = (checked: boolean) => {
+    if (!actorAllDormitories && checked) {
+      return
+    }
+    setValue('allDormitories', checked, { shouldValidate: true })
+    if (checked) {
+      setValue('dormitoryIds', [], { shouldValidate: true })
+    }
   }
 
   const toggleDormitory = (dormId: string) => {
@@ -151,6 +184,16 @@ export function CreateUserForm({
         return rest
       }
       return { ...prev, [permissionId]: choice }
+    })
+  }
+
+  const resetOverrideGroup = (permissionIds: string[]) => {
+    setOverrideMap((prev) => {
+      const next = { ...prev }
+      for (const id of permissionIds) {
+        delete next[id]
+      }
+      return next
     })
   }
 
@@ -173,6 +216,15 @@ export function CreateUserForm({
         allow: choice === 'allow',
       }))
 
+    const allowedDormIds = new Set(
+      dormitories
+        .filter((dorm) => values.groups.includes(dorm.groupScope))
+        .map((dorm) => dorm.id),
+    )
+    const effectiveDormitoryIds = values.allDormitories
+      ? []
+      : values.dormitoryIds.filter((id) => allowedDormIds.has(id))
+
     try {
       const response = await createAdminUser(
         {
@@ -181,7 +233,8 @@ export function CreateUserForm({
           password: values.password,
           roleId: values.roleId,
           groups: values.groups,
-          dormitoryIds: values.dormitoryIds,
+          allDormitories: values.allDormitories,
+          dormitoryIds: effectiveDormitoryIds,
           permissionOverrides,
           enabled: values.enabled,
         },
@@ -365,23 +418,37 @@ export function CreateUserForm({
 
           <div className="space-y-1.5">
             <Label htmlFor="create-user-role">Role</Label>
-            <select
-              id="create-user-role"
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-sm text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
-              aria-invalid={Boolean(errors.roleId)}
-              aria-describedby={
-                errors.roleId ? 'create-user-role-error' : undefined
-              }
+            <Select
+              value={selectedRoleId || '__none__'}
+              onValueChange={(value) => {
+                if (value === null) {
+                  return
+                }
+                setValue('roleId', value === '__none__' ? '' : value, {
+                  shouldValidate: true,
+                })
+              }}
               disabled={isSubmitting || roles.length === 0}
-              {...register('roleId')}
             >
-              <option value="">Pilih role…</option>
-              {roles.map((role) => (
-                <option key={role.id} value={role.id}>
-                  {role.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                id="create-user-role"
+                className="w-full bg-background"
+                aria-invalid={Boolean(errors.roleId)}
+                aria-describedby={
+                  errors.roleId ? 'create-user-role-error' : undefined
+                }
+              >
+                <SelectValue>{selectedRoleName ?? 'Pilih role…'}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">Pilih role…</SelectItem>
+                {roles.map((role) => (
+                  <SelectItem key={role.id} value={role.id}>
+                    {role.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {errors.roleId?.message && (
               <p
                 id="create-user-role-error"
@@ -455,15 +522,63 @@ export function CreateUserForm({
 
           <fieldset className="space-y-2.5">
             <legend className="text-sm font-medium text-foreground">
-              Cakupan Asrama Langsung ({selectedDormitories.length} dipilih)
+              Mode Cakupan Asrama
             </legend>
-            {dormitories.length === 0 ? (
+            <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5">
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 rounded border-input accent-primary"
+                  checked={selectedAllDormitories}
+                  onChange={(e) => toggleAllDormitories(e.target.checked)}
+                  disabled={isSubmitting || !actorAllDormitories}
+                />
+                <span>
+                  <span className="font-medium text-foreground">
+                    Mode semua asrama (otomatis mencakup asrama baru)
+                  </span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {actorAllDormitories
+                      ? 'Mewajibkan kedua kelompok (Putra dan Putri). Bukan permission wildcard dan tidak memberikan hak khusus UKS.'
+                      : 'Hanya admin dengan mode cakupan penuh yang dapat memberikan mode semua asrama.'}
+                  </span>
+                </span>
+              </label>
+              {errors.allDormitories?.message && (
+                <p className="mt-2 text-xs font-medium text-destructive">
+                  {errors.allDormitories.message}
+                </p>
+              )}
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-2.5">
+            <legend className="text-sm font-medium text-foreground">
+              Cakupan Asrama Akun (
+              {selectedAllDormitories
+                ? 'Semua asrama otomatis'
+                : `${selectedDormitories.length} dipilih`}
+              )
+            </legend>
+            {selectedAllDormitories ? (
+              <p className="rounded-lg border border-border/80 bg-muted/30 p-3 text-xs text-muted-foreground">
+                Mode semua asrama aktif — akun akan otomatis mencakup seluruh
+                asrama saat ini maupun asrama baru pada kelompok Putra &amp;
+                Putri tanpa memilih UUID asrama satu per satu.
+              </p>
+            ) : selectedGroups.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Tidak ada asrama dalam kewenangan Anda.
+                Pilih minimal satu kelompok (Putra atau Putri) terlebih dahulu
+                untuk menampilkan pilihan asrama yang sesuai.
+              </p>
+            ) : matchingDormitories.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Tidak ada asrama dalam kewenangan Anda untuk kelompok yang
+                dipilih.
               </p>
             ) : (
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {dormitories.map((dorm) => (
+                {matchingDormitories.map((dorm) => (
                   <label
                     key={dorm.id}
                     className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40"
@@ -487,63 +602,15 @@ export function CreateUserForm({
             )}
           </fieldset>
 
-          <fieldset className="space-y-3">
-            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-              <legend className="text-sm font-medium text-foreground">
-                Override Permission Langsung ({Object.keys(overrideMap).length}{' '}
-                diatur)
-              </legend>
-              <Input
-                type="search"
-                value={permissionSearch}
-                onChange={(e) => setPermissionSearch(e.target.value)}
-                placeholder="Saring permission (mis. student:view)…"
-                aria-label="Saring daftar permission"
-                className="h-8 sm:w-64"
-                disabled={isSubmitting}
-              />
-            </div>
-
-            {permissions.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                Tidak ada permission dalam kewenangan Anda untuk diatur sebagai
-                override.
-              </p>
-            ) : (
-              <div className="max-h-72 space-y-1.5 overflow-y-auto rounded-xl border border-border p-3">
-                {filteredPermissions.map((perm) => {
-                  const key = formatPermissionKey(perm.resource, perm.action)
-                  const value = overrideMap[perm.id] ?? 'inherit'
-                  return (
-                    <div
-                      key={perm.id}
-                      className="flex flex-col justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 sm:flex-row sm:items-center"
-                    >
-                      <span className="font-mono text-xs font-medium text-foreground">
-                        {key}
-                      </span>
-                      <select
-                        aria-label={`Override ${key}`}
-                        value={value}
-                        onChange={(e) =>
-                          setOverrideChoice(
-                            perm.id,
-                            e.target.value as OverrideChoice,
-                          )
-                        }
-                        disabled={isSubmitting}
-                        className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
-                      >
-                        <option value="inherit">Ikuti Role</option>
-                        <option value="allow">Izinkan (Grant)</option>
-                        <option value="deny">Tolak (Deny)</option>
-                      </select>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </fieldset>
+          <GroupedPermissionOverrides
+            permissions={permissions}
+            overrideMap={overrideMap}
+            disabled={isSubmitting}
+            searchAriaLabel="Saring daftar permission"
+            emptyMessage="Tidak ada permission dalam kewenangan Anda untuk diatur sebagai override."
+            onChangeChoice={setOverrideChoice}
+            onResetGroup={resetOverrideGroup}
+          />
         </CardContent>
 
         <CardFooter className="flex flex-wrap items-center justify-between gap-3">

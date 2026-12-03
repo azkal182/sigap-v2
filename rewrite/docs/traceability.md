@@ -1,10 +1,10 @@
 # Peta referensi legacy dan hasil rewrite
 
-Peta ini menghubungkan inventaris awal, kode sumber dan backlog; bukan bukti bahwa semua baris legacy sudah diaudit atau fitur sudah diimplementasikan. Cakupan lengkap per halaman, konsumen dan tugas terjadwal tetap harus ditinjau sebelum cutover. Semua ID di bawah merujuk ke [backlog](../BACKLOG.md); semua implementasi masih belum mulai menurut [status](../STATUS.md).
+Peta ini menghubungkan inventaris awal, kode sumber dan backlog; bukan bukti bahwa semua baris legacy sudah diaudit atau fitur sudah diimplementasikan. Cakupan lengkap per halaman, konsumen dan tugas terjadwal tetap harus ditinjau sebelum cutover. Semua ID di bawah merujuk ke [backlog](../BACKLOG.md); status implementasi aktual ada di [status](../STATUS.md).
 
 | Kebutuhan | Rujukan legacy utama | Rewrite |
 |---|---|---|
-| Login web, akun, role, permission dan cakupan | [auth config](../../src/lib/auth.config.ts), [permission](../../src/lib/auth/permissions.ts), [user actions](../../src/features/admin/user/user.action.ts); [analisis identitas](legacy-identity-flow.md) | F0, A0, V0, V0a |
+| Login web, akun, role, permission dan cakupan | [auth config](../../src/lib/auth.config.ts), [permission](../../src/lib/auth/permissions.ts), [user actions](../../src/features/admin/user/user.action.ts); [analisis identitas](legacy-identity-flow.md) | F0, A0, V0, V0a, V0f |
 | Audit aktivitas dan actor | [action absensi](../../src/features/attandence/action.ts), [service/event absensi](../../src/features/attandence/attandence.service.ts), [logger](../../src/lib/logger.ts), [model](../../prisma/schema.prisma) | A0/V0a/V0e dan semua slice; [desain audit](activity-audit-design.md), bukan salinan event shadow legacy |
 | Data santri, identitas eksternal dan perpindahan | [santri](../../src/features/data/student/student.service.ts), [layanan eksternal](../../src/features/data/student/student-external.service.ts), [perpindahan kelas](../../src/features/data/dormitory/class-transfer.service.ts) | V0, V0b, V0c, V6b, V7 |
 | Asrama, fan, kelas, SKS, slot dan jadwal | [service akademik/asrama](../../src/features/data/dormitory/dormitory.service.ts), [schedule action](../../src/actions/schedule-action.ts) | V0c, V0d, V5, V7 |

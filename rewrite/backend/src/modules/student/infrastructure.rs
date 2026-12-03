@@ -4,7 +4,7 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 // Authorization is repeated inside the data query to avoid relying on a stale role or scope.
-const SCOPE: &str = "u.enabled AND EXISTS (SELECT 1 FROM access_permissions p WHERE p.resource='student' AND p.action='view' AND COALESCE((SELECT o.allow FROM access_user_overrides o WHERE o.user_id=u.id AND o.permission_id=p.id), EXISTS(SELECT 1 FROM access_role_permissions rp WHERE rp.role_id=u.role_id AND rp.permission_id=p.id))) AND EXISTS (SELECT 1 FROM access_user_groups g WHERE g.user_id=u.id AND g.group_scope=s.group_scope) AND (EXISTS (SELECT 1 FROM access_user_dormitories ud WHERE ud.user_id=u.id AND ud.dormitory_id=s.dormitory_id) OR EXISTS (SELECT 1 FROM access_role_dormitories rd WHERE rd.role_id=u.role_id AND rd.dormitory_id=s.dormitory_id))";
+const SCOPE: &str = "u.enabled AND EXISTS (SELECT 1 FROM access_permissions p WHERE p.resource='student' AND p.action='view' AND COALESCE((SELECT o.allow FROM access_user_overrides o WHERE o.user_id=u.id AND o.permission_id=p.id), EXISTS(SELECT 1 FROM access_role_permissions rp WHERE rp.role_id=u.role_id AND rp.permission_id=p.id))) AND EXISTS (SELECT 1 FROM access_user_groups g WHERE g.user_id=u.id AND g.group_scope=s.group_scope) AND s.dormitory_id IN (SELECT dormitory_id FROM access_effective_dormitories(u.id))";
 const SELECT_STUDENT: &str = "json_build_object('id',s.id,'nis',s.nis,'externalMemberId',s.external_member_id,'name',s.name,'groupScope',s.group_scope,'status',s.status,'dormitory',CASE WHEN d.id IS NULL THEN NULL ELSE json_build_object('id',d.id,'name',d.name) END,'class',CASE WHEN c.id IS NULL THEN NULL ELSE json_build_object('id',c.id,'name',c.name,'track',json_build_object('id',t.id,'name',t.name)) END)";
 
 pub async fn audit(

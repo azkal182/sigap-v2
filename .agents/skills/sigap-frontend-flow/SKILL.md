@@ -14,3 +14,5 @@ Rancang alur dan struktur feature sesuai tugas, gunakan token dan komponen shadc
 Gunakan tipe endpoint/schema dari `src/lib/api.generated.ts` yang dihasilkan dari `rewrite/openapi/openapi.yaml`; jangan menulis duplikat DTO sebagai kontrak lain atau mengedit file generated. Gunakan validasi runtime pada data tidak tepercaya: tipe TypeScript tidak memvalidasi JSON. Jika API belum ada di OpenAPI atau perilakunya berbeda, selaraskan backend dan OpenAPI bersama, jangan mengarang tipe; jalankan pemeriksaan pada `rewrite/docs/openapi.md`.
 
 Uji alur dan integrasi yang relevan dengan fixture aman; labeli mock atau API yang belum tersedia. Penyembunyian UI bukan otorisasi. Catat hasil, keterbatasan dan sisa pekerjaan; jangan menyatakan slice selesai hanya karena halaman dirender.
+
+Untuk administrasi akses, lihat [V0f](../../../rewrite/docs/access-scope-transition.md): saat target sudah tersedia, tampilkan permission role, kelompok/asrama akun, cakupan penuh eksplisit dan grant yang menunggu review dengan jelas. Backend, kontrak dan frontend telah diselaraskan; verifikasi pengguna masih diperlukan.

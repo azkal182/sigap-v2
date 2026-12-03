@@ -137,6 +137,46 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/audit-events:
+    get:
+      operationId: listAuditEvents
+      description: Memerlukan audit:view, cakupan kedua kelompok dan seluruh asrama. Tanggal inklusif memakai Asia/Jakarta. Hanya metadata aman; data UKS belum tersedia.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: actorId, in: query, schema: { type: string, format: uuid } }
+        - { name: targetId, in: query, description: Hanya event yang menyimpan target., schema: { type: string, format: uuid } }
+        - { name: action, in: query, schema: { type: string, maxLength: 80 } }
+        - { name: outcome, in: query, schema: { type: string, enum: [success, denied] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Event audit dan pagination.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AuditListResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/audit-events/{id}:
+    get:
+      operationId: getAuditEvent
+      description: Memerlukan audit:view, cakupan kedua kelompok dan seluruh asrama.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Metadata event audit.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AuditResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/students:
     get:
       operationId: listStudents
@@ -470,6 +510,42 @@ components:
       properties:
         data: { $ref: '#/components/schemas/Student' }
         meta: { $ref: '#/components/schemas/Meta' }
+    AuditEvent:
+      type: object
+      required: [id, occurredAt, actorId, requestId, source, action, outcome, targetId]
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        actorId: { type: [string, 'null'], format: uuid }
+        requestId: { type: string, format: uuid }
+        source: { type: string, enum: [identity, student, access, audit] }
+        action: { type: string }
+        outcome: { type: string, enum: [success, denied] }
+        targetId: { type: [string, 'null'], format: uuid }
+    AuditResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/AuditEvent' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    AuditListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
     StudentListResponse:
       type: object
       required: [data, meta]
@@ -498,6 +574,7 @@ components:
           type: object
           required: [permissions, groupScopes, dormitories]
           properties:
+            allDormitories: { type: boolean, description: Cakupan semua asrama sesuai kelompok dan permission. }
             permissions:
               type: array
               items:
@@ -567,6 +644,16 @@ components:
             - type: object
               required: [groupScopes, dormitoryIds, permissionIds, directDormitoryIds, permissionOverrides]
               properties:
+                allDormitories: { type: boolean }
+                scopeReview:
+                  type: array
+                  description: Pengecualian yang dapat ditinjau actor dalam cakupannya.
+                  items:
+                    type: object
+                    required: [dormitoryId, reason]
+                    properties:
+                      dormitoryId: { type: string, format: uuid }
+                      reason: { type: string, enum: [GROUP_NOT_ASSIGNED] }
                 groupScopes:
                   type: array
                   items: { type: string, enum: [PUTRA, PUTRI] }
@@ -638,6 +725,7 @@ components:
             properties:
               permissionId: { type: string, format: uuid }
               allow: { type: boolean }
+        allDormitories: { type: boolean, description: Hanya actor bercakupan penuh; target harus memiliki kedua kelompok. }
         enabled: { type: boolean, default: false }
     CreateUserResponse:
       type: object
@@ -680,7 +768,7 @@ components:
     SaveRoleRequest:
       type: object
       additionalProperties: false
-      required: [name, permissionIds, dormitoryIds]
+      required: [name, permissionIds]
       properties:
         name: { type: string, minLength: 1, description: Maksimum 255 byte. }
         permissionIds:
@@ -690,14 +778,15 @@ components:
           items: { type: string, format: uuid }
         dormitoryIds:
           type: array
-          maxItems: 100
-          uniqueItems: true
+          maxItems: 0
+          description: Deprecated; jika dikirim harus kosong. Asrama diatur pada akun.
           items: { type: string, format: uuid }
     SetUserAccessRequest:
       type: object
       additionalProperties: false
       required: [roleId, groups, dormitoryIds, permissionOverrides]
       properties:
+        allDormitories: { type: boolean, description: Opsional; jika tidak dikirim mode yang ada dipertahankan. Mode penuh memerlukan kedua kelompok. }
         roleId: { type: string, format: uuid }
         groups:
           type: array

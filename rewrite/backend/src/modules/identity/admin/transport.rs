@@ -267,6 +267,8 @@ pub struct CreateUser {
     #[serde(default)]
     permission_overrides: Vec<OverrideInput>,
     #[serde(default)]
+    all_dormitories: bool,
+    #[serde(default)]
     enabled: bool,
 }
 pub async fn create_user(
@@ -296,6 +298,7 @@ pub async fn create_user(
         role_id: input.role_id,
         groups: input.groups,
         dormitories: input.dormitory_ids,
+        all_dormitories: input.all_dormitories,
         overrides: input
             .permission_overrides
             .into_iter()
@@ -329,6 +332,8 @@ pub struct SetAccess {
     groups: Vec<String>,
     dormitory_ids: Vec<Uuid>,
     permission_overrides: Vec<OverrideInput>,
+    #[serde(default, deserialize_with = "present_non_null")]
+    all_dormitories: Option<bool>,
 }
 pub async fn set_access(
     State(state): State<AppState>,
@@ -359,6 +364,7 @@ pub async fn set_access(
         role_id: input.role_id,
         groups: input.groups,
         dormitories: input.dormitory_ids,
+        all_dormitories: input.all_dormitories,
         overrides: input
             .permission_overrides
             .into_iter()
@@ -408,6 +414,7 @@ pub async fn catalog(
 pub struct SaveRole {
     name: String,
     permission_ids: Vec<Uuid>,
+    #[serde(default)]
     dormitory_ids: Vec<Uuid>,
 }
 async fn role_mutation(

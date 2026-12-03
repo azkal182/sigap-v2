@@ -13,7 +13,7 @@ import {
   ShieldAlert,
   Users,
 } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -29,6 +29,13 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   Table,
   TableBody,
@@ -89,6 +96,8 @@ export function StudentListPanel({
     register,
     handleSubmit,
     reset,
+    control,
+    setValue,
     formState: { errors },
   } = useForm<StudentFilterFormValues>({
     resolver: zodResolver(studentFilterFormSchema),
@@ -97,6 +106,8 @@ export function StudentListPanel({
       status: statusFilter,
     },
   })
+
+  const statusValue = useWatch({ control, name: 'status' }) ?? ''
 
   const onSubmitFilter = (values: StudentFilterFormValues) => {
     onApplyFilters({
@@ -241,19 +252,39 @@ export function StudentListPanel({
 
             <div className="space-y-1.5 sm:col-span-3">
               <Label htmlFor="student-status-filter">Status Akademik</Label>
-              <select
-                id="student-status-filter"
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-sm text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+              <Select
+                value={statusValue || '__all__'}
+                onValueChange={(value) => {
+                  if (value === null) {
+                    return
+                  }
+                  setValue(
+                    'status',
+                    value === '__all__' ? '' : (value as StudentStatus),
+                    { shouldValidate: true },
+                  )
+                }}
                 disabled={status === 'loading'}
-                {...register('status')}
               >
-                <option value="">Semua Status</option>
-                {STUDENT_STATUS_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {STUDENT_STATUS_LABELS[opt]}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  id="student-status-filter"
+                  className="w-full bg-background data-[size=default]:h-9"
+                >
+                  <SelectValue>
+                    {statusValue
+                      ? STUDENT_STATUS_LABELS[statusValue]
+                      : 'Semua Status'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Semua Status</SelectItem>
+                  {STUDENT_STATUS_OPTIONS.map((opt) => (
+                    <SelectItem key={opt} value={opt}>
+                      {STUDENT_STATUS_LABELS[opt]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 sm:col-span-3">

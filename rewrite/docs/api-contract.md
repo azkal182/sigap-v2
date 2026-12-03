@@ -101,4 +101,12 @@ Kontrak implementasi ada di [`openapi.yaml`](../openapi/openapi.yaml), dan tipe 
 
 ### V0a backend
 
-Endpoint akun, role, permission dan cakupan, termasuk reset password, dijelaskan pada [panduan V0a](v0a-backend.md). OpenAPI mencatat kontrak endpoint yang diimplementasikan. Frontend V0a dan aktivasi migrasi masih tersisa.
+Endpoint akun, role, permission dan cakupan, termasuk reset password, dijelaskan pada [panduan V0a](v0a-backend.md). OpenAPI mencatat kontrak endpoint yang diimplementasikan. Frontend V0a telah diimplementasikan; aktivasi migrasi produksi masih tersisa.
+
+## Implementasi V0e
+
+`GET /api/v1/audit-events` dan `GET /api/v1/audit-events/{id}` sudah tersedia untuk penelusuran metadata audit; kontrak aktual, filter, kode respons dan tipe ada pada [OpenAPI](../openapi/openapi.yaml), sedangkan batas akses dan sumber dicatat pada [panduan V0e](v0e-backend.md).
+
+## Kontrak akses V0f — backend tersedia
+
+Backend sekarang mengatur scope pada akun dan mendukung mode semua asrama eksplisit. Role tidak menerima daftar asrama nonkosong; field lama role kosong dipertahankan sementara. Kontrak dan tipe sudah diperbarui dan diuji pada backend; frontend telah diselaraskan dan menunggu pengujian pengguna. Lihat [serah terima frontend](v0f-frontend-handoff.md).

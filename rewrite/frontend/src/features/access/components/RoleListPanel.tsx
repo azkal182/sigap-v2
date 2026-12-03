@@ -137,8 +137,9 @@ export function RoleListPanel({
                   )}
                 </div>
                 <CardDescription className="mt-0.5">
-                  Hanya menampilkan role yang seluruh permission dan cakupannya
-                  berada di bawah kewenangan Anda.
+                  Hanya menampilkan role yang seluruh permission-nya berada di
+                  bawah kewenangan Anda. Cakupan asrama diatur langsung pada
+                  akun.
                 </CardDescription>
               </div>
             </div>

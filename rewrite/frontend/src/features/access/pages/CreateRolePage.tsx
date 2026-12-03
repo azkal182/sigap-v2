@@ -33,7 +33,7 @@ export function CreateRolePage() {
     {
       includeRoles: false,
       includePermissions: true,
-      includeDormitories: true,
+      includeDormitories: false,
     },
     () => {
       void refreshSession()
@@ -54,7 +54,8 @@ export function CreateRolePage() {
           </h1>
         </div>
         <p className="text-xs text-muted-foreground">
-          Pilih permission dan asrama yang termasuk dalam kewenangan Anda
+          Role hanya mengatur kumpulan permission; cakupan asrama ditetapkan
+          pada akun
         </p>
       </div>
 
@@ -67,7 +68,7 @@ export function CreateRolePage() {
               size={24}
             />
             <p role="status" aria-live="polite" className="text-sm font-medium">
-              Memuat katalog permission dan asrama…
+              Memuat katalog permission…
             </p>
           </CardContent>
         </Card>
@@ -163,7 +164,6 @@ export function CreateRolePage() {
           mode="create"
           currentUserRoleId={user?.role?.id ?? null}
           permissions={catalog.permissions}
-          dormitories={catalog.dormitories}
           canSubmit={canAddRole}
           canDelete={false}
           banner={banner}
@@ -176,7 +176,7 @@ export function CreateRolePage() {
                   kind: 'success',
                   title: 'Role Baru Berhasil Dibuat',
                   message:
-                    'Role baru telah tersimpan beserta permission dan cakupan asramanya.',
+                    'Role baru telah tersimpan beserta daftar permission-nya.',
                   requestId,
                 },
               },

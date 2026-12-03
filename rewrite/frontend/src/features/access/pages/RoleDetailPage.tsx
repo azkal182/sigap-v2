@@ -55,7 +55,7 @@ export function RoleDetailPage() {
     {
       includeRoles: false,
       includePermissions: true,
-      includeDormitories: true,
+      includeDormitories: false,
     },
     () => {
       void refreshSession()
@@ -271,7 +271,7 @@ export function RoleDetailPage() {
                       <CardTitle>
                         {catalog.status === 'forbidden'
                           ? 'Akses Katalog Role Ditolak'
-                          : 'Gagal Memuat Katalog Permission & Asrama'}
+                          : 'Gagal Memuat Katalog Permission'}
                       </CardTitle>
                       <Badge variant="destructive">
                         {catalog.errorCode ??
@@ -282,7 +282,7 @@ export function RoleDetailPage() {
                     </div>
                     <CardDescription className="mt-0.5">
                       Formulir perubahan role dinonaktifkan sementara karena
-                      daftar permission atau asrama gagal dimuat dari server.
+                      daftar permission gagal dimuat dari server.
                     </CardDescription>
                   </div>
                 </div>
@@ -337,14 +337,13 @@ export function RoleDetailPage() {
         detail.roleDetail &&
         catalog.status === 'ready' && (
           <RoleFormPanel
-          key={`${detail.roleDetail.id}:${detail.requestId ?? 'init'}`}
-          mode="edit"
-          roleDetail={detail.roleDetail}
-          detailRequestId={detail.requestId}
-          currentUserRoleId={user?.role?.id ?? null}
-          permissions={catalog.permissions}
-          dormitories={catalog.dormitories}
-          canSubmit={canEditRole}
+            key={`${detail.roleDetail.id}:${detail.requestId ?? 'init'}`}
+            mode="edit"
+            roleDetail={detail.roleDetail}
+            detailRequestId={detail.requestId}
+            currentUserRoleId={user?.role?.id ?? null}
+            permissions={catalog.permissions}
+            canSubmit={canEditRole}
           canDelete={canDeleteRole}
           banner={banner}
           onBannerChange={setBanner}

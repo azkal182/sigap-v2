@@ -15,3 +15,5 @@ Untuk setiap tugas pengembangan fase yang menyentuh data, periksa [migrasi berta
    Untuk tugas yang mengubah API, gunakan `sigap-api-contract` dan sinkronkan OpenAPI serta tipe generated dalam perubahan yang sama, termasuk ketika tugas hanya backend.
 5. Setelah perubahan yang memengaruhi status/keputusan, perbarui `STATUS.md` dan backlog/keputusan seperlunya: bukti, pemeriksaan aktual, sisa pekerjaan, hambatan dan langkah berikutnya. Jangan mengklaim hasil uji yang tidak dijalankan. Pertahankan perubahan lain.
 6. Respons akhir menjelaskan hasil, lokasi, verifikasi dan keterbatasan. Jangan memasukkan data pribadi atau secret dari dump.
+
+Untuk pekerjaan akses, baca [transisi V0f](../../../rewrite/docs/access-scope-transition.md): backend, migrasi pratinjau dan frontend telah menerapkan model baru; penerimaan pengguna masih tersisa. Jangan memilih backlog selanjutnya tanpa instruksi pengguna.

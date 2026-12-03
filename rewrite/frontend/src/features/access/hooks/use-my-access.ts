@@ -21,6 +21,7 @@ export type MyAccessStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 export interface UseMyAccessResult {
   status: MyAccessStatus
+  allDormitories: boolean
   permissions: AccessPermission[]
   permissionKeys: ReadonlySet<string>
   groupScopes: GroupScope[]
@@ -35,6 +36,7 @@ export interface UseMyAccessResult {
 
 interface MyAccessSnapshot {
   status: MyAccessStatus
+  allDormitories: boolean
   permissions: AccessPermission[]
   groupScopes: GroupScope[]
   dormitories: AccessDormitory[]
@@ -46,6 +48,7 @@ interface MyAccessSnapshot {
 function createEmptySnapshot(status: MyAccessStatus): MyAccessSnapshot {
   return {
     status,
+    allDormitories: false,
     permissions: [],
     groupScopes: [],
     dormitories: [],
@@ -65,6 +68,7 @@ async function resolveMyAccessSnapshot(
     }
     return {
       status: 'ready',
+      allDormitories: response.data.allDormitories ?? false,
       permissions: response.data.permissions,
       groupScopes: response.data.groupScopes,
       dormitories: response.data.dormitories,
@@ -85,6 +89,7 @@ async function resolveMyAccessSnapshot(
       }
       return {
         status: 'error',
+        allDormitories: false,
         permissions: [],
         groupScopes: [],
         dormitories: [],
@@ -95,6 +100,7 @@ async function resolveMyAccessSnapshot(
     }
     return {
       status: 'error',
+      allDormitories: false,
       permissions: [],
       groupScopes: [],
       dormitories: [],
@@ -204,6 +210,7 @@ export function useMyAccessController(): UseMyAccessResult {
   return useMemo<UseMyAccessResult>(
     () => ({
       status: snapshot.status,
+      allDormitories: snapshot.allDormitories,
       permissions: snapshot.permissions,
       permissionKeys,
       groupScopes: snapshot.groupScopes,

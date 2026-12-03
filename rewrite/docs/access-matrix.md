@@ -17,11 +17,15 @@ Status: **rancangan kerja**, bukan pemberian hak final. `D` = disepakati penggun
 | Dashboard infrastruktur / shadow | — | T hanya permission monitoring | — | — | T hanya permission monitoring; tanpa detail UKS | — |
 | Isi survei / upload dauroh | — kecuali mekanisme responden yang disepakati | T untuk administrasi | — | — | T untuk administrasi | T: model akses responden luar dan konsumen harus diputuskan |
 
+## Model V0f — diterapkan, penerimaan pengguna belum selesai
+
+Role hanya menyimpan permission; cakupan kelompok dan asrama ditetapkan pada akun. Admin yang secara eksplisit berwenang penuh harus otomatis mencakup asrama baru, tanpa menjadikan nama role sebagai bypass. Hak asrama lama yang belum aktif karena kelompok berbeda disimpan untuk ditinjau dan baru diberikan kembali secara eksplisit. Pengajar utama/pengganti tetap memerlukan relasi jadwal dan pasangan berlaku; interaksi tepat dengan scope akun masih terbuka. Detail dan migrasi: [V0f](access-scope-transition.md).
+
 ## Aturan enforcement
 
 1. Setiap akses domain memerlukan identitas terpercaya, permission operasi, scope putra/putri, lalu scope asrama/kelas/relasi objek yang berlaku. User hanya melihat kedua kelompok jika memang mendapat hak keduanya. Scope `null`, role bernama admin atau kepemilikan ID tidak otomatis memberi akses global.
 2. Untuk query daftar, filter diterapkan di server **sebelum** hitung/pagination/agregasi; detail, ekspor, file, job dan endpoint turunan memeriksa objek juga. Jangan mengungkap keberadaan data lintas scope lewat hitungan atau pesan error. Tentukan kebijakan 403/404 konsisten.
-3. Untuk V0, permission `student:view` mengikuti legacy: override user allow/deny mengalahkan permission role. Scope asrama adalah gabungan asrama role dan user. Pengguna harus memiliki permission, scope putra/putri dan scope asrama sekaligus; tanpa salah satunya data tidak dapat diakses. Scope putra/putri diberikan eksplisit per user. Perubahan hak diperiksa ulang pada setiap request; jangan menjadikan cache frontend sumber hak. Aturan domain lain dan administrasi akses tetap perlu ditetapkan pada slice terkait.
+3. **Runtime V0 sebelumnya (sebelum V0f):** permission `student:view` mengikuti legacy: override user allow/deny mengalahkan permission role. Scope asrama adalah gabungan asrama role dan user. Pengguna harus memiliki permission, scope putra/putri dan scope asrama sekaligus; tanpa salah satunya data tidak dapat diakses. Scope putra/putri diberikan eksplisit per user. Perubahan hak diperiksa ulang pada setiap request; jangan menjadikan cache frontend sumber hak. Aturan domain lain dan administrasi akses tetap perlu ditetapkan pada slice terkait.
 4. Pengajar pengganti hanya mengakses jadwal yang terhubung melalui pasangan berlaku; satu pengisi pertama dikunci secara atomik. Untuk UKS, sumber default absensi menyampaikan minimum yang diperlukan tanpa keluhan. Akses dan koreksi sensitif dicatat sesuai [audit](activity-audit-design.md).
 5. Worker/integrasi memakai identitas layanan dan permission sempit; jika bertindak atas nama user, simpan initiator yang terbukti dan periksa scope. Shadow terisolasi, tidak menggunakan header publik untuk memalsukan aktor. Hak monitoring dan hak membaca audit adalah permission terpisah.
 
@@ -36,3 +40,7 @@ Tambahkan baris operasi nyata, permission server, objek dan scope, actor yang bo
 ## Implementasi administrasi V0a backend
 
 Operasi akun menggunakan `user:view/add/edit/delete`, dan role menggunakan `role:view/add/edit/delete`; katalog menerima permission administrasi yang relevan. Admin hanya mengelola akun dan penetapan yang hak serta cakupannya berada dalam kewenangannya; asrama harus berada dalam cakupan asrama dan kelompok actor sekaligus. Permission yang masih ada pada role atau override deny ikut diperiksa. Perubahan akses diri sendiri, perubahan role milik actor, pengubahan role legacy yang dilindungi, dan penghapusan role yang masih dipakai ditolak. Semua mutasi mengunci dan memeriksa sesi serta hak dalam transaksi; perubahan dan audit disimpan bersama. Detail endpoint dan batas migrasi ada di [panduan](v0a-backend.md).
+
+## Implementasi audit V0e backend
+
+Daftar dan detail audit memerlukan `audit:view`, kedua kelompok dan seluruh asrama saat request; tanpa permission atau cakupan lengkap ditolak. Tidak ada role yang otomatis mendapat hak. Hanya sumber identitas, akses santri, administrasi dan audit sendiri yang tersedia; metadata UKS belum disajikan. Lihat [V0e backend](v0e-backend.md).

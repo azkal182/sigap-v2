@@ -108,6 +108,7 @@ function adminAccessMeResponse() {
     200,
     {
       data: {
+        allDormitories: true,
         permissions: FULL_ADMIN_PERMISSIONS,
         groupScopes: ['PUTRA', 'PUTRI'],
         dormitories: ADMIN_DORMITORIES,
@@ -488,17 +489,19 @@ describe('App V0a account and role administration flows', () => {
     })
     expect(capturedAccessBodies.at(-1)?.roleId).toBe(PENGAJAR_ROLE_ID)
     expect(capturedAccessBodies.at(-1)?.groups).toEqual(['PUTRA', 'PUTRI'])
+    expect(capturedAccessBodies.at(-1)?.allDormitories).toBe(false)
   })
 
-  it('supports Role list, create, edit with revocation confirmation, delete, and read-only guards for protected legacy roles and own role', async () => {
+  it('supports Role list, create without dormitories, edit with revocation confirmation, delete, and read-only guards for protected legacy roles and own role', async () => {
     let savedRole = {
       id: NEW_ROLE_ID,
       name: 'KOORDINATOR_PUTRA',
       editable: true,
       permissionIds: [PERM_STUDENT_VIEW_ID],
-      dormitoryIds: [DORM_PUTRA_ID],
+      dormitoryIds: [] as string[],
     }
 
+    const capturedCreatePayloads: Array<Record<string, unknown>> = []
     const capturedUpdatePayloads: Array<Record<string, unknown>> = []
     let deletedRoleId: string | null = null
 
@@ -539,17 +542,10 @@ describe('App V0a account and role administration flows', () => {
             '00000000-0000-4000-8000-000000000931',
           )
         }
-        if (url.endsWith('/api/v1/admin/catalog/dormitories')) {
-          return jsonResponse(
-            200,
-            {
-              data: ADMIN_DORMITORIES,
-              meta: { requestId: '00000000-0000-4000-8000-000000000932' },
-            },
-            '00000000-0000-4000-8000-000000000932',
-          )
-        }
         if (url.endsWith('/api/v1/roles') && method === 'POST') {
+          capturedCreatePayloads.push(
+            JSON.parse(String(init?.body)) as Record<string, unknown>,
+          )
           return jsonResponse(
             201,
             {
@@ -635,22 +631,27 @@ describe('App V0a account and role administration flows', () => {
       expect(within(rolesSection).getByText('LEGACY_PROTECTED')).toBeTruthy()
     })
 
-    // Create new role
+    // Create new role — must NOT show dormitory controls or send dormitoryIds
     await user.click(
       within(rolesSection).getByRole('link', { name: /buat role/i }),
     )
     const roleNameInput = await screen.findByLabelText(/nama role/i)
+    expect(screen.queryByText(/cakupan asrama role/i)).toBeNull()
     await user.type(roleNameInput, 'KOORDINATOR_PUTRA')
     await user.click(screen.getByLabelText('student:view'))
-    await user.click(screen.getByLabelText(/asrama al-faruq/i))
     await user.click(screen.getByRole('button', { name: /buat role baru/i }))
 
     await waitFor(() => {
       expect(screen.getByText('Role Baru Berhasil Dibuat')).toBeTruthy()
     })
+    expect(capturedCreatePayloads.at(-1)).toEqual({
+      name: 'KOORDINATOR_PUTRA',
+      permissionIds: [PERM_STUDENT_VIEW_ID],
+    })
 
-    // Edit role with revocation confirmation
+    // Edit role with revocation confirmation — must NOT send dormitoryIds
     const editNameInput = await screen.findByLabelText(/nama role/i)
+    expect(screen.queryByText(/cakupan asrama role/i)).toBeNull()
     await user.clear(editNameInput)
     await user.type(editNameInput, 'KOORDINATOR_PUTRA_V2')
     await user.click(
@@ -662,7 +663,10 @@ describe('App V0a account and role administration flows', () => {
     await waitFor(() => {
       expect(screen.getByText('Perubahan Role Tersimpan')).toBeTruthy()
     })
-    expect(capturedUpdatePayloads.at(-1)?.name).toBe('KOORDINATOR_PUTRA_V2')
+    expect(capturedUpdatePayloads.at(-1)).toEqual({
+      name: 'KOORDINATOR_PUTRA_V2',
+      permissionIds: [PERM_STUDENT_VIEW_ID],
+    })
 
     // Delete role with confirmation
     await user.click(screen.getByRole('button', { name: /hapus role/i }))
@@ -992,7 +996,7 @@ describe('App V0a account and role administration flows', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText('Gagal Memuat Katalog Permission & Asrama'),
+        screen.getByText('Gagal Memuat Katalog Permission'),
       ).toBeTruthy()
     })
     expect(
@@ -1165,5 +1169,391 @@ describe('App V0a account and role administration flows', () => {
     expect(
       screen.getByText('ID permintaan: 00000000-0000-4000-8000-000000000964'),
     ).toBeTruthy()
+  })
+
+  it('supports V0f allDormitories mode (requiring two groups and full actor), scopeReview explicit resolution without reject button, and optional fields omitted', async () => {
+    const REVIEW_USER_ID = '00000000-0000-4000-8000-000000000860'
+    const CREATED_FULL_USER_ID = '00000000-0000-4000-8000-000000000861'
+
+    let actorFullMode = true
+    let omitOptionalFields = false
+    let reviewUserDetail = {
+      id: REVIEW_USER_ID,
+      username: 'staf-legacy',
+      name: 'Staf Legacy',
+      enabled: true,
+      role: { id: PENGAJAR_ROLE_ID, name: 'PENGAJAR' },
+      allDormitories: false,
+      scopeReview: [
+        {
+          dormitoryId: DORM_PUTRI_ID,
+          reason: 'GROUP_NOT_ASSIGNED' as const,
+        },
+      ],
+      groupScopes: ['PUTRA'] as Array<'PUTRA' | 'PUTRI'>,
+      dormitoryIds: [DORM_PUTRA_ID],
+      permissionIds: [PERM_STUDENT_VIEW_ID],
+      directDormitoryIds: [DORM_PUTRA_ID],
+      permissionOverrides: [] as Array<{
+        permissionId: string
+        allow: boolean
+      }>,
+    }
+
+    const createBodies: Array<Record<string, unknown>> = []
+    const accessBodies: Array<Record<string, unknown>> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = init?.method ?? 'GET'
+
+        if (url.endsWith('/health/ready')) {
+          return readyResponse()
+        }
+        if (url.endsWith('/api/v1/auth/me')) {
+          return adminSessionResponse()
+        }
+        if (url.endsWith('/api/v1/access/me')) {
+          const data: Record<string, unknown> = {
+            permissions: FULL_ADMIN_PERMISSIONS,
+            groupScopes: ['PUTRA', 'PUTRI'],
+            dormitories: ADMIN_DORMITORIES,
+          }
+          if (!omitOptionalFields) {
+            data.allDormitories = actorFullMode
+          }
+          return jsonResponse(
+            200,
+            {
+              data,
+              meta: { requestId: '00000000-0000-4000-8000-000000000970' },
+            },
+            '00000000-0000-4000-8000-000000000970',
+          )
+        }
+        if (url.endsWith('/api/v1/admin/catalog/roles')) {
+          return jsonResponse(
+            200,
+            {
+              data: [{ id: PENGAJAR_ROLE_ID, name: 'PENGAJAR' }],
+              meta: { requestId: '00000000-0000-4000-8000-000000000971' },
+            },
+            '00000000-0000-4000-8000-000000000971',
+          )
+        }
+        if (url.endsWith('/api/v1/admin/catalog/permissions')) {
+          return jsonResponse(
+            200,
+            {
+              data: FULL_ADMIN_PERMISSIONS,
+              meta: { requestId: '00000000-0000-4000-8000-000000000972' },
+            },
+            '00000000-0000-4000-8000-000000000972',
+          )
+        }
+        if (url.endsWith('/api/v1/admin/catalog/dormitories')) {
+          return jsonResponse(
+            200,
+            {
+              data: ADMIN_DORMITORIES,
+              meta: { requestId: '00000000-0000-4000-8000-000000000973' },
+            },
+            '00000000-0000-4000-8000-000000000973',
+          )
+        }
+        if (url.endsWith('/api/v1/users') && method === 'POST') {
+          createBodies.push(
+            JSON.parse(String(init?.body)) as Record<string, unknown>,
+          )
+          return jsonResponse(
+            201,
+            {
+              data: { id: CREATED_FULL_USER_ID },
+              meta: { requestId: '00000000-0000-4000-8000-000000000974' },
+            },
+            '00000000-0000-4000-8000-000000000974',
+          )
+        }
+        if (
+          url.endsWith(`/api/v1/users/${CREATED_FULL_USER_ID}`) &&
+          method === 'GET'
+        ) {
+          return jsonResponse(
+            200,
+            {
+              data: {
+                id: CREATED_FULL_USER_ID,
+                username: 'admin-cabang',
+                name: 'Admin Cabang',
+                enabled: false,
+                role: { id: PENGAJAR_ROLE_ID, name: 'PENGAJAR' },
+                allDormitories: true,
+                scopeReview: [],
+                groupScopes: ['PUTRA', 'PUTRI'],
+                dormitoryIds: [DORM_PUTRA_ID, DORM_PUTRI_ID],
+                permissionIds: [PERM_STUDENT_VIEW_ID],
+                directDormitoryIds: [],
+                permissionOverrides: [],
+              },
+              meta: { requestId: '00000000-0000-4000-8000-000000000975' },
+            },
+            '00000000-0000-4000-8000-000000000975',
+          )
+        }
+        if (
+          url.endsWith(`/api/v1/users/${REVIEW_USER_ID}`) &&
+          method === 'GET'
+        ) {
+          const data: Record<string, unknown> = { ...reviewUserDetail }
+          if (omitOptionalFields) {
+            delete data.allDormitories
+            delete data.scopeReview
+          }
+          return jsonResponse(
+            200,
+            {
+              data,
+              meta: {
+                requestId: `00000000-0000-4000-8000-00000000097${accessBodies.length + 6}`,
+              },
+            },
+            `00000000-0000-4000-8000-00000000097${accessBodies.length + 6}`,
+          )
+        }
+        if (
+          url.endsWith(`/api/v1/users/${REVIEW_USER_ID}/access`) &&
+          method === 'PUT'
+        ) {
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+          accessBodies.push(body)
+          const nextAll = Boolean(body.allDormitories)
+          const nextGroups = body.groups as Array<'PUTRA' | 'PUTRI'>
+          const nextDorms = body.dormitoryIds as string[]
+          reviewUserDetail = {
+            ...reviewUserDetail,
+            allDormitories: nextAll,
+            groupScopes: nextGroups,
+            directDormitoryIds: nextDorms,
+            dormitoryIds: nextAll
+              ? [DORM_PUTRA_ID, DORM_PUTRI_ID]
+              : nextDorms,
+            scopeReview:
+              nextAll || nextDorms.includes(DORM_PUTRI_ID)
+                ? []
+                : reviewUserDetail.scopeReview,
+          }
+          return jsonResponse(
+            200,
+            {
+              data: { updated: true },
+              meta: { requestId: '00000000-0000-4000-8000-000000000979' },
+            },
+            '00000000-0000-4000-8000-000000000979',
+          )
+        }
+        throw new Error(`Unexpected fetch URL: ${method} ${url}`)
+      },
+    )
+
+    const user = userEvent.setup()
+
+    // 1. Create full-mode account: requires BOTH groups
+    const createView = render(<App initialEntries={['/admin/users/new']} />)
+    const nameInput = await screen.findByLabelText(/nama lengkap/i)
+    expect(screen.getByText('Semua Asrama')).toBeTruthy()
+    await user.type(nameInput, 'Admin Cabang')
+    await user.type(screen.getByLabelText(/^username$/i), 'admin-cabang')
+    await user.type(screen.getByLabelText(/password awal/i), 'rahasia-full-99')
+    await user.click(screen.getByLabelText(/^putra$/i))
+    await user.click(screen.getByLabelText(/mode semua asrama/i))
+    await user.click(screen.getByRole('button', { name: /simpan akun baru/i }))
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          /mode semua asrama mewajibkan kedua kelompok \(putra dan putri\) dipilih/i,
+        ),
+      ).toBeTruthy()
+    })
+    expect(createBodies.length).toBe(0)
+
+    await user.click(screen.getByLabelText(/^putri$/i))
+    await user.click(screen.getByRole('button', { name: /simpan akun baru/i }))
+    await waitFor(() => {
+      expect(screen.getByText('Akun Baru Berhasil Dibuat')).toBeTruthy()
+    })
+    expect(createBodies[0]?.allDormitories).toBe(true)
+    expect(createBodies[0]?.groups).toEqual(['PUTRA', 'PUTRI'])
+    expect(createBodies[0]?.dormitoryIds).toEqual([])
+    createView.unmount()
+
+    // 2. Detail account with scopeReview -> explicit assignment resolves review & enables full mode
+    const detailView = render(
+      <App initialEntries={[`/admin/users/${REVIEW_USER_ID}`]} />,
+    )
+    const reviewRegion = await screen.findByText(
+      /tinjauan hak asrama lama \(scopereview\)/i,
+    )
+    expect(reviewRegion).toBeTruthy()
+    expect(screen.getByText('Asrama Khadijah')).toBeTruthy()
+    expect(
+      screen.getByText(/pilih kelompok putri terlebih dahulu/i),
+    ).toBeTruthy()
+    expect(
+      screen.queryByRole('button', { name: /tolak|abaikan|hapus catatan/i }),
+    ).toBeNull()
+
+    // Enable Putri group -> select review dormitory -> save explicit assignment
+    await user.click(screen.getByLabelText(/^putri$/i))
+    await user.click(
+      screen.getByRole('button', { name: /pilih untuk ditetapkan/i }),
+    )
+    await user.click(
+      screen.getByLabelText(/mengganti seluruh role, kelompok/i),
+    )
+    await user.click(
+      screen.getByRole('button', { name: /simpan perubahan akses/i }),
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Hak Akses & Cakupan Diperbarui')).toBeTruthy()
+    })
+    expect(accessBodies[0]?.allDormitories).toBe(false)
+    expect(accessBodies[0]?.dormitoryIds).toEqual([
+      DORM_PUTRA_ID,
+      DORM_PUTRI_ID,
+    ])
+    await waitFor(() => {
+      expect(
+        screen.getByText(/daftar kosong bukan bukti bahwa akun tidak memiliki/i),
+      ).toBeTruthy()
+    })
+
+    // Upgrade target to allDormitories: true explicitly
+    await user.click(screen.getByLabelText(/mode semua asrama/i))
+    await user.click(
+      screen.getByLabelText(/mengganti seluruh role, kelompok/i),
+    )
+    await user.click(
+      screen.getByRole('button', { name: /simpan perubahan akses/i }),
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Mode Semua Asrama (Otomatis)')).toBeTruthy()
+    })
+    expect(accessBodies[1]?.allDormitories).toBe(true)
+    expect(accessBodies[1]?.dormitoryIds).toEqual([])
+    detailView.unmount()
+
+    // 3. Non-full actor & omitted optional fields (backward-compatible runtime validator)
+    actorFullMode = false
+    omitOptionalFields = true
+    render(<App initialEntries={[`/admin/users/${REVIEW_USER_ID}`]} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Staf Legacy')).toBeTruthy()
+    })
+    expect(screen.queryByText('Semua Asrama')).toBeNull()
+    expect(
+      screen.getByLabelText(/mode semua asrama/i).hasAttribute('disabled'),
+    ).toBe(true)
+  })
+
+  it('groups permissions by resource in role checklist and user override editor with group actions and filters', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/health/ready')) {
+          return readyResponse()
+        }
+        if (url.endsWith('/api/v1/auth/me')) {
+          return adminSessionResponse()
+        }
+        if (url.endsWith('/api/v1/access/me')) {
+          return adminAccessMeResponse()
+        }
+        if (url.endsWith('/api/v1/admin/catalog/roles')) {
+          return jsonResponse(
+            200,
+            {
+              data: [{ id: PENGAJAR_ROLE_ID, name: 'PENGAJAR' }],
+              meta: { requestId: '00000000-0000-4000-8000-000000000980' },
+            },
+            '00000000-0000-4000-8000-000000000980',
+          )
+        }
+        if (url.endsWith('/api/v1/admin/catalog/permissions')) {
+          return jsonResponse(
+            200,
+            {
+              data: FULL_ADMIN_PERMISSIONS,
+              meta: { requestId: '00000000-0000-4000-8000-000000000981' },
+            },
+            '00000000-0000-4000-8000-000000000981',
+          )
+        }
+        if (url.endsWith('/api/v1/admin/catalog/dormitories')) {
+          return jsonResponse(
+            200,
+            {
+              data: ADMIN_DORMITORIES,
+              meta: { requestId: '00000000-0000-4000-8000-000000000982' },
+            },
+            '00000000-0000-4000-8000-000000000982',
+          )
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`)
+      },
+    )
+
+    const user = userEvent.setup()
+
+    // 1. Role permission grouping: Pilih Semua & Kosongkan per resource group
+    const roleView = render(<App initialEntries={['/admin/roles/new']} />)
+    await screen.findByLabelText(/nama role/i)
+
+    expect(screen.getByText('Data Santri')).toBeTruthy()
+    expect(screen.getByText('0 / 9 dipilih')).toBeTruthy()
+
+    const roleGroupSelectButtons = screen.getAllByRole('button', {
+      name: /pilih semua/i,
+    })
+    // Groups sorted alphabetically: role (4), student (1), user (4) -> index 0 is 'role'
+    await user.click(roleGroupSelectButtons[0])
+    expect(screen.getByText('4 / 9 dipilih')).toBeTruthy()
+    expect(screen.getByText('4/4 dipilih')).toBeTruthy()
+
+    await user.click(screen.getByRole('button', { name: /kosongkan/i }))
+    expect(screen.getByText('0 / 9 dipilih')).toBeTruthy()
+    roleView.unmount()
+
+    // 2. User override grouping: set allow/deny, filter "Hanya Diatur", and Reset Grup
+    render(<App initialEntries={['/admin/users/new']} />)
+    await screen.findByLabelText(/nama lengkap/i)
+
+    await user.click(screen.getByLabelText('Override student:view'))
+    await user.click(
+      await screen.findByRole('option', { name: 'Izinkan (Grant)' }),
+    )
+    await user.click(screen.getByLabelText('Override user:delete'))
+    await user.click(
+      await screen.findByRole('option', { name: 'Tolak (Deny)' }),
+    )
+
+    expect(screen.getByText('2 diatur')).toBeTruthy()
+    expect(screen.getAllByText('1 Izinkan').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('1 Tolak').length).toBeGreaterThan(0)
+
+    await user.click(screen.getByRole('button', { name: /hanya diatur/i }))
+    expect(screen.getByLabelText('Override student:view')).toBeTruthy()
+    expect(screen.getByLabelText('Override user:delete')).toBeTruthy()
+    expect(screen.queryByLabelText('Override role:view')).toBeNull()
+
+    const resetGroupButtons = screen.getAllByRole('button', {
+      name: /reset grup/i,
+    })
+    await user.click(resetGroupButtons[0])
+    expect(screen.getByText('1 diatur')).toBeTruthy()
   })
 })

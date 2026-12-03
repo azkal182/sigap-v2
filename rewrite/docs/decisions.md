@@ -44,8 +44,22 @@ Tanyakan keputusan yang memblokir pekerjaan yang sedang dilakukan; lanjutkan bag
 
 ### Akses santri V0 (30 November 2026)
 
-Pengguna mengonfirmasi daftar/detail santri mensyaratkan sekaligus permission melihat santri, cakupan putra/putri, dan cakupan asrama. Mengikuti legacy, asrama role dan asrama user digabung; scope kosong tidak memberi akses. Override permission per user mengalahkan permission role sesuai implementasi legacy.
+Pengguna mengonfirmasi daftar/detail santri mensyaratkan sekaligus permission melihat santri, cakupan putra/putri, dan cakupan asrama. Pada implementasi V0 saat ini, asrama role dan user digabung; keputusan ini digantikan oleh keputusan 3 Desember 2026 di bawah. Scope kosong tidak memberi akses kecuali cakupan semua asrama yang ditetapkan secara eksplisit. Override permission per user mengalahkan permission role sesuai implementasi legacy.
 
 ### Administrasi akses V0a (2 Desember 2026)
 
 Admin hanya boleh mengelola dan memberikan permission serta cakupan yang dimilikinya sendiri. Admin yang berwenang boleh menetapkan password baru secara langsung; seluruh sesi pengguna sasaran dicabut.
+
+## V0e — akses dan retensi audit
+
+Pengguna menetapkan penelusuran audit hanya untuk pengguna dengan permission audit khusus dan cakupan penuh, serta penyimpanan tanpa penghapusan otomatis sampai kebijakan retensi ditetapkan. Implementasi V0e menerjemahkan cakupan penuh sebagai kedua kelompok dan seluruh asrama yang terdaftar; `audit:view` tidak diberikan otomatis oleh migrasi. Akses metadata UKS belum diterapkan dan tetap memerlukan pembatasan khusus.
+
+### Cakupan asrama baru bagi admin penuh (3 Desember 2026)
+
+Pengguna menetapkan bahwa admin yang berwenang penuh harus langsung dapat mengakses asrama baru. Mekanisme penetapan dan pembatasan hak tersebut masih perlu dirancang; jangan otomatis memperluas akses setiap role bernama admin. Keputusan ini telah diimplementasikan pada backend dan pratinjau V0f; frontend telah diimplementasikan dan penerimaan pengguna masih tersisa. Akses detail UKS tetap memerlukan hak khusus.
+
+### Model akses target dan migrasi (3 Desember 2026)
+
+Pengguna menyetujui role sebagai kumpulan permission; cakupan putra/putri dan asrama ditetapkan pada akun, bukan role. Admin yang diberi kewenangan cakupan penuh dapat mengakses asrama baru otomatis. Hak asrama lama yang tidak aktif karena kelompok akun tidak cocok disimpan untuk ditinjau; hak tersebut tidak menjadi aktif saat kelompok berubah dan harus ditetapkan ulang secara eksplisit. Jangan menyimpulkan kelompok legacy dari asrama. Pengajar dan pengganti diotorisasi sesuai relasi jadwal dan pasangan berlaku; hubungan cakupan akun dan jadwal yang berbeda masih perlu dirumuskan tanpa menghalangi keputusan pengguna tentang pengganti. Detail kesehatan UKS tetap memerlukan hak khusus.
+
+**Transisi:** backend dan kontrak V0f serta migrasi pratinjau sudah diterapkan; frontend V0f telah diimplementasikan dan penerimaan pengguna belum selesai. [Rencana dan penerimaan V0f](access-scope-transition.md) menjadi acuan sebelum perubahan.

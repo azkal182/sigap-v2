@@ -97,11 +97,6 @@ const UPCOMING_MODULE_ITEMS = [
     slice: 'V5',
     icon: GraduationCap,
   },
-  {
-    title: 'Audit & Monitoring',
-    slice: 'V0e',
-    icon: Activity,
-  },
 ] as const
 
 export function AppShell() {
@@ -137,6 +132,11 @@ export function AppShell() {
         path: '/admin/roles',
         icon: Shield,
       },
+      {
+        title: 'Audit Aktivitas',
+        path: '/admin/audit-events',
+        icon: Activity,
+      },
     )
   } else if (access.status === 'ready') {
     if (access.hasPermission('user', 'view')) {
@@ -158,6 +158,18 @@ export function AppShell() {
         title: 'Manajemen Role',
         path: '/admin/roles',
         icon: Shield,
+      })
+    }
+
+    if (
+      access.hasPermission('audit', 'view') &&
+      access.groupScopes.includes('PUTRA') &&
+      access.groupScopes.includes('PUTRI')
+    ) {
+      visibleAdminItems.push({
+        title: 'Audit Aktivitas',
+        path: '/admin/audit-events',
+        icon: Activity,
       })
     }
   }
@@ -327,19 +339,28 @@ export function AppShell() {
 
             {user && (
               <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
-                {access.status === 'ready' && access.groupScopes.length > 0 && (
-                  <div className="hidden items-center gap-1 md:flex">
-                    {access.groupScopes.map((scope) => (
-                      <Badge
-                        key={scope}
-                        variant="outline"
-                        className="h-5 px-1.5 text-[10px]"
-                      >
-                        {scope === 'PUTRA' ? 'Putra' : 'Putri'}
-                      </Badge>
-                    ))}
-                  </div>
-                )}
+                {access.status === 'ready' &&
+                  (access.groupScopes.length > 0 || access.allDormitories) && (
+                    <div className="hidden items-center gap-1 md:flex">
+                      {access.groupScopes.map((scope) => (
+                        <Badge
+                          key={scope}
+                          variant="outline"
+                          className="h-5 px-1.5 text-[10px]"
+                        >
+                          {scope === 'PUTRA' ? 'Putra' : 'Putri'}
+                        </Badge>
+                      ))}
+                      {access.allDormitories && (
+                        <Badge
+                          variant="secondary"
+                          className="h-5 px-1.5 text-[10px]"
+                        >
+                          Semua Asrama
+                        </Badge>
+                      )}
+                    </div>
+                  )}
                 <span className="hidden sm:inline">
                   Masuk sebagai{' '}
                   <strong className="font-mono text-foreground">

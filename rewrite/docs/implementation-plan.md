@@ -12,7 +12,7 @@ Status: rencana, tidak ada implementasi. Referensi utama: [audit legacy](legacy-
 ## A0 dan V0: login serta baca santri menurut scope
 
 1. Telusuri [`auth.config`](../../src/lib/auth.config.ts), [`user actions`](../../src/features/admin/user/user.action.ts), [analisis identitas](legacy-identity-flow.md), role/cakupan serta konsumen API v1. Snapshot memuat 9 kelompok username bertabrakan setelah trim/casefold dan legacy User tidak memiliki status active. Spesifikasikan aktor operasional (bukan santri), data akun, password hashing legacy, kebijakan migrasi dan sesi, logout/revokasi, brute-force, CSRF jika cookie.
-2. Rancang/migrasikan user/role/permission/scope pada database baru; tentukan perilaku override dan union asrama-role/user. Pastikan akses putra/putri berdasarkan identitas server dan uji admin yang diberi kedua akses. Jangan merancang login santri.
+2. Rancang/migrasikan user/role/permission/scope pada database baru; pertahankan override sesuai keputusan; union asrama-role/user hanya perilaku implementasi lama dan harus ditransisikan ke scope per akun pada V0f. Pastikan akses putra/putri berdasarkan identitas server dan uji admin yang diberi kedua akses. Jangan merancang login santri.
 3. Bangun formulir/login/API/me/logout dan halaman daftar/detail santri akademik. Dataset sintetis menunjukkan dua kelompok, hak satu/dua kelompok dan penolakan akses langsung ID. Identitas santri baru berikutnya memakai API anggota eksternal, field minimum dan fallback masih terbuka.
 4. Tes password salah/nonaktif/sesi kedaluwarsa/logout/akses langsung, scope silang, error aman dan redaksi log. Uji migrasi subset data; jangan percaya hash akun tanpa uji kompatibilitas. Putuskan apakah sesi legacy diputus saat cutover dan cara reset aman.
 
@@ -22,6 +22,7 @@ Untuk fase dengan padanan data legacy, sertakan migrasi tambahan ke database pra
 
 ## V0a–V0d: administrasi dan struktur
 
+- **V0f:** [transisi scope akses](access-scope-transition.md): role hanya permission, scope per akun, admin penuh otomatis asrama baru dan review grant dormant; sertakan migrasi serta UI/API dan tes lintas batas.
 - **V0a:** UI/API user dan role, pemberian/cabut permission serta scope, siklus akun dan audit. Uji perubahan hak berlaku untuk request berikutnya dan user tak berhak tidak dapat menaikkan akses.
 - **V0b/V0c:** integrasi anggota dan santri; transaksi penempatan/perpindahan/exit/reactivate; CRUD asrama/fan/kelas/subject/SKS berversi. Peta `Student`, `History`, `DormitoryHistory`, `DormitoryTrack`, `Class`, `Sks` dengan ID dan snapshot. Uji data tanpa kelas, tujuh riwayat asrama ambigu dalam dump secara agregat, dan 10 ID anggota kosong tanpa membocorkan data.
 - **V0d:** pengajar/akun, asrama, wali kelas, slot, jadwal berversi dan konflik. Audit `Class.teacher` vs `teacherId`; konversi hari legacy 0–6 yang berpotensi berbeda dari logika substitusi 1–7. Pertahankan versi jadwal untuk laporan. Uji pertengahan malam dan slot bertumpuk sesuai keputusan.

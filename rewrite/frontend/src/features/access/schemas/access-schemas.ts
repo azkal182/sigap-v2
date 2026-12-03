@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { GroupScope } from '../api/access'
+import type { GroupScope, ScopeReviewItem } from '../api/access'
 
 const textEncoder = new TextEncoder()
 
@@ -12,6 +12,13 @@ export const GROUP_SCOPE_OPTIONS: readonly GroupScope[] = ['PUTRA', 'PUTRI']
 export const GROUP_SCOPE_LABELS: Record<GroupScope, string> = {
   PUTRA: 'Putra',
   PUTRI: 'Putri',
+}
+
+export const SCOPE_REVIEW_REASON_LABELS: Record<
+  ScopeReviewItem['reason'],
+  string
+> = {
+  GROUP_NOT_ASSIGNED: 'Kelompok belum ditetapkan pada akun (hak lama nonaktif)',
 }
 
 export const userSearchFormSchema = z.object({
@@ -55,15 +62,27 @@ const passwordField = z.string().refine(
 
 const groupScopeSchema = z.enum(['PUTRA', 'PUTRI'])
 
-export const createUserFormSchema = z.object({
-  username: usernameField,
-  name: displayNameField,
-  password: passwordField,
-  roleId: z.string().min(1, 'Role wajib dipilih.'),
-  groups: z.array(groupScopeSchema).max(2),
-  dormitoryIds: z.array(z.string()).max(100),
-  enabled: z.boolean(),
-})
+export const createUserFormSchema = z
+  .object({
+    username: usernameField,
+    name: displayNameField,
+    password: passwordField,
+    roleId: z.string().min(1, 'Role wajib dipilih.'),
+    groups: z.array(groupScopeSchema).max(2),
+    allDormitories: z.boolean(),
+    dormitoryIds: z.array(z.string()).max(100),
+    enabled: z.boolean(),
+  })
+  .refine(
+    (data) =>
+      !data.allDormitories ||
+      (data.groups.includes('PUTRA') && data.groups.includes('PUTRI')),
+    {
+      message:
+        'Mode semua asrama mewajibkan kedua kelompok (Putra dan Putri) dipilih.',
+      path: ['allDormitories'],
+    },
+  )
 
 export type CreateUserFormValues = z.infer<typeof createUserFormSchema>
 
@@ -104,7 +123,6 @@ export const saveRoleFormSchema = z.object({
       message: 'Nama role maksimal 255 byte.',
     }),
   permissionIds: z.array(z.string()).max(200),
-  dormitoryIds: z.array(z.string()).max(100),
 })
 
 export type SaveRoleFormValues = z.infer<typeof saveRoleFormSchema>

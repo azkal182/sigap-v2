@@ -8,7 +8,7 @@ import {
   Shield,
   Trash2,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -29,13 +29,10 @@ import {
   createAdminRole,
   deleteAdminRole,
   updateAdminRole,
-  type AccessDormitory,
   type AccessPermission,
   type RoleDetail,
 } from '../api/access'
 import {
-  formatPermissionKey,
-  GROUP_SCOPE_LABELS,
   saveRoleFormSchema,
   type SaveRoleFormValues,
 } from '../schemas/access-schemas'
@@ -43,6 +40,7 @@ import {
   AccessFeedbackAlert,
   type MutationFeedback,
 } from './AccessFeedbackAlert'
+import { GroupedPermissionChecklist } from './GroupedPermissionChecklist'
 
 export interface RoleFormPanelProps {
   mode: 'create' | 'edit'
@@ -50,7 +48,6 @@ export interface RoleFormPanelProps {
   detailRequestId?: string | null
   currentUserRoleId: string | null
   permissions: AccessPermission[]
-  dormitories: AccessDormitory[]
   canSubmit: boolean
   canDelete: boolean
   banner: MutationFeedback | null
@@ -66,7 +63,6 @@ export function RoleFormPanel({
   detailRequestId = null,
   currentUserRoleId,
   permissions,
-  dormitories,
   canSubmit,
   canDelete,
   banner,
@@ -80,7 +76,6 @@ export function RoleFormPanel({
   const isOwnRole = isEdit && roleDetail?.id === currentUserRoleId
   const readOnly = isProtectedLegacy || isOwnRole || !canSubmit
 
-  const [permissionSearch, setPermissionSearch] = useState('')
   const [confirmRoleRevocation, setConfirmRoleRevocation] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -108,26 +103,11 @@ export function RoleFormPanel({
     defaultValues: {
       name: roleDetail?.name ?? '',
       permissionIds: roleDetail?.permissionIds ?? [],
-      dormitoryIds: roleDetail?.dormitoryIds ?? [],
     },
   })
 
   const selectedPermissions =
     useWatch({ control, name: 'permissionIds' }) ?? []
-  const selectedDormitories =
-    useWatch({ control, name: 'dormitoryIds' }) ?? []
-
-  const filteredPermissions = useMemo(() => {
-    const keyword = permissionSearch.trim().toLowerCase()
-    if (!keyword) {
-      return permissions
-    }
-    return permissions.filter((perm) =>
-      formatPermissionKey(perm.resource, perm.action)
-        .toLowerCase()
-        .includes(keyword),
-    )
-  }, [permissions, permissionSearch])
 
   const togglePermission = (permissionId: string) => {
     const next = selectedPermissions.includes(permissionId)
@@ -136,11 +116,8 @@ export function RoleFormPanel({
     setValue('permissionIds', next, { shouldValidate: true })
   }
 
-  const toggleDormitory = (dormId: string) => {
-    const next = selectedDormitories.includes(dormId)
-      ? selectedDormitories.filter((id) => id !== dormId)
-      : [...selectedDormitories, dormId]
-    setValue('dormitoryIds', next, { shouldValidate: true })
+  const changeSelectedPermissions = (nextIds: string[]) => {
+    setValue('permissionIds', nextIds, { shouldValidate: true })
   }
 
   const anyBusy = isSaving || isDeleting
@@ -169,7 +146,6 @@ export function RoleFormPanel({
     const payload = {
       name: values.name.trim(),
       permissionIds: Array.from(new Set(values.permissionIds)),
-      dormitoryIds: Array.from(new Set(values.dormitoryIds)),
     }
 
     try {
@@ -350,8 +326,9 @@ export function RoleFormPanel({
                   )}
                 </div>
                 <CardDescription>
-                  Hanya permission dan asrama yang berada dalam kewenangan Anda
-                  yang dapat disertakan pada role.
+                  Role hanya mengatur kumpulan permission dalam kewenangan Anda.
+                  Cakupan kelompok (Putra/Putri) dan asrama ditetapkan pada
+                  masing-masing akun.
                 </CardDescription>
               </div>
             </div>
@@ -379,85 +356,14 @@ export function RoleFormPanel({
               )}
             </div>
 
-            <fieldset className="space-y-3">
-              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                <legend className="text-sm font-medium text-foreground">
-                  Permission Role ({selectedPermissions.length} dipilih)
-                </legend>
-                <Input
-                  type="search"
-                  value={permissionSearch}
-                  onChange={(e) => setPermissionSearch(e.target.value)}
-                  placeholder="Saring permission…"
-                  aria-label="Saring permission role"
-                  className="h-8 sm:w-64"
-                  disabled={anyBusy}
-                />
-              </div>
-
-              {permissions.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  Tidak ada permission dalam katalog yang dapat dipilih.
-                </p>
-              ) : (
-                <div className="grid max-h-72 gap-2 overflow-y-auto rounded-xl border border-border p-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {filteredPermissions.map((perm) => {
-                    const key = formatPermissionKey(perm.resource, perm.action)
-                    return (
-                      <label
-                        key={perm.id}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-2 text-xs hover:bg-muted/45"
-                      >
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-primary"
-                          checked={selectedPermissions.includes(perm.id)}
-                          onChange={() => togglePermission(perm.id)}
-                          disabled={anyBusy || readOnly}
-                        />
-                        <span className="font-mono font-medium text-foreground">
-                          {key}
-                        </span>
-                      </label>
-                    )
-                  })}
-                </div>
-              )}
-            </fieldset>
-
-            <fieldset className="space-y-2.5">
-              <legend className="text-sm font-medium text-foreground">
-                Cakupan Asrama Role ({selectedDormitories.length} dipilih)
-              </legend>
-              {dormitories.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  Tidak ada asrama dalam kewenangan Anda.
-                </p>
-              ) : (
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {dormitories.map((dorm) => (
-                    <label
-                      key={dorm.id}
-                      className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40"
-                    >
-                      <span className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-primary"
-                          checked={selectedDormitories.includes(dorm.id)}
-                          onChange={() => toggleDormitory(dorm.id)}
-                          disabled={anyBusy || readOnly}
-                        />
-                        <span className="font-medium">{dorm.name}</span>
-                      </span>
-                      <Badge variant="outline" className="text-[10px]">
-                        {GROUP_SCOPE_LABELS[dorm.groupScope]}
-                      </Badge>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </fieldset>
+            <GroupedPermissionChecklist
+              permissions={permissions}
+              selectedIds={selectedPermissions}
+              disabled={anyBusy}
+              readOnly={readOnly}
+              onTogglePermission={togglePermission}
+              onChangeSelectedIds={changeSelectedPermissions}
+            />
 
             {isEdit && !readOnly && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">

@@ -21,6 +21,7 @@ Mulai setiap sesi dengan [STATUS](STATUS.md), [BACKLOG](BACKLOG.md), [keputusan]
 | Menjalankan dan memverifikasi F0 | [f0-development.md](docs/f0-development.md) |
 | Autentikasi A0 backend dan batas uji | [a0-backend.md](docs/a0-backend.md) |
 | Administrasi V0a backend dan serah terima frontend | [v0a-backend.md](docs/v0a-backend.md) |
+| Audit V0e backend dan serah terima frontend | [v0e-backend.md](docs/v0e-backend.md) |
 | Audit kesiapan dan keterbatasan | [readiness-audit.md](docs/readiness-audit.md) |
 | UX, aksesibilitas dan keamanan | [product-and-security.md](docs/product-and-security.md) |
 | Tes, CI dan definition of done | [verification.md](docs/verification.md) |
