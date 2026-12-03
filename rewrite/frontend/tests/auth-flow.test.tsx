@@ -29,6 +29,21 @@ function readyResponse() {
   )
 }
 
+function emptyAccessResponse() {
+  return jsonResponse(
+    200,
+    {
+      data: {
+        permissions: [],
+        groupScopes: [],
+        dormitories: [],
+      },
+      meta: { requestId: '00000000-0000-4000-8000-000000000199' },
+    },
+    '00000000-0000-4000-8000-000000000199',
+  )
+}
+
 describe('App A0 authentication, React Router, Sidebar, and RHF+Zod flow', () => {
   beforeEach(() => {
     Object.defineProperty(window, 'matchMedia', {
@@ -59,6 +74,9 @@ describe('App A0 authentication, React Router, Sidebar, and RHF+Zod flow', () =>
         const url = String(input)
         if (url.endsWith('/health/ready')) {
           return readyResponse()
+        }
+        if (url.endsWith('/api/v1/access/me')) {
+          return emptyAccessResponse()
         }
         if (url.endsWith('/api/v1/auth/me')) {
           return jsonResponse(
@@ -217,6 +235,9 @@ describe('App A0 authentication, React Router, Sidebar, and RHF+Zod flow', () =>
         const headers = new Headers(init?.headers)
         if (url.endsWith('/health/ready')) {
           return readyResponse()
+        }
+        if (url.endsWith('/api/v1/access/me')) {
+          return emptyAccessResponse()
         }
         if (url.endsWith('/api/v1/auth/me')) {
           return jsonResponse(
@@ -427,6 +448,9 @@ describe('App A0 authentication, React Router, Sidebar, and RHF+Zod flow', () =>
         const url = String(input)
         if (url.endsWith('/health/ready')) {
           return Promise.resolve(readyResponse())
+        }
+        if (url.endsWith('/api/v1/access/me')) {
+          return Promise.resolve(emptyAccessResponse())
         }
         if (url.endsWith('/api/v1/auth/me')) {
           return Promise.resolve(

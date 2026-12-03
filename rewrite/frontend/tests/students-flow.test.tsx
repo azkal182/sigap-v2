@@ -70,6 +70,33 @@ function authenticatedMeResponse() {
   )
 }
 
+function studentViewAccessResponse() {
+  return jsonResponse(
+    200,
+    {
+      data: {
+        permissions: [
+          {
+            id: '00000000-0000-4000-8000-000000000701',
+            resource: 'student',
+            action: 'view',
+          },
+        ],
+        groupScopes: ['PUTRA'],
+        dormitories: [
+          {
+            id: '00000000-0000-4000-8000-000000000301',
+            name: 'Asrama Al-Faruq',
+            groupScope: 'PUTRA',
+          },
+        ],
+      },
+      meta: { requestId: '00000000-0000-4000-8000-000000000203' },
+    },
+    '00000000-0000-4000-8000-000000000203',
+  )
+}
+
 describe('App V0 students list, filters, pagination, detail, and scope errors', () => {
   beforeEach(() => {
     Object.defineProperty(window, 'matchMedia', {
@@ -106,6 +133,9 @@ describe('App V0 students list, filters, pagination, detail, and scope errors', 
         }
         if (url.endsWith('/api/v1/auth/me')) {
           return authenticatedMeResponse()
+        }
+        if (url.endsWith('/api/v1/access/me')) {
+          return studentViewAccessResponse()
         }
         if (url.includes('/api/v1/students?')) {
           const parsed = new URL(url, 'http://127.0.0.1:5173')
@@ -331,6 +361,9 @@ describe('App V0 students list, filters, pagination, detail, and scope errors', 
         if (url.endsWith('/api/v1/auth/me')) {
           return authenticatedMeResponse()
         }
+        if (url.endsWith('/api/v1/access/me')) {
+          return studentViewAccessResponse()
+        }
         if (url.includes('/api/v1/students?')) {
           return jsonResponse(
             403,
@@ -417,6 +450,9 @@ describe('App V0 students list, filters, pagination, detail, and scope errors', 
         const url = String(input)
         if (url.endsWith('/api/v1/auth/me')) {
           return authenticatedMeResponse()
+        }
+        if (url.endsWith('/api/v1/access/me')) {
+          return studentViewAccessResponse()
         }
         if (
           url.endsWith('/api/v1/students/00000000-0000-4000-8000-000000000601')
@@ -610,6 +646,9 @@ describe('App V0 students list, filters, pagination, detail, and scope errors', 
         }
         if (url.endsWith('/api/v1/auth/me')) {
           return authenticatedMeResponse()
+        }
+        if (url.endsWith('/api/v1/access/me')) {
+          return studentViewAccessResponse()
         }
         if (url.includes('/api/v1/students?')) {
           const parsed = new URL(url, 'http://127.0.0.1:5173')

@@ -58,6 +58,12 @@ async fn main() {
     };
     let pool = config.pool.clone();
     let app = app::router(AppState {
+        admin_repository: modules::identity::admin::PgRepository {
+            pool: config.pool.clone(),
+        },
+        own_access_repository: modules::access::PgOwnAccess {
+            pool: config.pool.clone(),
+        },
         pool: config.pool,
         environment: Arc::from(config.environment.as_str()),
         metrics: Arc::default(),

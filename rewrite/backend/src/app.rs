@@ -11,6 +11,8 @@ use crate::{
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
+    pub(crate) admin_repository: crate::modules::identity::admin::PgRepository,
+    pub(crate) own_access_repository: crate::modules::access::PgOwnAccess,
     pub environment: Arc<str>,
     pub metrics: Arc<Metrics>,
     pub metrics_token: Option<Arc<str>>,
@@ -46,6 +48,54 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/students/{id}",
             get(crate::modules::student::transport::detail),
         )
+        .route(
+            "/api/v1/users/{id}/reset-password",
+            axum::routing::post(crate::modules::identity::admin::transport::reset_password),
+        )
+        .route(
+            "/api/v1/users",
+            get(crate::modules::identity::admin::transport::list_users),
+        )
+        .route(
+            "/api/v1/users/{id}",
+            get(crate::modules::identity::admin::transport::user_detail),
+        )
+        .route(
+            "/api/v1/users/{id}",
+            axum::routing::patch(crate::modules::identity::admin::transport::update_user),
+        )
+        .route(
+            "/api/v1/users",
+            axum::routing::post(crate::modules::identity::admin::transport::create_user),
+        )
+        .route(
+            "/api/v1/users/{id}/access",
+            axum::routing::put(crate::modules::identity::admin::transport::set_access),
+        )
+        .route(
+            "/api/v1/admin/catalog/{kind}",
+            get(crate::modules::identity::admin::transport::catalog),
+        )
+        .route(
+            "/api/v1/roles",
+            axum::routing::post(crate::modules::identity::admin::transport::create_role),
+        )
+        .route(
+            "/api/v1/roles/{id}",
+            axum::routing::put(crate::modules::identity::admin::transport::update_role),
+        )
+        .route(
+            "/api/v1/roles/{id}",
+            axum::routing::delete(crate::modules::identity::admin::transport::delete_role),
+        )
+        .route(
+            "/api/v1/roles/{id}",
+            get(crate::modules::identity::admin::transport::role_detail),
+        )
+        .route(
+            "/api/v1/access/me",
+            get(crate::modules::access::transport::me),
+        )
         .fallback(transport::not_found)
         .method_not_allowed_fallback(transport::method_not_allowed)
         .layer(middleware::from_fn_with_state(
@@ -71,6 +121,8 @@ mod tests {
             .connect_lazy("postgres://test:test@127.0.0.1:1/test")
             .expect("synthetic URL");
         router(AppState {
+            admin_repository: crate::modules::identity::admin::PgRepository { pool: pool.clone() },
+            own_access_repository: crate::modules::access::PgOwnAccess { pool: pool.clone() },
             pool,
             environment: Arc::from("test"),
             metrics: Arc::default(),

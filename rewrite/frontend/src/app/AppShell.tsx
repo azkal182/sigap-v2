@@ -8,7 +8,10 @@ import {
   LayoutDashboard,
   LogOut,
   School,
+  Shield,
   ShieldCheck,
+  UserCog,
+  UserPlus,
   Users,
 } from 'lucide-react'
 import { Link, Outlet, useLocation } from 'react-router'
@@ -32,25 +35,41 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useMyAccess } from '@/features/access'
 import { useAuthSession } from '@/features/auth'
 
-const ACTIVE_MENU_ITEMS = [
+const ROLE_CATALOG_PERMISSIONS = [
+  'role:view',
+  'role:add',
+  'role:edit',
+] as const
+
+const OPERATIONAL_MENU_ITEMS = [
   {
     title: 'Ringkasan Sesi',
     path: '/',
     icon: LayoutDashboard,
+    requiresPermission: null,
   },
   {
     title: 'Data & Riwayat Santri',
     path: '/students',
     icon: Users,
+    requiresPermission: 'student:view',
   },
   {
     title: 'Keamanan & Password',
     path: '/account/security',
     icon: KeyRound,
+    requiresPermission: null,
   },
 ] as const
+
+interface AdminNavItem {
+  title: string
+  path: string
+  icon: typeof UserCog
+}
 
 const UPCOMING_MODULE_ITEMS = [
   {
@@ -92,7 +111,56 @@ export function AppShell() {
     isSubmittingLogout,
     isSubmittingPassword,
   } = useAuthSession()
+  const access = useMyAccess()
   const location = useLocation()
+
+  const visibleOperationalItems = OPERATIONAL_MENU_ITEMS.filter((item) => {
+    if (!item.requiresPermission) {
+      return true
+    }
+    if (access.status !== 'ready') {
+      return true
+    }
+    return access.hasAnyPermission([item.requiresPermission])
+  })
+
+  const visibleAdminItems: AdminNavItem[] = []
+  if (access.status === 'error') {
+    visibleAdminItems.push(
+      {
+        title: 'Manajemen Akun',
+        path: '/admin/users',
+        icon: UserCog,
+      },
+      {
+        title: 'Manajemen Role',
+        path: '/admin/roles',
+        icon: Shield,
+      },
+    )
+  } else if (access.status === 'ready') {
+    if (access.hasPermission('user', 'view')) {
+      visibleAdminItems.push({
+        title: 'Manajemen Akun',
+        path: '/admin/users',
+        icon: UserCog,
+      })
+    } else if (access.hasPermission('user', 'add')) {
+      visibleAdminItems.push({
+        title: 'Buat Akun',
+        path: '/admin/users/new',
+        icon: UserPlus,
+      })
+    }
+
+    if (access.hasAnyPermission(ROLE_CATALOG_PERMISSIONS)) {
+      visibleAdminItems.push({
+        title: 'Manajemen Role',
+        path: '/admin/roles',
+        icon: Shield,
+      })
+    }
+  }
 
   const initials =
     user?.name
@@ -125,7 +193,7 @@ export function AppShell() {
               <SidebarGroupLabel>Menu Operasional</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {ACTIVE_MENU_ITEMS.map((item) => {
+                  {visibleOperationalItems.map((item) => {
                     const Icon = item.icon
                     const isActive =
                       item.path === '/'
@@ -148,6 +216,34 @@ export function AppShell() {
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
+
+            {visibleAdminItems.length > 0 && (
+              <SidebarGroup>
+                <SidebarGroupLabel>Administrasi Akses</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {visibleAdminItems.map((item) => {
+                      const Icon = item.icon
+                      const isActive =
+                        location.pathname === item.path ||
+                        location.pathname.startsWith(`${item.path}/`)
+                      return (
+                        <SidebarMenuItem key={item.path}>
+                          <SidebarMenuButton
+                            isActive={isActive}
+                            tooltip={item.title}
+                            render={<Link to={item.path} />}
+                          >
+                            <Icon aria-hidden="true" />
+                            <span>{item.title}</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            )}
 
             <SidebarGroup className="group-data-[collapsible=icon]:hidden">
               <SidebarGroupLabel>Modul Akademik & Pondok</SidebarGroupLabel>
@@ -230,7 +326,20 @@ export function AppShell() {
             </div>
 
             {user && (
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
+                {access.status === 'ready' && access.groupScopes.length > 0 && (
+                  <div className="hidden items-center gap-1 md:flex">
+                    {access.groupScopes.map((scope) => (
+                      <Badge
+                        key={scope}
+                        variant="outline"
+                        className="h-5 px-1.5 text-[10px]"
+                      >
+                        {scope === 'PUTRA' ? 'Putra' : 'Putri'}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
                 <span className="hidden sm:inline">
                   Masuk sebagai{' '}
                   <strong className="font-mono text-foreground">

@@ -16,6 +16,10 @@ Ketiganya memakai volume dan akun terpisah; port hanya bind `127.0.0.1`. DB/akun
 2. Jalankan `docker compose config -q` untuk validasi format tanpa mencetak konfigurasi. Kemudian `docker compose up -d db-rewrite`; aktifkan yang dibutuhkan dengan `docker compose --profile migration up -d db-legacy-copy` dan/atau `docker compose --profile shadow up -d db-shadow`. Ini dapat mengunduh image `postgres:16`; versi major bukan digest yang terkunci, jadi tetapkan digest yang telah diuji sebelum CI/cutover.
 3. Periksa health dan target spesifik dengan `docker compose ps`; service/volume di atas tidak menggunakan nama database produksi. Koneksi aplikasi harus dikonfigurasi eksplisit untuk service yang benar, tanpa fallback. Password `POSTGRES_PASSWORD` hanya berlaku saat volume pertama diinisialisasi; mengubah `.env` tidak otomatis mengganti password dalam volume lama.
 
+## Data pratinjau bertahap
+
+Pengguna telah mengotorisasi data asli pada target rewrite lokal persisten untuk fase yang dikerjakan. Target awal dan hasilnya tercatat di [migration/README](../migration/README.md); volume tersebut dapat berisi data sensitif dan perubahan pengguna. Untuk fase berikutnya gunakan migrasi tambahan yang diuji pada database terpisah, verifikasi target dan backup/recovery sesuai risiko, dan pertahankan mapping serta data yang sudah ada. Import awal menolak target terisi; jangan reset atau restore di atas volume untuk melanjutkan fase. Pratinjau bukan produksi atau sinkronisasi otomatis.
+
 ## Backup dan siklus hidup
 
 - Compose tidak me-mount dump dan tidak menjalankan restore otomatis. Sebelum memakai dump sensitif, baca [data dan shadow](data-and-shadow.md), pastikan identitas host/service/database/volume, status isi target dan sumber. Restore hanya ke salinan uji yang diketahui kosong, setelah prosedur restore dan pemeriksaan target disiapkan; jangan menampilkan isi dump. File dump tetap di `docs/data/` yang diabaikan Git.

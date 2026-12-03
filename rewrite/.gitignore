@@ -3,3 +3,5 @@
 /frontend/dist/
 /openapi/node_modules/
 *.tsbuildinfo
+
+/.local-preview-credentials

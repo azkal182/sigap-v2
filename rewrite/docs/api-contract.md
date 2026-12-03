@@ -19,13 +19,13 @@ Status: peta dan rancangan sebagian endpoint, termasuk penjelasan A0 yang sedang
 
 `POST /api/v1/auth/change-password` adalah perubahan password sukarela; menerima `currentPassword` dan `newPassword`, serta cookie, Origin dan `X-CSRF-Token`. Password baru harus berbeda, dengan panjang 8–72 byte; bcrypt baru memakai cost 12. Sukses memperbarui kredensial dan mencabut seluruh sesi akun secara atomik bersama audit; respons meminta login ulang. Password salah, CSRF tidak valid, audit gagal dan sesi yang sudah dicabut ditolak. Mekanisme reset oleh admin belum termasuk endpoint ini.
 
-Kebijakan ini masih diuji; role/permission dan cakupan belum diimplementasikan, akun legacy belum diimpor, dan sesi bukan pengganti otorisasi fitur. Frontend harus menggunakan origin yang dikonfigurasi dan menyimpan token CSRF dalam memori, bukan localStorage. Saat ada lebih dari satu deployment frontend, dukungan origin tidak boleh ditambahkan tanpa aturan dan pengujian CSRF.
+Role/permission dan cakupan diterapkan pada endpoint V0/V0a; akun legacy belum diaktifkan, dan sesi bukan pengganti otorisasi fitur. Frontend harus menggunakan origin yang dikonfigurasi dan menyimpan token CSRF dalam memori, bukan localStorage. Saat ada lebih dari satu deployment frontend, dukungan origin tidak boleh ditambahkan tanpa aturan dan pengujian CSRF.
 
 | Slice | Method dan path | Aktor / hasil |
 |---|---|---|
 | F0 | `GET /health/live`, `GET /health/ready` | Liveness tanpa data sensitif; readiness memverifikasi dependensi yang diwajibkan tanpa mengembalikan rahasia. |
 | A0 | `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` | Akun operasional; login username/password, sesi, identitas dan hak; logout mencabut sesi sesuai mekanisme yang dipilih. Bukan login santri. |
-| V0a | `GET/POST /api/v1/users`, `GET/PATCH /api/v1/users/{id}`, `GET /api/v1/roles`, `PUT /api/v1/users/{id}/access` | Admin sesuai hak; pembatasan scope, override dan siklus kredensial. Endpoint reset memerlukan desain verifikasi, bukan meniru legacy. |
+| V0a | `GET/POST /api/v1/users`, `GET/PATCH /api/v1/users/{id}`, `GET /api/v1/admin/catalog/{kind}`, `PUT /api/v1/users/{id}/access` | Admin sesuai hak; pembatasan scope, override dan siklus kredensial. Reset admin memeriksa sesi, origin, CSRF, hak dan cakupan; sesi target dicabut. |
 | V0 | `GET /api/v1/students`, `GET /api/v1/students/{id}` | Daftar/detail santri akademik; filter `search`, `dormitoryId`, status dan pagination dibatasi cakupan. |
 | V0b | `GET /api/v1/external-members?search=...`, `POST /api/v1/students`, `POST /api/v1/students/{id}/exit`, `POST /api/v1/students/{id}/reactivate`, `GET /api/v1/students/{id}/history` | Petugas sesuai hak; identitas anggota dari integrasi legacy, penempatan dan transisi mempertahankan riwayat. Data penduduk/kamar bukan domain pengelolaan rewrite. |
 | V0c | `GET/POST /api/v1/dormitories`, `/tracks`, `/classes`, `/subjects`, `/sks`; `PATCH /api/v1/{resource}/{id}` | Admin akademik; hubungan asrama–fan dan level, kelas serta versi SKS dengan tanggal efektif. Daftar yang boleh dibuat/diubah diatur per permission. |
@@ -98,3 +98,7 @@ Inventarisasi jalur `api/student`, v1/v2, integrasi anggota, laporan Telegram/Wh
 ### Integrasi V0 backend
 
 Kontrak implementasi ada di [`openapi.yaml`](../openapi/openapi.yaml), dan tipe TypeScript dihasilkan di [`api.generated.ts`](../frontend/src/lib/api.generated.ts). Gunakan cookie sesi A0. Daftar mendukung `page`, `limit`, `search`, `status`, dan `dormitoryId`; respons menyertakan `meta.pagination`. Detail menggunakan UUID. Tangani 401 (login ulang), 403 (tidak ada permission), 404 detail (tidak ditemukan atau di luar cakupan), 400 dan 503. Daftar kosong juga dapat berarti pengguna tidak memiliki scope; jangan menyimpulkan tidak ada data di seluruh sistem. API tidak memberikan daftar opsi asrama atau pengelolaan data; pengelolaan akses dan struktur termasuk slice berikutnya.
+
+### V0a backend
+
+Endpoint akun, role, permission dan cakupan, termasuk reset password, dijelaskan pada [panduan V0a](v0a-backend.md). OpenAPI mencatat kontrak endpoint yang diimplementasikan. Frontend V0a dan aktivasi migrasi masih tersisa.

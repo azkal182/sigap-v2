@@ -28,6 +28,8 @@ Keputusan pengguna terbaru mengungguli catatan ini. Catat perubahan bersama tang
 - Pengguna mengonfirmasi backup database di `docs/data/` mencakup seluruh riwayat yang perlu dipindahkan. Konfirmasi ini terkait cakupan riwayat database; keberadaan dan akses file fisik eksternal seperti video Google Drive tetap harus diverifikasi.
 - Shadow testing dengan monitoring; downtime migrasi yang dijadwalkan dapat diterima. Legacy tetap sumber utama sampai cutover.
 
+- Pengguna mengotorisasi migrasi data legacy **secara bertahap ke database pratinjau rewrite lokal yang persisten sesuai fase** agar data asli dapat dilihat saat aplikasi dijalankan (2 Desember 2026). Gunakan database uji terpisah untuk fixture dan validasi; pertahankan data/UUID dan perubahan yang sudah ada. Ini tidak mengotorisasi penulisan ke produksi, aktivasi otomatis akun legacy, inferensi cakupan, sinkronisasi otomatis, atau cutover.
+
 ## Terbuka — jangan dijadikan perilaku final tanpa keputusan
 
 1. **Pengajar:** apa yang terjadi bila pengganti berhalangan atau data bertentangan dengan aturan tidak mungkin bentrok; koreksi setelah pengisian pertama, perubahan pasangan, onboarding pengajar tanpa pasangan. Default `ABSENT` legacy bukan bukti konfirmasi ketidakhadiran.
@@ -43,3 +45,7 @@ Tanyakan keputusan yang memblokir pekerjaan yang sedang dilakukan; lanjutkan bag
 ### Akses santri V0 (30 November 2026)
 
 Pengguna mengonfirmasi daftar/detail santri mensyaratkan sekaligus permission melihat santri, cakupan putra/putri, dan cakupan asrama. Mengikuti legacy, asrama role dan asrama user digabung; scope kosong tidak memberi akses. Override permission per user mengalahkan permission role sesuai implementasi legacy.
+
+### Administrasi akses V0a (2 Desember 2026)
+
+Admin hanya boleh mengelola dan memberikan permission serta cakupan yang dimilikinya sendiri. Admin yang berwenang boleh menetapkan password baru secara langsung; seluruh sesi pengguna sasaran dicabut.

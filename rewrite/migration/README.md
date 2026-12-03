@@ -32,3 +32,19 @@ Dry run target percobaan PostgreSQL 17 berhasil dua sesi untuk 32 model: 12 tabe
 ### Rehearsal subset V0
 
 `bash rewrite/migration/rehearse-v0-students.sh docs/data/<backup.sql>` merestore backup hanya ke PostgreSQL 16 tmpfs tanpa jaringan, memetakan maksimal 100 santri dengan asrama langsung dan gender yang cocok, mengulangi pemetaan untuk memeriksa stabilitas UUID, lalu rollback. Pada backup lokal 30 November 2026: 100 kandidat, 100 terpetakan, 0 UUID berubah. Ini bukan migrasi operasional atau pembuktian seluruh data; belum memetakan kelas/riwayat, hak akses, penempatan ambigu atau data tanpa asrama. Hanya jumlah agregat ditampilkan.
+
+### Rehearsal hak V0a
+
+`bash rewrite/migration/rehearse-v0a-access.sh docs/data/<backup.sql>` membuat PostgreSQL 16 sementara tanpa jaringan dengan database sumber dan target terpisah, merestore salinan backup, menyalin staging melalui pipe, menjalankan [pemetaan staging](v0a-stage-access.sql) dua kali, memeriksa relasi/UUID serta menolak drift sumber sintetis. Hasil backup lokal: 69 permission, 17 asrama, 173 relasi permission role, 11 override user, 26 asrama role dan 51 asrama user; UUID tetap, 0 akun diaktifkan, 0 kelompok putra/putri ditebak, dan drift ditolak. Nama/label permission dipertahankan. Output hanya agregat.
+
+Skrip staging hanya menerima database `sigap_test`; ini bukan migrasi atau aktivasi produksi. Kelompok setiap akun, akun bertabrakan dan prosedur penetapan admin pertama perlu direkonsiliasi sebelum cutover. Staging hak tidak membuktikan seluruh data akademik atau riwayat sudah dimigrasi.
+
+### Impor awal persisten untuk pratinjau lokal
+
+`bash rewrite/migration/import-v0-local.sh --test docs/data/<backup.sql>` menguji impor dan rollback pada database sementara tanpa jaringan. `--local` hanya menerima database Compose `sigap-rewrite-local`/`db-rewrite` pada `127.0.0.1:55432`, memeriksa target kosong dan menolak database yang sudah berisi data. Backup dipulihkan ke container sementara tanpa jaringan, tabel yang diperlukan dialirkan ke staging target, lalu seluruh mapping dan rekonsiliasi dilakukan dalam satu transaksi. Staging yang mengandung hash dihapus setelah sukses; backup tidak diubah. ID legacy disimpan, UUID baru dibuat, dan pengecualian penempatan dicatat di `local_migration_exceptions`.
+
+Pada 2 Desember 2026 database lokal baru menerima 387 akun legacy nonaktif, 9 role legacy, 2.223 santri, 100 kelas dan 63 fan. Dari santri tersebut, 563 tidak memiliki asrama langsung dan satu memiliki ketidaksesuaian kelompok/asrama; 564 tetap tersimpan tetapi tidak muncul pada daftar yang memerlukan scope asrama. Sebanyak 922 mempunyai penempatan kelas yang dapat dipetakan dari riwayat STUDYING terbaru. Riwayat detail belum dipindahkan. Hash sumber tetap di database lokal yang hanya dibind ke loopback; jangan bagikan volume, log atau `.env`.
+
+Akun `local_preview_*` dibuat terpisah untuk pengembangan dengan hak kedua kelompok. Kredensial acak berada di `rewrite/.local-preview-credentials` (file lokal diabaikan Git, izin pemilik saja). Ini bukan akun legacy atau persetujuan aktivasi akun produksi. Semua akun legacy tetap nonaktif; 19 akun bertabrakan dan cakupan kelompok memerlukan rekonsiliasi.
+
+Impor ini hanya fase awal, bukan sinkronisasi otomatis. Script sengaja menolak target yang sudah berisi data dan tidak menghapus atau menimpa database persisten; untuk fase berikutnya buat migrasi tambahan dengan pemetaan/replay dan rekonsiliasi sendiri. Jangan menjalankan ulang impor awal ke database yang sudah dipakai. Untuk menyalakan backend gunakan `bash rewrite/scripts/run-local-backend.sh`, lalu jalankan frontend melalui `pnpm --dir rewrite/frontend run dev --host 127.0.0.1`. Jangan mempublikasikan akun preview atau database ini ke jaringan lain.

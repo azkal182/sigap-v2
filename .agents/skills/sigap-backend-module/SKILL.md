@@ -14,6 +14,8 @@ Sebelum implementasi, petakan setiap tanggung jawab ke lokasi di `architecture.m
 3. Implementasikan validasi pada batas, use case, query terparameterisasi, dan handler/API sesuai tanggung jawab `architecture.md`; hindari lapisan passthrough. Aktor berasal dari autentikasi server, bukan input client.
 4. Terapkan batas domain/application/infrastructure/transport; response mengikuti standar. Tambahkan log/trace/metrics dan audit sesuai risiko, tanpa data sensitif dan dengan isolasi side effect. Verifikasi aturan, otorisasi silang, transaksi dan kegagalan yang relevan, lalu perbarui kontrak dan status berdasarkan bukti.
 
+Setiap fase backend dengan data legacy harus mencakup atau secara eksplisit mencatat pekerjaan pemetaan, uji migrasi terisolasi, dan migrasi tambahan ke pratinjau lokal persisten yang diotorisasi. Gunakan `sigap-data-safety`; pertahankan data dan UUID yang telah ada, hindari importer awal pada target terisi, serta catat pengecualian dan bukti tanpa data pribadi. Tidak ada data legacy untuk fitur baru adalah alasan yang dicatat, bukan alasan membuat data fiktif sebagai migrasi.
+
 Setiap penambahan/perubahan/penghapusan API wajib disertai perubahan `rewrite/openapi/openapi.yaml`, regenerasi tipe frontend, pemeriksaan kesesuaian rute dan uji respons runtime terkait dalam perubahan yang sama, bahkan untuk tugas backend saja. Ikuti `sigap-api-contract` dan `rewrite/docs/openapi.md`; jangan menyatakan selesai jika kontrak atau bukti sinkronisasi tertinggal.
 
 Urutan ini panduan; sesuaikan dengan perubahan kecil. Jangan menandai vertical slice selesai jika UI, integrasi atau pengujian yang diminta belum ada.

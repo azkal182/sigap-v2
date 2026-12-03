@@ -6,6 +6,15 @@ import {
   Routes,
 } from 'react-router'
 import {
+  CreateRolePage,
+  CreateUserPage,
+  MyAccessProvider,
+  RoleDetailPage,
+  RolesPage,
+  UserDetailPage,
+  UsersPage,
+} from '@/features/access'
+import {
   AuthSessionProvider,
   DashboardPage,
   GuestRoute,
@@ -26,6 +35,12 @@ export function AppRoutes() {
           <Route index element={<DashboardPage />} />
           <Route path="students" element={<StudentsPage />} />
           <Route path="students/:id" element={<StudentDetailPage />} />
+          <Route path="admin/users" element={<UsersPage />} />
+          <Route path="admin/users/new" element={<CreateUserPage />} />
+          <Route path="admin/users/:id" element={<UserDetailPage />} />
+          <Route path="admin/roles" element={<RolesPage />} />
+          <Route path="admin/roles/new" element={<CreateRolePage />} />
+          <Route path="admin/roles/:id" element={<RoleDetailPage />} />
           <Route
             path="account/security"
             element={<DashboardPage defaultShowPasswordForm />}
@@ -40,7 +55,9 @@ export function AppRoutes() {
 export function App({ initialEntries }: { initialEntries?: string[] }) {
   const content = (
     <AuthSessionProvider>
-      <AppRoutes />
+      <MyAccessProvider>
+        <AppRoutes />
+      </MyAccessProvider>
     </AuthSessionProvider>
   )
 

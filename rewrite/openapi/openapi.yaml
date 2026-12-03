@@ -3,8 +3,8 @@ info:
   title: SIGAP Rewrite API
   version: 0.1.0
   description: >-
-    Kontrak endpoint rewrite yang sudah diimplementasikan. A0 masih dalam
-    pengembangan dan belum berarti siap produksi; endpoint usulan dicatat terpisah.
+    Kontrak endpoint rewrite yang sudah diimplementasikan untuk pengembangan lokal.
+    Kesiapan produksi dan endpoint usulan dicatat terpisah.
 paths:
   /health/live:
     get:
@@ -173,6 +173,249 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/access/me:
+    get:
+      operationId: getMyAccess
+      description: Hak efektif, kelompok dan asrama sesi yang juga berada dalam cakupan kelompok. Filter objek tetap ditegakkan server.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Hak efektif sesi.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/MyAccessResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/roles:
+    post:
+      operationId: createRole
+      description: Membuat role dengan permission dan asrama dalam kewenangan aktor yang memiliki role:add.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveRoleRequest' }
+      responses:
+        '201':
+          description: Role dibuat.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Location: { schema: { type: string }, description: URL detail role. }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateUserResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/roles/{id}:
+    get:
+      operationId: getRole
+      description: Detail role yang permission dan asramanya berada dalam kewenangan aktor.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Detail role.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/RoleDetailResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: deleteRole
+      description: Memerlukan role:delete; role dalam penggunaan atau role legacy yang dilindungi ditolak.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      responses:
+        '200':
+          description: Role dihapus.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/DeleteRoleResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: updateRole
+      description: Memerlukan role:edit, memeriksa seluruh akun terdampak dan mencabut sesi mereka. Role milik aktor dan role legacy yang dilindungi tidak dapat diubah.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveRoleRequest' }
+      responses:
+        '200':
+          description: Role diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateUserResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/admin/catalog/{kind}:
+    get:
+      operationId: getAdminCatalog
+      description: Pilihan role, permission atau asrama dibatasi hak dan cakupan aktor. Memerlukan salah satu permission administrasi user atau role.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [roles, permissions, dormitories] } }
+      responses:
+        '200':
+          description: Pilihan dalam kewenangan aktor.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminCatalogResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/users:
+    get:
+      operationId: listUsers
+      description: Memerlukan user:view; hanya menampilkan akun yang hak dan cakupannya berada dalam kewenangan aktor.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: search, in: query, description: Nama atau username; maksimum 100 byte., schema: { type: string } }
+      responses:
+        '200':
+          description: Daftar akun dalam kewenangan aktor.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminUserListResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createUser
+      description: Memerlukan user:add; permission role, override, dan scope baru dibatasi oleh hak aktor. Akun default nonaktif.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateUserRequest' }
+      responses:
+        '201':
+          description: Akun dibuat.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Location: { schema: { type: string }, description: URL detail akun. }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateUserResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/users/{id}:
+    get:
+      operationId: getUser
+      description: Detail akun hanya jika seluruh hak dan cakupan target berada dalam kewenangan aktor dengan permission user:view.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Detail akun dan hak efektif.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AdminUserDetailResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: updateUser
+      description: Mengubah nama, username atau mengaktifkan akun memerlukan user:edit; penonaktifan memerlukan user:delete. Perubahan username atau penonaktifan mencabut semua sesi.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateUserRequest' }
+      responses:
+        '200':
+          description: Akun diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateUserResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/users/{id}/access:
+    put:
+      operationId: setUserAccess
+      description: Mengganti role, kelompok, asrama dan override akun; pemeriksaan kewenangan sebelum dan sesudah perubahan. Sesi target dicabut. Perubahan akses diri sendiri ditolak.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetUserAccessRequest' }
+      responses:
+        '200':
+          description: Akses diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateUserResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/users/{id}/reset-password:
+    post:
+      operationId: resetUserPassword
+      description: Memerlukan user:edit dan seluruh hak serta cakupan sasaran berada dalam kewenangan aktor. Mencabut seluruh sesi sasaran.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetUserPasswordRequest' }
+      responses:
+        '200':
+          description: Password diubah dan sesi dicabut.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ResetUserPasswordResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
     sessionCookie: { type: apiKey, in: cookie, name: sigap_session }
@@ -247,6 +490,270 @@ components:
                 limit: { type: integer, minimum: 1, maximum: 100 }
                 total: { type: integer, minimum: 0 }
                 totalPages: { type: integer, minimum: 0 }
+    MyAccessResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [permissions, groupScopes, dormitories]
+          properties:
+            permissions:
+              type: array
+              items:
+                type: object
+                required: [id, resource, action]
+                properties:
+                  id: { type: string, format: uuid }
+                  resource: { type: string }
+                  action: { type: string }
+            groupScopes:
+              type: array
+              items: { type: string, enum: [PUTRA, PUTRI] }
+            dormitories:
+              type: array
+              items:
+                type: object
+                required: [id, name, groupScope]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  groupScope: { type: string, enum: [PUTRA, PUTRI] }
+        meta: { $ref: '#/components/schemas/Meta' }
+    AdminCatalogResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            oneOf:
+              - type: object
+                additionalProperties: false
+                required: [id, name]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+              - type: object
+                required: [id, resource, action]
+                properties:
+                  id: { type: string, format: uuid }
+                  resource: { type: string }
+                  action: { type: string }
+              - type: object
+                required: [id, name, groupScope]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  groupScope: { type: string, enum: [PUTRA, PUTRI] }
+        meta: { $ref: '#/components/schemas/Meta' }
+    AdminUser:
+      type: object
+      required: [id, username, name, enabled, role]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string }
+        name: { type: string }
+        enabled: { type: boolean }
+        role:
+          oneOf: [{ $ref: '#/components/schemas/Role' }, { type: 'null' }]
+    AdminUserDetailResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          allOf:
+            - { $ref: '#/components/schemas/AdminUser' }
+            - type: object
+              required: [groupScopes, dormitoryIds, permissionIds, directDormitoryIds, permissionOverrides]
+              properties:
+                groupScopes:
+                  type: array
+                  items: { type: string, enum: [PUTRA, PUTRI] }
+                dormitoryIds:
+                  type: array
+                  items: { type: string, format: uuid }
+                permissionIds:
+                  type: array
+                  items: { type: string, format: uuid }
+                directDormitoryIds:
+                  type: array
+                  items: { type: string, format: uuid }
+                permissionOverrides:
+                  type: array
+                  items:
+                    type: object
+                    required: [permissionId, allow]
+                    properties:
+                      permissionId: { type: string, format: uuid }
+                      allow: { type: boolean }
+        meta: { $ref: '#/components/schemas/Meta' }
+    AdminUserListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AdminUser' }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
+    CreateUserRequest:
+      type: object
+      additionalProperties: false
+      required: [username, name, password, roleId]
+      properties:
+        username: { type: string, minLength: 1, description: Tanpa whitespace tepi; maksimum 255 byte. }
+        name: { type: string, minLength: 1, description: Maksimum 255 byte. }
+        password: { type: string, format: password, description: Panjang 8–72 byte. }
+        roleId: { type: string, format: uuid }
+        groups:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items: { type: string, enum: [PUTRA, PUTRI] }
+        dormitoryIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        permissionOverrides:
+          type: array
+          maxItems: 100
+          description: Permission ID tidak boleh berulang.
+          items:
+            type: object
+            additionalProperties: false
+            required: [permissionId, allow]
+            properties:
+              permissionId: { type: string, format: uuid }
+              allow: { type: boolean }
+        enabled: { type: boolean, default: false }
+    CreateUserResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+        meta: { $ref: '#/components/schemas/Meta' }
+    RoleDetailResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [id, name, editable, permissionIds, dormitoryIds]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            editable: { type: boolean }
+            permissionIds:
+              type: array
+              items: { type: string, format: uuid }
+            dormitoryIds:
+              type: array
+              items: { type: string, format: uuid }
+        meta: { $ref: '#/components/schemas/Meta' }
+    DeleteRoleResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [deleted]
+          properties:
+            deleted: { type: boolean, const: true }
+        meta: { $ref: '#/components/schemas/Meta' }
+    SaveRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [name, permissionIds, dormitoryIds]
+      properties:
+        name: { type: string, minLength: 1, description: Maksimum 255 byte. }
+        permissionIds:
+          type: array
+          maxItems: 200
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        dormitoryIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    SetUserAccessRequest:
+      type: object
+      additionalProperties: false
+      required: [roleId, groups, dormitoryIds, permissionOverrides]
+      properties:
+        roleId: { type: string, format: uuid }
+        groups:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items: { type: string, enum: [PUTRA, PUTRI] }
+        dormitoryIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        permissionOverrides:
+          type: array
+          maxItems: 100
+          description: Permission ID tidak boleh berulang.
+          items:
+            type: object
+            additionalProperties: false
+            required: [permissionId, allow]
+            properties:
+              permissionId: { type: string, format: uuid }
+              allow: { type: boolean }
+    UpdateUserRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        username: { type: string, minLength: 1, description: Tanpa whitespace tepi; maksimum 255 byte. }
+        name: { type: string, minLength: 1, description: Tidak kosong dan maksimum 255 byte. }
+        enabled: { type: boolean }
+    UpdateUserResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [updated]
+          properties:
+            updated: { type: boolean, const: true }
+        meta: { $ref: '#/components/schemas/Meta' }
+    ResetUserPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [newPassword]
+      properties:
+        newPassword: { type: string, format: password, description: Panjang 8–72 byte. }
+    ResetUserPasswordResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [changed]
+          properties:
+            changed: { type: boolean, const: true }
+        meta: { $ref: '#/components/schemas/Meta' }
     Meta:
       type: object
       required: [requestId]
@@ -372,6 +879,10 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     NotFound:
       description: Endpoint atau data dalam cakupan tidak tersedia.
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
+    Conflict:
+      description: Username atau nama role bertabrakan dengan data yang ada.
       headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     ValidationFailed:

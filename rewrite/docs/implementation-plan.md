@@ -16,6 +16,10 @@ Status: rencana, tidak ada implementasi. Referensi utama: [audit legacy](legacy-
 3. Bangun formulir/login/API/me/logout dan halaman daftar/detail santri akademik. Dataset sintetis menunjukkan dua kelompok, hak satu/dua kelompok dan penolakan akses langsung ID. Identitas santri baru berikutnya memakai API anggota eksternal, field minimum dan fallback masih terbuka.
 4. Tes password salah/nonaktif/sesi kedaluwarsa/logout/akses langsung, scope silang, error aman dan redaksi log. Uji migrasi subset data; jangan percaya hash akun tanpa uji kompatibilitas. Putuskan apakah sesi legacy diputus saat cutover dan cara reset aman.
 
+## Migrasi per fase ke pratinjau
+
+Untuk fase dengan padanan data legacy, sertakan migrasi tambahan ke database pratinjau lokal persisten setelah fixture/rollback dan rekonsiliasi pada target terpisah lulus. Pemetaan harus memakai UUID yang sudah tersimpan dan menjaga perubahan pengguna; jangan mengulang import awal pada target terisi. Catat sumber/snapshot, cakupan, hasil agregat, exception dan langkah berikutnya. Fitur baru tanpa sumber legacy atau aturan yang belum diputuskan dicatat secara eksplisit. Ikuti [data dan shadow](data-and-shadow.md#migrasi-bertahap-untuk-pratinjau-lokal) dan [bukti import awal](../migration/README.md).
+
 ## V0a–V0d: administrasi dan struktur
 
 - **V0a:** UI/API user dan role, pemberian/cabut permission serta scope, siklus akun dan audit. Uji perubahan hak berlaku untuk request berikutnya dan user tak berhak tidak dapat menaikkan akses.

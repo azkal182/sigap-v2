@@ -32,3 +32,7 @@ Tambahkan baris operasi nyata, permission server, objek dan scope, actor yang bo
 ## Implementasi V0 backend
 
 `GET /api/v1/students` dan `GET /api/v1/students/{id}` menggunakan sesi server dan `student:view`. Tanpa sesi: 401; tanpa permission: 403; data di luar scope atau tidak ada: 404 pada detail; daftar tanpa scope kosong. Scope diterapkan sebelum hitung dan pagination. Tidak ada akses otomatis berdasarkan nama role dan migrasi skema tidak memberikan hak. Event baca/penolakan mencatat actor, action, outcome, request ID dan waktu tanpa kata pencarian atau data santri. Pengelolaan hak dan migrasi hak legacy termasuk V0a.
+
+## Implementasi administrasi V0a backend
+
+Operasi akun menggunakan `user:view/add/edit/delete`, dan role menggunakan `role:view/add/edit/delete`; katalog menerima permission administrasi yang relevan. Admin hanya mengelola akun dan penetapan yang hak serta cakupannya berada dalam kewenangannya; asrama harus berada dalam cakupan asrama dan kelompok actor sekaligus. Permission yang masih ada pada role atau override deny ikut diperiksa. Perubahan akses diri sendiri, perubahan role milik actor, pengubahan role legacy yang dilindungi, dan penghapusan role yang masih dipakai ditolak. Semua mutasi mengunci dan memeriksa sesi serta hak dalam transaksi; perubahan dan audit disimpan bersama. Detail endpoint dan batas migrasi ada di [panduan](v0a-backend.md).

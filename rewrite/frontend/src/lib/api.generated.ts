@@ -152,6 +152,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Hak efektif, kelompok dan asrama sesi yang juga berada dalam cakupan kelompok. Filter objek tetap ditegakkan server. */
+        get: operations["getMyAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Membuat role dengan permission dan asrama dalam kewenangan aktor yang memiliki role:add. */
+        post: operations["createRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Detail role yang permission dan asramanya berada dalam kewenangan aktor. */
+        get: operations["getRole"];
+        /** @description Memerlukan role:edit, memeriksa seluruh akun terdampak dan mencabut sesi mereka. Role milik aktor dan role legacy yang dilindungi tidak dapat diubah. */
+        put: operations["updateRole"];
+        post?: never;
+        /** @description Memerlukan role:delete; role dalam penggunaan atau role legacy yang dilindungi ditolak. */
+        delete: operations["deleteRole"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/catalog/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pilihan role, permission atau asrama dibatasi hak dan cakupan aktor. Memerlukan salah satu permission administrasi user atau role. */
+        get: operations["getAdminCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Memerlukan user:view; hanya menampilkan akun yang hak dan cakupannya berada dalam kewenangan aktor. */
+        get: operations["listUsers"];
+        put?: never;
+        /** @description Memerlukan user:add; permission role, override, dan scope baru dibatasi oleh hak aktor. Akun default nonaktif. */
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Detail akun hanya jika seluruh hak dan cakupan target berada dalam kewenangan aktor dengan permission user:view. */
+        get: operations["getUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Mengubah nama, username atau mengaktifkan akun memerlukan user:edit; penonaktifan memerlukan user:delete. Perubahan username atau penonaktifan mencabut semua sesi. */
+        patch: operations["updateUser"];
+        trace?: never;
+    };
+    "/api/v1/users/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Mengganti role, kelompok, asrama dan override akun; pemeriksaan kewenangan sebelum dan sesudah perubahan. Sesi target dicabut. Perubahan akses diri sendiri ditolak. */
+        put: operations["setUserAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Memerlukan user:edit dan seluruh hak serta cakupan sasaran berada dalam kewenangan aktor. Mencabut seluruh sesi sasaran. */
+        post: operations["resetUserPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -196,6 +336,173 @@ export interface components {
                     totalPages: number;
                 };
             };
+        };
+        MyAccessResponse: {
+            data: {
+                permissions: {
+                    /** Format: uuid */
+                    id: string;
+                    resource: string;
+                    action: string;
+                }[];
+                groupScopes: ("PUTRA" | "PUTRI")[];
+                dormitories: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    /** @enum {string} */
+                    groupScope: "PUTRA" | "PUTRI";
+                }[];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        AdminCatalogResponse: {
+            data: ({
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | {
+                /** Format: uuid */
+                id: string;
+                resource: string;
+                action: string;
+            } | {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** @enum {string} */
+                groupScope: "PUTRA" | "PUTRI";
+            })[];
+            meta: components["schemas"]["Meta"];
+        };
+        AdminUser: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            name: string;
+            enabled: boolean;
+            role: components["schemas"]["Role"] | null;
+        };
+        AdminUserDetailResponse: {
+            data: components["schemas"]["AdminUser"] & {
+                groupScopes: ("PUTRA" | "PUTRI")[];
+                dormitoryIds: string[];
+                permissionIds: string[];
+                directDormitoryIds: string[];
+                permissionOverrides: {
+                    /** Format: uuid */
+                    permissionId: string;
+                    allow: boolean;
+                }[];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        AdminUserListResponse: {
+            data: components["schemas"]["AdminUser"][];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
+        CreateUserRequest: {
+            /** @description Tanpa whitespace tepi; maksimum 255 byte. */
+            username: string;
+            /** @description Maksimum 255 byte. */
+            name: string;
+            /**
+             * Format: password
+             * @description Panjang 8–72 byte.
+             */
+            password: string;
+            /** Format: uuid */
+            roleId: string;
+            groups?: ("PUTRA" | "PUTRI")[];
+            dormitoryIds?: string[];
+            /** @description Permission ID tidak boleh berulang. */
+            permissionOverrides?: {
+                /** Format: uuid */
+                permissionId: string;
+                allow: boolean;
+            }[];
+            /** @default false */
+            enabled: boolean;
+        };
+        CreateUserResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        RoleDetailResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                editable: boolean;
+                permissionIds: string[];
+                dormitoryIds: string[];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        DeleteRoleResponse: {
+            data: {
+                /** @constant */
+                deleted: true;
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        SaveRoleRequest: {
+            /** @description Maksimum 255 byte. */
+            name: string;
+            permissionIds: string[];
+            dormitoryIds: string[];
+        };
+        SetUserAccessRequest: {
+            /** Format: uuid */
+            roleId: string;
+            groups: ("PUTRA" | "PUTRI")[];
+            dormitoryIds: string[];
+            /** @description Permission ID tidak boleh berulang. */
+            permissionOverrides: {
+                /** Format: uuid */
+                permissionId: string;
+                allow: boolean;
+            }[];
+        };
+        UpdateUserRequest: {
+            /** @description Tanpa whitespace tepi; maksimum 255 byte. */
+            username?: string;
+            /** @description Tidak kosong dan maksimum 255 byte. */
+            name?: string;
+            enabled?: boolean;
+        };
+        UpdateUserResponse: {
+            data: {
+                /** @constant */
+                updated: true;
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        ResetUserPasswordRequest: {
+            /**
+             * Format: password
+             * @description Panjang 8–72 byte.
+             */
+            newPassword: string;
+        };
+        ResetUserPasswordResponse: {
+            data: {
+                /** @constant */
+                changed: true;
+            };
+            meta: components["schemas"]["Meta"];
         };
         Meta: {
             /** Format: uuid */
@@ -319,6 +626,16 @@ export interface components {
         };
         /** @description Endpoint atau data dalam cakupan tidak tersedia. */
         NotFound: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Username atau nama role bertabrakan dengan data yang ada. */
+        Conflict: {
             headers: {
                 "X-Request-Id": components["headers"]["RequestId"];
                 [name: string]: unknown;
@@ -621,6 +938,392 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getMyAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hak efektif sesi. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAccessResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createRole: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Role dibuat. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    /** @description URL detail role. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateUserResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detail role. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDetailResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateRole: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Role diperbarui. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateUserResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteRole: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Role dihapus. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteRoleResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAdminCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "roles" | "permissions" | "dormitories";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pilihan dalam kewenangan aktor. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCatalogResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                /** @description Nama atau username; maksimum 100 byte. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar akun dalam kewenangan aktor. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Akun dibuat. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    /** @description URL detail akun. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateUserResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detail akun dan hak efektif. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetailResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Akun diperbarui. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateUserResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setUserAccess: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetUserAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description Akses diperbarui. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateUserResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    resetUserPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetUserPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password diubah dan sesi dicabut. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetUserPasswordResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
             503: components["responses"]["Unavailable"];
         };
     };

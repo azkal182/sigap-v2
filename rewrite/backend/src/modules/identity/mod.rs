@@ -1,3 +1,4 @@
+pub(crate) mod admin;
 mod application;
 mod infrastructure;
 pub(crate) mod transport;

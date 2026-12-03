@@ -14,7 +14,7 @@ Lihat [inventaris 321 field scalar sumber](migration-field-inventory.md); itu be
 | `RolePermission` | `role_permissions`; V0a | Rekonsiliasi setiap pasangan, termasuk permission usang. |
 | `UserPermission` | `user_permission_overrides`; V0a | Pertahankan allow/deny dan uji prioritas dengan scope. |
 | `UserDormitory` | `user_scopes`; V0a | Asrama yang ditetapkan langsung; audit putra/putri dan user tanpa scope. |
-| `RoleDormitory` (`role_dormitory`) | `role_scopes`; V0a | Bedakan scope role dan user; aturan penggabungan belum final. |
+| `RoleDormitory` (`role_dormitory`) | `role_scopes`; V0a | Bedakan scope role dan user; akses asrama efektif adalah gabungan keduanya. Cakupan putra/putri ditetapkan terpisah dan tidak diinfer dari asrama. |
 | `Student` | `students`; V0/V0b | ID, NIS, ID anggota, nama, gender, status dan relasi akademik; 10 ID anggota kosong; field minimum/sumber dan arsip profil terbuka. |
 | `Leadership` | PRESERVE; V6c/V7 TERBUKA | Master jabatan; tidak diam-diam dihapus jika fitur tidak diterapkan. |
 | `TermLeadership` | PRESERVE; V6c/V7 TERBUKA | Periode awal/akhir; scope fitur perlu keputusan. |

@@ -1,4 +1,6 @@
+mod application;
 mod infrastructure;
+pub(crate) mod transport;
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -8,3 +10,5 @@ use uuid::Uuid;
 pub(crate) async fn can_view_students(pool: &PgPool, user_id: Uuid) -> Result<bool, sqlx::Error> {
     infrastructure::has_permission(pool, user_id, "student", "view").await
 }
+
+pub(crate) use infrastructure::PgOwnAccess;

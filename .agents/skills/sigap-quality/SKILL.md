@@ -11,4 +11,6 @@ Periksa response/status/pagination bila relevan, structured logging/tracing/metr
 
 Periksa penempatan kode dan arah dependensi terhadap `architecture.md`, termasuk isi file, bukan hanya keberadaan folder. Periksa bahwa `main.rs`/`app.rs` tidak mengumpulkan tanggung jawab yang seharusnya menjadi modul, dan bahwa observability atau kode feature ditempatkan sesuai pemiliknya. Jika ada penyimpangan yang belum terselesaikan dalam cakupan slice, catat secara spesifik dan jangan tandai bagian itu selesai; tidak adanya folder kosong bukan penyimpangan.
 
+Untuk fase dengan data legacy, verifikasi bukti migrasi bertahap: target pratinjau yang benar, preservasi data/mapping sebelumnya, hasil tes fixture dan rollback/retry, rekonsiliasi dan pengecualian, serta bukti data fase dapat digunakan. Bedakan uji sementara, pratinjau persisten dan kesiapan cutover; jika migrasi yang diwajibkan belum aman atau belum dijalankan, catat dengan jelas dan jangan menyatakan bagian migrasi selesai.
+
 Untuk perubahan API, wajib periksa OpenAPI, tipe generated, daftar rute dan uji kontrak runtime untuk perilaku yang berubah sesuai `rewrite/docs/openapi.md`. Generator/typecheck saja tidak membuktikan kesesuaian server; identifikasi status dan operasi yang benar-benar diuji dan jangan tandai selesai jika belum sinkron.
