@@ -109,4 +109,4 @@ Endpoint akun, role, permission dan cakupan, termasuk reset password, dijelaskan
 
 ## Kontrak akses V0f — backend tersedia
 
-Backend sekarang mengatur scope pada akun dan mendukung mode semua asrama eksplisit. Role tidak menerima daftar asrama nonkosong; field lama role kosong dipertahankan sementara. Kontrak dan tipe sudah diperbarui dan diuji pada backend; frontend telah diselaraskan dan menunggu pengujian pengguna. Lihat [serah terima frontend](v0f-frontend-handoff.md).
+Backend sekarang mengatur scope pada akun dan mendukung mode semua asrama eksplisit. Role tidak menerima daftar asrama nonkosong; field lama role kosong dipertahankan sementara. Kontrak dan tipe sudah diperbarui dan diuji pada backend; frontend telah diselaraskan dan pengguna mengonfirmasi hasilnya sesuai. Lihat [serah terima frontend](v0f-frontend-handoff.md).

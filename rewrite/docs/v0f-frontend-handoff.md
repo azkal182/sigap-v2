@@ -1,6 +1,6 @@
 # V0f — serah terima frontend
 
-Backend, migrasi pratinjau dan frontend V0f telah diimplementasikan; pengujian manual pengguna masih tersisa. Kontrak aktual ada di [OpenAPI](../openapi/openapi.yaml) dan tipe generated. Perubahan ini berdampak pada form role dan akun V0a; Pengujian frontend baru dan API melalui proxy telah lulus; pemeriksaan browser oleh pengguna tetap diperlukan.
+Backend, migrasi pratinjau dan frontend V0f telah diimplementasikan; pengguna mengonfirmasi hasilnya sudah sesuai. Kontrak aktual ada di [OpenAPI](../openapi/openapi.yaml) dan tipe generated. Perubahan ini berdampak pada form role dan akun V0a; Pengujian frontend baru dan API melalui proxy telah lulus; pengguna mengonfirmasi hasilnya sesuai tanpa menyebut rincian skenario.
 
 ## Kontrak dan perubahan yang telah diintegrasikan
 
@@ -12,6 +12,6 @@ Backend, migrasi pratinjau dan frontend V0f telah diimplementasikan; pengujian m
 
 ## Penerimaan frontend
 
-Uji role tanpa asrama dan error nonempty legacy, buat/edit akun scoped serta full, dua kelompok wajib untuk mode penuh, actor tidak berhak, daftar review sesuai cakupan, penetapan eksplisit dan state setelahnya, sesi dicabut, loading/error/empty, dan akses audit. Pastikan validator runtime memakai tipe generated dengan benar, termasuk saat respons tidak memuat field opsional. Uji UI/responsif/keyboard oleh pengguna masih tersisa; pemeriksaan API melalui proxy bukan pengujian interaksi browser.
+Uji role tanpa asrama dan error nonempty legacy, buat/edit akun scoped serta full, dua kelompok wajib untuk mode penuh, actor tidak berhak, daftar review sesuai cakupan, penetapan eksplisit dan state setelahnya, sesi dicabut, loading/error/empty, dan akses audit. Pastikan validator runtime memakai tipe generated dengan benar, termasuk saat respons tidak memuat field opsional. Pengguna mengonfirmasi hasil V0f sesuai; rincian skenario tidak disebutkan. Pemeriksaan API melalui proxy bukan pengujian interaksi browser.
 
-Pratinjau sudah dimigrasi; admin `admin` secara eksplisit memiliki mode penuh dan sesi lama telah dicabut. Gunakan akun berwenang dan jangan menampilkan data pribadi di log pengujian. Form role sekarang tidak mengirim asrama; pengujian pengguna terhadap alur aktual tetap diperlukan.
+Pratinjau sudah dimigrasi; admin `admin` secara eksplisit memiliki mode penuh dan sesi lama telah dicabut. Gunakan akun berwenang dan jangan menampilkan data pribadi di log pengujian. Form role sekarang tidak mengirim asrama; pengguna mengonfirmasi alur sudah sesuai.

@@ -15,4 +15,4 @@ Gunakan tipe endpoint/schema dari `src/lib/api.generated.ts` yang dihasilkan dar
 
 Uji alur dan integrasi yang relevan dengan fixture aman; labeli mock atau API yang belum tersedia. Penyembunyian UI bukan otorisasi. Catat hasil, keterbatasan dan sisa pekerjaan; jangan menyatakan slice selesai hanya karena halaman dirender.
 
-Untuk administrasi akses, lihat [V0f](../../../rewrite/docs/access-scope-transition.md): saat target sudah tersedia, tampilkan permission role, kelompok/asrama akun, cakupan penuh eksplisit dan grant yang menunggu review dengan jelas. Backend, kontrak dan frontend telah diselaraskan; verifikasi pengguna masih diperlukan.
+Untuk administrasi akses, lihat [V0f](../../../rewrite/docs/access-scope-transition.md): saat target sudah tersedia, tampilkan permission role, kelompok/asrama akun, cakupan penuh eksplisit dan grant yang menunggu review dengan jelas. Backend, kontrak dan frontend telah diselaraskan; periksa bukti verifikasi pada STATUS.

@@ -56,10 +56,10 @@ Pengguna menetapkan penelusuran audit hanya untuk pengguna dengan permission aud
 
 ### Cakupan asrama baru bagi admin penuh (3 Desember 2026)
 
-Pengguna menetapkan bahwa admin yang berwenang penuh harus langsung dapat mengakses asrama baru. Mekanisme penetapan dan pembatasan hak tersebut masih perlu dirancang; jangan otomatis memperluas akses setiap role bernama admin. Keputusan ini telah diimplementasikan pada backend dan pratinjau V0f; frontend telah diimplementasikan dan penerimaan pengguna masih tersisa. Akses detail UKS tetap memerlukan hak khusus.
+Pengguna menetapkan bahwa admin yang berwenang penuh harus langsung dapat mengakses asrama baru. Mekanisme penetapan dan pembatasan hak tersebut masih perlu dirancang; jangan otomatis memperluas akses setiap role bernama admin. Keputusan ini telah diimplementasikan pada backend dan pratinjau V0f; frontend telah diimplementasikan dan pengguna mengonfirmasi hasilnya sesuai. Akses detail UKS tetap memerlukan hak khusus.
 
 ### Model akses target dan migrasi (3 Desember 2026)
 
 Pengguna menyetujui role sebagai kumpulan permission; cakupan putra/putri dan asrama ditetapkan pada akun, bukan role. Admin yang diberi kewenangan cakupan penuh dapat mengakses asrama baru otomatis. Hak asrama lama yang tidak aktif karena kelompok akun tidak cocok disimpan untuk ditinjau; hak tersebut tidak menjadi aktif saat kelompok berubah dan harus ditetapkan ulang secara eksplisit. Jangan menyimpulkan kelompok legacy dari asrama. Pengajar dan pengganti diotorisasi sesuai relasi jadwal dan pasangan berlaku; hubungan cakupan akun dan jadwal yang berbeda masih perlu dirumuskan tanpa menghalangi keputusan pengguna tentang pengganti. Detail kesehatan UKS tetap memerlukan hak khusus.
 
-**Transisi:** backend dan kontrak V0f serta migrasi pratinjau sudah diterapkan; frontend V0f telah diimplementasikan dan penerimaan pengguna belum selesai. [Rencana dan penerimaan V0f](access-scope-transition.md) menjadi acuan sebelum perubahan.
+**Transisi:** backend dan kontrak V0f serta migrasi pratinjau sudah diterapkan; frontend V0f telah diimplementasikan dan pengguna mengonfirmasi hasilnya sesuai. [Rencana dan penerimaan V0f](access-scope-transition.md) menjadi acuan sebelum perubahan.

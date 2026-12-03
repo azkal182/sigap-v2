@@ -1,6 +1,6 @@
 # Analisis arsitektur akses untuk rewrite
 
-Status: **analisis; backend, migrasi pratinjau dan frontend model target diterapkan; penerimaan pengguna belum selesai**. Cakupan pemeriksaan adalah akses akun, permission, putra/putri dan asrama pada V0/V0a/V0e; bukan audit lengkap keamanan seluruh aplikasi atau bukti kesiapan produksi. Pemeriksaan berikut bersifat pembacaan kode dan tes yang sudah ada, bukan pengujian ulang seluruh alur maupun pemeriksaan beban.
+Status: **analisis; backend, migrasi pratinjau dan frontend model target diterapkan; pengguna mengonfirmasi hasilnya sesuai untuk cakupan lokal**. Cakupan pemeriksaan adalah akses akun, permission, putra/putri dan asrama pada V0/V0a/V0e; bukan audit lengkap keamanan seluruh aplikasi atau bukti kesiapan produksi. Pemeriksaan berikut bersifat pembacaan kode dan tes yang sudah ada, bukan pengujian ulang seluruh alur maupun pemeriksaan beban.
 
 ## Kesimpulan
 
@@ -22,7 +22,7 @@ Rekomendasi untuk SIGAP: role mengelompokkan permission; cakupan kelompok dan as
 - **Role:** hanya paket permission operasi. Role tidak menentukan asrama dan tidak otomatis memberikan kelompok. Setiap perubahan role memerlukan audit dan penilaian dampak terhadap pengguna, serta pembatasan delegasi yang setara dengan hak pemberi.
 - **Override permission:** untuk kompatibilitas yang telah disepakati, pertahankan allow/deny per akun dengan prioritas eksplisit atas role. Override tidak boleh melewati pembatasan kelompok, asrama atau relasi domain. Apakah override allow layak dibatasi lebih lanjut adalah keputusan kebijakan terpisah; jangan menghapus override legacy tanpa pemetaan dan pengujian.
 - **Cakupan efektif:** untuk data santri, gabungan syarat permission + kelompok akun cocok dengan kelompok santri + asrama akun cocok dengan asrama santri; kondisi lain tetap berlaku. Santri tanpa asrama tidak otomatis terlihat dan memerlukan kebijakan khusus yang belum diputuskan.
-- **Hak admin penuh:** pilihan akun individual yang eksplisit, bukan asumsi berdasarkan nama role. Pengguna memutuskan admin yang berwenang penuh harus otomatis mencakup asrama baru; backend sudah memiliki mode penuh eksplisit pada akun, termasuk asrama baru; frontend penetapannya tersedia dan menunggu pengujian pengguna. Hak audit penuh dan hak khusus detail UKS tetap terpisah dari nama admin.
+- **Hak admin penuh:** pilihan akun individual yang eksplisit, bukan asumsi berdasarkan nama role. Pengguna memutuskan admin yang berwenang penuh harus otomatis mencakup asrama baru; backend sudah memiliki mode penuh eksplisit pada akun, termasuk asrama baru; frontend penetapannya tersedia dan pengguna mengonfirmasi hasilnya sesuai. Hak audit penuh dan hak khusus detail UKS tetap terpisah dari nama admin.
 - **Template opsional:** template boleh membantu mengisi form saat pembuatan akun; salin hasil ke akun setelah admin meninjau. Template bukan sumber hak runtime dan perubahan template tidak mengubah akun lain secara diam-diam. Ini usulan, bukan persyaratan implementasi awal.
 - **Otorisasi domain:** pengajar/pengganti memerlukan pemeriksaan kepemilikan jadwal atau relasi pengganti yang berlaku; akses UKS rincian memerlukan hak khusus; sumber default izin absensi hanya minimum. Bagaimana scope asrama berinteraksi dengan jadwal dan kasus santri berpindah masih perlu keputusan dan implementasi domain.
 

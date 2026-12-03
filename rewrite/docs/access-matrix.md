@@ -17,7 +17,7 @@ Status: **rancangan kerja**, bukan pemberian hak final. `D` = disepakati penggun
 | Dashboard infrastruktur / shadow | — | T hanya permission monitoring | — | — | T hanya permission monitoring; tanpa detail UKS | — |
 | Isi survei / upload dauroh | — kecuali mekanisme responden yang disepakati | T untuk administrasi | — | — | T untuk administrasi | T: model akses responden luar dan konsumen harus diputuskan |
 
-## Model V0f — diterapkan, penerimaan pengguna belum selesai
+## Model V0f — diterapkan dan dikonfirmasi pengguna untuk cakupan lokal
 
 Role hanya menyimpan permission; cakupan kelompok dan asrama ditetapkan pada akun. Admin yang secara eksplisit berwenang penuh harus otomatis mencakup asrama baru, tanpa menjadikan nama role sebagai bypass. Hak asrama lama yang belum aktif karena kelompok berbeda disimpan untuk ditinjau dan baru diberikan kembali secara eksplisit. Pengajar utama/pengganti tetap memerlukan relasi jadwal dan pasangan berlaku; interaksi tepat dengan scope akun masih terbuka. Detail dan migrasi: [V0f](access-scope-transition.md).
 

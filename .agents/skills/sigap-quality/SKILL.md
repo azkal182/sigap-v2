@@ -15,4 +15,4 @@ Untuk fase dengan data legacy, verifikasi bukti migrasi bertahap: target pratinj
 
 Untuk perubahan API, wajib periksa OpenAPI, tipe generated, daftar rute dan uji kontrak runtime untuk perilaku yang berubah sesuai `rewrite/docs/openapi.md`. Generator/typecheck saja tidak membuktikan kesesuaian server; identifikasi status dan operasi yang benar-benar diuji dan jangan tandai selesai jika belum sinkron.
 
-Untuk transisi scope V0f, uji matriks role/override/kelompok/asrama, admin penuh terhadap asrama baru, grant dormant tidak aktif, delegasi dan revokasi bersamaan; rekonsiliasi per user/provenance sebelum dan sesudah migrasi. Kriteria lengkap ada di [V0f](../../../rewrite/docs/access-scope-transition.md); pisahkan pengujian otomatis yang lulus dari penerimaan pengguna yang belum selesai.
+Untuk transisi scope V0f, uji matriks role/override/kelompok/asrama, admin penuh terhadap asrama baru, grant dormant tidak aktif, delegasi dan revokasi bersamaan; rekonsiliasi per user/provenance sebelum dan sesudah migrasi. Kriteria lengkap ada di [V0f](../../../rewrite/docs/access-scope-transition.md); bedakan pengujian otomatis dari penerimaan yang dikonfirmasi pengguna.

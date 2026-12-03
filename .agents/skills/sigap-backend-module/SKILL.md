@@ -20,4 +20,4 @@ Setiap penambahan/perubahan/penghapusan API wajib disertai perubahan `rewrite/op
 
 Urutan ini panduan; sesuaikan dengan perubahan kecil. Jangan menandai vertical slice selesai jika UI, integrasi atau pengujian yang diminta belum ada.
 
-Saat menyentuh role atau scope, gunakan keputusan target [V0f](../../../rewrite/docs/access-scope-transition.md): role hanya permission; kelompok/asrama pada akun; cakupan penuh eksplisit mencakup asrama baru, tanpa bypass permission/UKS. Backend dan frontend memakai scope akun; penerimaan vertikal masih memerlukan pengujian pengguna. Periksa query domain, delegasi, sesi, audit, importer dan konsumen sebelum mengubah aturan.
+Saat menyentuh role atau scope, gunakan keputusan target [V0f](../../../rewrite/docs/access-scope-transition.md): role hanya permission; kelompok/asrama pada akun; cakupan penuh eksplisit mencakup asrama baru, tanpa bypass permission/UKS. Backend dan frontend memakai scope akun; periksa bukti penerimaan pada STATUS. Periksa query domain, delegasi, sesi, audit, importer dan konsumen sebelum mengubah aturan.

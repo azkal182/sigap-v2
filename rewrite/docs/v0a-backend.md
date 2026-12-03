@@ -1,4 +1,4 @@
-> **Perhatian:** Dokumen ini merekam runtime V0a sebelum V0f. Backend dan frontend telah diselaraskan pada V0f dan menunggu pengujian pengguna; lihat [V0f](access-scope-transition.md).
+> **Perhatian:** Dokumen ini merekam runtime V0a sebelum V0f. Backend dan frontend telah diselaraskan pada V0f dan telah dikonfirmasi pengguna untuk cakupan lokal; lihat [V0f](access-scope-transition.md).
 
 # V0a backend: administrasi akun dan akses
 
