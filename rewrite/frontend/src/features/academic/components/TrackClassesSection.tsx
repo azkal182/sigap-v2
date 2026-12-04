@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Check, Edit3, Loader2, Plus, X } from 'lucide-react'
+import { Check, Edit3, Loader2, Plus, UserCheck, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { ClassHomeroomManager } from '@/features/teaching'
 import { ApiClientError } from '@/lib/api-client'
 import {
   createAcademicClass,
@@ -74,6 +75,7 @@ export function TrackClassesSection({
   onUnauthenticated,
 }: TrackClassesSectionProps) {
   const [editingClassId, setEditingClassId] = useState<string | null>(null)
+  const [homeroomClassId, setHomeroomClassId] = useState<string | null>(null)
   const [showAddForm, setShowAddForm] = useState(false)
   const [isMutating, setIsMutating] = useState(false)
   const [feedback, setFeedback] = useState<AcademicMutationFeedback | null>(
@@ -483,33 +485,65 @@ export function TrackClassesSection({
               )
             }
 
+            const isHomeroomOpen = homeroomClassId === cls.id
             return (
               <li
                 key={cls.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-card p-3.5"
+                className="space-y-3 rounded-xl border border-border/80 bg-card p-3.5"
               >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-foreground">
-                      {cls.name}
-                    </span>
-                    {classStatusBadge(cls.active)}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-foreground">
+                        {cls.name}
+                      </span>
+                      {classStatusBadge(cls.active)}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Wali kelas (teks): {cls.teacherName ?? 'Belum diisi'}
+                    </p>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Wali kelas: {cls.teacherName ?? 'Belum diisi'}
-                  </p>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant={isHomeroomOpen ? 'secondary' : 'outline'}
+                      onClick={() =>
+                        setHomeroomClassId((prev) =>
+                          prev === cls.id ? null : cls.id,
+                        )
+                      }
+                    >
+                      <UserCheck aria-hidden="true" size={12} />
+                      {isHomeroomOpen ? 'Tutup Wali Kelas' : 'Wali Kelas'}
+                    </Button>
+                    {canEdit && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() => {
+                          setHomeroomClassId(null)
+                          startEdit(cls)
+                        }}
+                      >
+                        <Edit3 aria-hidden="true" size={12} />
+                        Ubah Kelas
+                      </Button>
+                    )}
+                  </div>
                 </div>
 
-                {canEdit && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() => startEdit(cls)}
-                  >
-                    <Edit3 aria-hidden="true" size={12} />
-                    Ubah Kelas
-                  </Button>
+                {isHomeroomOpen && (
+                  <ClassHomeroomManager
+                    classId={cls.id}
+                    className={cls.name}
+                    classActive={cls.active}
+                    dormitoryId={dormitoryId}
+                    canEdit={canEdit}
+                    onUnauthenticated={onUnauthenticated}
+                  />
                 )}
               </li>
             )

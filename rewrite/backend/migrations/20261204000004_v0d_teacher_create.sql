@@ -1,0 +1,5 @@
+ALTER TABLE academic_teacher_audit_events
+    DROP CONSTRAINT academic_teacher_audit_events_action_check;
+ALTER TABLE academic_teacher_audit_events
+    ADD CONSTRAINT academic_teacher_audit_events_action_check
+    CHECK(action IN ('teacher.list','teacher.create','teacher.substitute','teacher.substitute.read','schedule.list','schedule.conflicts','schedule.create','schedule.close','slot.list','slot.create'));

@@ -41,6 +41,9 @@ jobs:
       - run: bash ../scripts/check-v0e.sh
       - run: bash ../scripts/check-v0f-migration.sh
       - run: bash ../scripts/check-v0f.sh
+      - run: bash ../scripts/check-v0b.sh
+      - run: bash ../scripts/check-v0c.sh
+      - run: bash ../scripts/check-v0d.sh
       - run: docker pull postgres:16
       - run: bash ../scripts/check-compose-f0.sh
   frontend:

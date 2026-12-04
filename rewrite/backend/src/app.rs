@@ -12,6 +12,7 @@ use crate::{
 pub struct AppState {
     pub pool: PgPool,
     pub(crate) academic_structure_repository: crate::modules::academic_structure::PgRepository,
+    pub(crate) teaching_repository: crate::modules::teaching::PgRepository,
     pub(crate) student_repository: crate::modules::student::PgRepository,
     pub(crate) admin_repository: crate::modules::identity::admin::PgRepository,
     pub(crate) own_access_repository: crate::modules::access::PgOwnAccess,
@@ -24,6 +25,82 @@ pub struct AppState {
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        .route(
+            "/api/v1/schedules/reconciliation",
+            get(crate::modules::teaching::transport::schedule_reconciliation),
+        )
+        .route(
+            "/api/v1/teachers/{id}",
+            get(crate::modules::teaching::transport::get_teacher),
+        )
+        .route(
+            "/api/v1/schedule-slots/{id}",
+            axum::routing::delete(crate::modules::teaching::transport::close_slot),
+        )
+        .route(
+            "/api/v1/classes/{id}/homeroom",
+            axum::routing::delete(crate::modules::teaching::transport::close_homeroom),
+        )
+        .route(
+            "/api/v1/teachers/{id}/dormitories",
+            axum::routing::put(crate::modules::teaching::transport::set_teacher_dormitories),
+        )
+        .route(
+            "/api/v1/teachers/{id}/status",
+            axum::routing::put(crate::modules::teaching::transport::set_teacher_status),
+        )
+        .route(
+            "/api/v1/teachers/{id}",
+            axum::routing::patch(crate::modules::teaching::transport::update_teacher),
+        )
+        .route(
+            "/api/v1/schedules/{id}",
+            axum::routing::delete(crate::modules::teaching::transport::close_schedule),
+        )
+        .route(
+            "/api/v1/schedule-slots/{id}",
+            axum::routing::put(crate::modules::teaching::transport::update_slot),
+        )
+        .route(
+            "/api/v1/classes/{id}/homeroom",
+            get(crate::modules::teaching::transport::get_homeroom),
+        )
+        .route(
+            "/api/v1/classes/{id}/homeroom",
+            axum::routing::put(crate::modules::teaching::transport::assign_homeroom),
+        )
+        .route(
+            "/api/v1/teachers",
+            axum::routing::post(crate::modules::teaching::transport::create_teacher),
+        )
+        .route(
+            "/api/v1/teachers/{id}/substitute",
+            get(crate::modules::teaching::transport::get_substitute),
+        )
+        .route(
+            "/api/v1/teachers/{id}/substitute",
+            axum::routing::put(crate::modules::teaching::transport::assign_substitute),
+        )
+        .route(
+            "/api/v1/schedule-slots",
+            get(crate::modules::teaching::transport::list_slots),
+        )
+        .route(
+            "/api/v1/schedule-slots",
+            axum::routing::post(crate::modules::teaching::transport::create_slot),
+        )
+        .route(
+            "/api/v1/schedules",
+            get(crate::modules::teaching::transport::list_schedules),
+        )
+        .route(
+            "/api/v1/schedules",
+            axum::routing::post(crate::modules::teaching::transport::create_schedule),
+        )
+        .route(
+            "/api/v1/teachers",
+            get(crate::modules::teaching::transport::list_teachers),
+        )
         .route(
             "/api/v1/dormitories",
             get(crate::modules::academic_structure::transport::list_dormitories),
@@ -248,6 +325,7 @@ mod tests {
             .connect_lazy("postgres://test:test@127.0.0.1:1/test")
             .expect("synthetic URL");
         router(AppState {
+            teaching_repository: crate::modules::teaching::PgRepository { pool: pool.clone() },
             admin_repository: crate::modules::identity::admin::PgRepository { pool: pool.clone() },
             own_access_repository: crate::modules::access::PgOwnAccess { pool: pool.clone() },
             academic_structure_repository: crate::modules::academic_structure::PgRepository {

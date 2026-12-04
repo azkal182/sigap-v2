@@ -33,6 +33,13 @@ import {
   StudentDetailPage,
   StudentsPage,
 } from '@/features/students'
+import {
+  ScheduleReconciliationPage,
+  ScheduleSlotsPage,
+  SchedulesPage,
+  TeacherDetailPage,
+  TeachersPage,
+} from '@/features/teaching'
 import { AppShell } from './AppShell'
 
 export function AppRoutes() {
@@ -57,6 +64,14 @@ export function AppRoutes() {
             element={<SksReconciliationPage />}
           />
           <Route path="academic/enrollments" element={<EnrollmentsPage />} />
+          <Route path="teaching/teachers" element={<TeachersPage />} />
+          <Route path="teaching/teachers/:id" element={<TeacherDetailPage />} />
+          <Route path="teaching/slots" element={<ScheduleSlotsPage />} />
+          <Route path="teaching/schedules" element={<SchedulesPage />} />
+          <Route
+            path="teaching/schedules/reconciliation"
+            element={<ScheduleReconciliationPage />}
+          />
           <Route path="admin/users" element={<UsersPage />} />
           <Route path="admin/users/new" element={<CreateUserPage />} />
           <Route path="admin/users/:id" element={<UserDetailPage />} />

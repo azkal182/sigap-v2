@@ -4,6 +4,201 @@
  */
 
 export interface paths {
+    "/api/v1/schedules/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar jadwal berinterval terbalik atau berbenturan dengan jadwal aktif lain. Memerlukan dormitory.schedule:view, mode semua asrama dan kedua kelompok; sumber tidak diperbaiki otomatis. */
+        get: operations["listScheduleReconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teachers/{id}/dormitories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Mengganti penugasan mengajar tanpa mengubah scope akun. Asrama tidak dapat dilepas jika masih dipakai jadwal atau wali kelas aktif. Tanpa penugasan hanya dapat dikelola oleh akun cakupan penuh dan kedua kelompok. */
+        put: operations["setTeacherDormitories"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teachers/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Mengaktifkan atau menonaktifkan pengajar. Penonaktifan ditolak jika masih ada jadwal atau penugasan wali kelas aktif; status akun login tidak berubah. Memerlukan teacher:edit/update atau dormitory.teacher:edit/update dan semua cakupan penugasan. */
+        put: operations["setTeacherStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teachers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Detail pengajar dalam scope; asrama di luar scope disaring. Pengajar tanpa penugasan hanya tersedia untuk akun mode semua asrama dengan kedua kelompok. */
+        get: operations["getTeacher"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Mengubah nama pengajar tanpa mengubah nama atau kredensial akun. Memerlukan teacher:edit/update atau dormitory.teacher:edit/update dan cakupan semua penugasan pengajar; nama lama disimpan dalam riwayat. */
+        patch: operations["updateTeacher"];
+        trace?: never;
+    };
+    "/api/v1/schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Mengakhiri jadwal secara lunak tanpa menghapus riwayat; aman diulang. Memerlukan dormitory.schedule:edit/update/delete serta cakupan kelas. */
+        delete: operations["closeSchedule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule-slots/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Memversikan slot; seluruh jadwal aktif mengikuti jam baru dan versi sebelumnya tetap memakai slot lama. Bentrok lain dikembalikan tanpa perubahan; konfirmasi memerlukan daftar ID yang sama dan cakupan semua asrama terdampak. Jadwal bermasalah yang saling bentrok pada slot yang sama ditahan untuk rekonsiliasi. */
+        put: operations["updateScheduleSlot"];
+        post?: never;
+        /** @description Mengarsipkan slot tanpa menghapus riwayat; slot yang masih dipakai jadwal aktif ditolak. Memerlukan dormitory.schedule:edit/update/delete dan cakupan asrama. */
+        delete: operations["closeScheduleSlot"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/classes/{id}/homeroom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Wali kelas aktif dan nama wali legacy yang disimpan terpisah; memerlukan dormitory:view serta cakupan kelas. */
+        get: operations["getClassHomeroom"];
+        /** @description Menetapkan wali aktif dengan dormitory:edit; pengajar harus aktif dan ditugaskan pada asrama kelas. Satu pengajar tidak boleh menjadi wali aktif dua kelas. Riwayat tidak dihapus. */
+        put: operations["assignClassHomeroom"];
+        post?: never;
+        /** @description Mengakhiri penugasan wali kelas tanpa menghapus riwayat atau nama legacy; aman diulang. Memerlukan dormitory:edit dan scope kelas. */
+        delete: operations["closeClassHomeroom"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teachers/{id}/substitute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Mendapat pasangan aktif atau null. Memerlukan teacher:view atau dormitory.teacher:view serta cakupan seluruh penugasan kedua pengajar. Pengajar tanpa penugasan hanya terlihat oleh akun dengan kedua kelompok dan mode semua asrama. */
+        get: operations["getTeacherSubstitute"];
+        /** @description Menetapkan satu pengganti aktif untuk pengajar; pasangan lama ditutup tanpa mengubah riwayat. Pengganti yang sudah ditugaskan pada pengajar lain ditolak. Memerlukan teacher:edit/update atau dormitory.teacher:edit/update dan cakupan seluruh penugasan terkait. */
+        put: operations["assignTeacherSubstitute"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule-slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar slot dalam cakupan kelompok dan asrama; memerlukan dormitory.schedule:view. Pencarian berdasarkan nama asrama. */
+        get: operations["listScheduleSlots"];
+        put?: never;
+        /** @description Membuat slot pada asrama yang dapat diakses dengan dormitory.schedule:create. Jam memakai Asia/Jakarta dan tidak melintasi tengah malam. */
+        post: operations["createScheduleSlot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar versi jadwal di asrama dan kelompok yang dapat diakses. dormitory.schedule:view melihat jadwal dalam scope; teacher.schedule:view melihat jadwal pengajar utama sendiri atau pasangan pengganti yang berlaku. Waktu jadwal legacy dianggap UTC dan ditampilkan dengan akhiran Z; interval terbalik tetap ditandai. */
+        get: operations["listSchedules"];
+        put?: never;
+        /** @description Buat jadwal yang berlaku sejak sekarang, atau ganti jadwal aktif dengan replacesScheduleId dan simpan riwayat versinya. Jika ada bentrok lain, 200 memberikan daftar dan tidak mengubah data; kirim ulang confirmedConflictIds yang sama untuk menggantinya. Memerlukan dormitory.schedule:create untuk jadwal baru, atau edit/update untuk mengganti versi; mengakhiri jadwal bentrok juga memerlukan edit/update; seluruh asrama terdampak harus berada dalam cakupan. Perubahan paralel pada daftar bentrok menghasilkan 409. */
+        post: operations["createSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teachers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar pengajar yang mempunyai penugasan di asrama dalam cakupan akun; memerlukan teacher:view atau dormitory.teacher:view. Asrama di luar cakupan tidak dikembalikan. */
+        get: operations["listTeachers"];
+        put?: never;
+        /** @description Membuat pengajar untuk akun yang sudah ada tanpa membuat kredensial atau memberikan scope akun; actor harus berwenang atas akun dan seluruh asrama penugasan. */
+        post: operations["createTeacher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dormitories": {
         parameters: {
             query?: never;
@@ -1010,6 +1205,169 @@ export interface components {
             };
             meta: components["schemas"]["Meta"];
         };
+        ScheduleReconciliationResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                active: boolean;
+                className: string;
+                dormitoryName: string;
+                subjectName: string;
+                teacherName: string;
+                invalidInterval: boolean;
+                overlappingScheduleIds: string[];
+                /**
+                 * @description LEGACY_UTC memiliki akhiran Z; ASIA_JAKARTA adalah waktu lokal Jakarta tanpa akhiran zona.
+                 * @enum {string}
+                 */
+                timeBasis: "LEGACY_UTC" | "ASIA_JAKARTA";
+                validFrom: string;
+                validTo: string | null;
+            }[];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
+        ScheduleConflictsResponse: {
+            data: {
+                conflicts: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    dormitoryId: string;
+                    className: string;
+                    teacherName: string;
+                    subjectName: string;
+                    startTime: string;
+                    endTime: string;
+                }[];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        ScheduleSlotListResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                dormitoryId: string;
+                dormitoryName: string;
+                /** @enum {string} */
+                groupScope: "PUTRA" | "PUTRI";
+                slotNumber: number;
+                startTime: string;
+                endTime: string;
+            }[];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
+        ScheduleListResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                classId: string;
+                className: string;
+                /** Format: uuid */
+                dormitoryId: string;
+                dormitoryName: string;
+                /** @enum {string} */
+                groupScope: "PUTRA" | "PUTRI";
+                /** Format: uuid */
+                subjectId: string;
+                subjectName: string;
+                /** Format: uuid */
+                teacherId: string;
+                teacherName: string;
+                /** Format: uuid */
+                slotId: string;
+                slotNumber: number;
+                startTime: string;
+                endTime: string;
+                /** @description 0 = Ahad, 1 = Senin, ... 6 = Sabtu. */
+                dayOfWeek: number;
+                active: boolean;
+                validFrom: string;
+                validTo: string | null;
+                /**
+                 * @description LEGACY_UTC memiliki akhiran Z; ASIA_JAKARTA adalah waktu lokal Jakarta tanpa akhiran zona.
+                 * @enum {string}
+                 */
+                timeBasis: "LEGACY_UTC" | "ASIA_JAKARTA";
+                invalidInterval: boolean;
+                /** Format: date-time */
+                endedAt: string | null;
+                /** Format: date-time */
+                effectiveFrom: string | null;
+                /** Format: uuid */
+                sourceScheduleId: string | null;
+            }[];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
+        TeacherResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                active: boolean;
+                dormitories: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    /** @enum {string} */
+                    groupScope: "PUTRA" | "PUTRI";
+                }[];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        TeacherListResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                active: boolean;
+                dormitories: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    /** @enum {string} */
+                    groupScope: "PUTRA" | "PUTRI";
+                }[];
+            }[];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
         DormitoryListResponse: {
             data: {
                 /** Format: uuid */
@@ -1410,6 +1768,717 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listScheduleReconciliation: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar anomali jadwal. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleReconciliationResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setTeacherDormitories: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dormitoryIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Penugasan diperbarui. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setTeacherStatus: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    active: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Status pengajar diperbarui. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTeacher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detail pengajar. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateTeacher: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Pengajar diperbarui. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    closeSchedule: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Jadwal sudah diakhiri. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateScheduleSlot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    startTime: string;
+                    endTime: string;
+                    confirmedConflictIds?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description ID slot baru, atau daftar bentrok tanpa perubahan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"] | components["schemas"]["ScheduleConflictsResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    closeScheduleSlot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Slot diarsipkan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getClassHomeroom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Wali kelas atau penugasan kosong. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            classId: string;
+                            legacyTeacherName: string | null;
+                            assignment: null | {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                teacherId: string;
+                                teacherName: string;
+                                /** Format: date-time */
+                                validFrom: string;
+                            };
+                        };
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    assignClassHomeroom: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    teacherId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Wali kelas ditetapkan atau sudah sama. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    closeClassHomeroom: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Penugasan diakhiri. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTeacherSubstitute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pasangan aktif atau null. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: null | {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            primaryTeacherId: string;
+                            /** Format: uuid */
+                            substituteTeacherId: string;
+                            substituteTeacherName: string;
+                            /** Format: date-time */
+                            validFrom: string;
+                        };
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    assignTeacherSubstitute: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    substituteTeacherId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Pasangan aktif ditetapkan atau sudah sama. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listScheduleSlots: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar slot. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleSlotListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createScheduleSlot: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    dormitoryId: string;
+                    slotNumber: number;
+                    startTime: string;
+                    endTime: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Slot dibuat. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listSchedules: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                search?: string;
+                dormitoryId?: string;
+                teacherId?: string;
+                classId?: string;
+                active?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar versi jadwal. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createSchedule: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    classId: string;
+                    /** Format: uuid */
+                    subjectId: string;
+                    /** Format: uuid */
+                    teacherId: string;
+                    /** Format: uuid */
+                    slotId: string;
+                    dayOfWeek: number;
+                    /** Format: uuid */
+                    replacesScheduleId?: string | null;
+                    confirmedConflictIds?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Konflik ditemukan; tidak ada perubahan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            conflicts: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                dormitoryId: string;
+                                className: string;
+                                teacherName: string;
+                                subjectName: string;
+                                startTime: string;
+                                endTime: string;
+                            }[];
+                        };
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            /** @description Jadwal berhasil dibuat. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listTeachers: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                search?: string;
+                dormitoryId?: string;
+                active?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar pengajar yang terlihat. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createTeacher: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    userId: string;
+                    name: string;
+                    dormitoryIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Pengajar dibuat. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listDormitories: {
         parameters: {
             query?: {

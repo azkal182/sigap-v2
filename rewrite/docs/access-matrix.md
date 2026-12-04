@@ -19,7 +19,7 @@ Status: **rancangan kerja**, bukan pemberian hak final. `D` = disepakati penggun
 
 ## Model V0f — diterapkan dan dikonfirmasi pengguna untuk cakupan lokal
 
-Role hanya menyimpan permission; cakupan kelompok dan asrama ditetapkan pada akun. Admin yang secara eksplisit berwenang penuh harus otomatis mencakup asrama baru, tanpa menjadikan nama role sebagai bypass. Hak asrama lama yang belum aktif karena kelompok berbeda disimpan untuk ditinjau dan baru diberikan kembali secara eksplisit. Pengajar utama/pengganti tetap memerlukan relasi jadwal dan pasangan berlaku; interaksi tepat dengan scope akun masih terbuka. Detail dan migrasi: [V0f](access-scope-transition.md).
+Role hanya menyimpan permission; cakupan kelompok dan asrama ditetapkan pada akun. Admin yang secara eksplisit berwenang penuh harus otomatis mencakup asrama baru, tanpa menjadikan nama role sebagai bypass. Hak asrama lama yang belum aktif karena kelompok berbeda disimpan untuk ditinjau dan baru diberikan kembali secara eksplisit. Pengajar utama/pengganti tetap memerlukan relasi jadwal dan pasangan berlaku; cakupan kelompok dan asrama akun juga harus sesuai dengan jadwal (keputusan 4 Desember 2026). Detail dan migrasi: [V0f](access-scope-transition.md).
 
 ## Aturan enforcement
 
@@ -32,6 +32,14 @@ Role hanya menyimpan permission; cakupan kelompok dan asrama ditetapkan pada aku
 ## Kriteria penerimaan per slice
 
 Tambahkan baris operasi nyata, permission server, objek dan scope, actor yang boleh, kondisi penolakan, hasil audit dan referensi tes sebelum fitur dinyatakan selesai. Uji user putra, putri, user berhak dua kelompok, user tanpa scope, akses ID langsung, pencarian/aggregate, ekspor, hak dicabut, worker dan akses detail UKS. Tidak ada role atau override yang dianggap diberikan hanya karena namanya tercantum di sini.
+
+## Implementasi parsial V0d backend
+
+`GET /api/v1/teachers` memerlukan `teacher:view` atau `dormitory.teacher:view`; hasil dan jumlah hanya mencakup pengajar yang ditugaskan pada asrama yang berada dalam cakupan kelompok dan asrama akun. Daftar asrama pada setiap pengajar juga disaring. Akses dan penolakan dicatat pada `academic_teacher_audit_events` dan tersedia melalui penelusuran audit untuk pengguna berwenang; endpoint belum diuji pada pratinjau.
+
+`GET /api/v1/schedules` memerlukan `dormitory.schedule:view` untuk seluruh jadwal dalam scope atau `teacher.schedule:view` untuk jadwal utama sendiri dan pasangan pengganti yang berlaku, tetap dengan batas kelompok/asrama. `POST /api/v1/schedules` memerlukan `dormitory.schedule:create` untuk jadwal baru atau `dormitory.schedule:edit/update` untuk penggantian versi; penggantian bentrok juga memerlukan `dormitory.schedule:edit` atau `dormitory.schedule:update` serta scope semua asrama terdampak. Konfirmasi harus sesuai daftar bentrok terkini dan transaksi menyimpan jejak penutupan serta pembuatan.
+
+`POST /api/v1/teachers` memerlukan izin membuat pengajar, kewenangan atas akun target dan semua asrama penugasan; tidak memberikan scope akun. `GET/PUT /api/v1/teachers/{id}/substitute` memeriksa permission dan scope pengajar terkait; pengganti aktif unik dan riwayat pasangan disimpan. `GET/PUT /api/v1/classes/{id}/homeroom` memerlukan `dormitory:view/edit` dan scope kelas; pengajar wali harus aktif dan ditugaskan di asrama kelas, dan satu pengajar hanya boleh menjadi wali aktif satu kelas. `GET/POST /api/v1/schedule-slots` memerlukan `dormitory.schedule:view/create` dan scope asrama.
 
 ## Implementasi V0 backend
 

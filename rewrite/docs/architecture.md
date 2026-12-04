@@ -59,6 +59,12 @@ backend/
 5. `shared/` hanya untuk mekanisme yang benar-benar dipakai lintas domain; tidak boleh berisi service raksasa, aturan UKS/absensi, atau akses bypass otorisasi. Jangan memperkenalkan repository/trait per fungsi jika tidak mengisolasi batas atau memudahkan tes yang bermakna.
 6. UUID internal baru; ID legacy, NIS dan ID eksternal ditangani sesuai [desain database](database-design.md). Migrasi DB terpisah dari transformasi data legacy; tidak mengubah file migrasi yang sudah dijalankan pada lingkungan bersama.
 
+### Unit kerja transaksional V0d
+
+V0d memakai variasi batas transaksi yang lebih sempit dari butir 3: application menentukan satu use case, memvalidasi input dan memanggil satu port unit kerja yang spesifik; adapter PostgreSQL membuka serta menutup **satu transaksi untuk keseluruhan unit kerja itu**. Pengecualian ini digunakan karena pemeriksaan sesi, permission, cakupan, konflik lintas asrama, perubahan, dan audit harus menggunakan kunci dan keadaan database yang sama. Application dan domain tetap tidak bergantung pada SQL/HTTP; aturan waktu slot dan keputusan konfirmasi konflik yang murni berada di domain. Adapter tidak boleh menyembunyikan transaksi per item, memanggil layanan jaringan, menerima actor dari client, atau memecah perubahan dan audit menjadi commit terpisah.
+
+Untuk variasi ini, operasi harus menyediakan tes perubahan hak/cakupan, konfirmasi usang, konkurensi dan rollback ketika audit gagal sesuai risiko; keputusan domain murni tidak boleh diduplikasi dalam query atau handler. Struktur `teaching/transport/` dipisah menurut pengajar, jadwal/slot dan wali kelas; `teaching/infrastructure.rs` mengimplementasikan port database dan saat ini masih besar, sehingga pemecahan adapter lebih lanjut adalah pekerjaan pemeliharaan, bukan alasan menambah bypass ke domain lain.
+
 ### Pembuatan modul
 
 Telusuri alur legacy dan keputusan → tulis skenario, actor, scope dan invariant → tetapkan model/mapping data dan transaksi → desain kontrak API → implementasikan use case dan adapter → hubungkan UI → uji migrasi/otorisasi/concurrency yang relevan → tambahkan observability dan audit → perbarui status. Urutan dapat diiterasi, tetapi setiap slice selesai harus memenuhi seluruh penerimaan [backlog](../BACKLOG.md). Detail yang belum diputuskan tidak diubah menjadi aturan fiktif.

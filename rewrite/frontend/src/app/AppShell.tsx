@@ -4,6 +4,8 @@ import {
   ArrowLeftRight,
   BookOpenCheck,
   CalendarClock,
+  CalendarDays,
+  Clock,
   GraduationCap,
   HeartPulse,
   KeyRound,
@@ -39,6 +41,10 @@ import {
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useMyAccess } from '@/features/access'
 import { useAuthSession } from '@/features/auth'
+import {
+  SCHEDULE_VIEW_PERMISSIONS,
+  TEACHER_VIEW_PERMISSIONS,
+} from '@/features/teaching'
 
 const ROLE_CATALOG_PERMISSIONS = [
   'role:view',
@@ -60,7 +66,7 @@ interface AdminNavItem {
 
 const UPCOMING_MODULE_ITEMS = [
   {
-    title: 'Jadwal & Absensi',
+    title: 'Absensi Santri & Guru',
     slice: 'V1',
     icon: CalendarClock,
   },
@@ -154,6 +160,53 @@ export function AppShell() {
     path: '/account/security',
     icon: KeyRound,
   })
+
+  const visibleTeachingItems: OperationalNavItem[] = []
+  if (
+    access.status !== 'ready' ||
+    access.hasAnyPermission(TEACHER_VIEW_PERMISSIONS)
+  ) {
+    visibleTeachingItems.push({
+      title: 'Pengajar',
+      path: '/teaching/teachers',
+      icon: GraduationCap,
+    })
+  }
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' &&
+      access.hasPermission('dormitory.schedule', 'view'))
+  ) {
+    visibleTeachingItems.push({
+      title: 'Slot Waktu',
+      path: '/teaching/slots',
+      icon: Clock,
+    })
+  }
+  if (
+    access.status !== 'ready' ||
+    access.hasAnyPermission(SCHEDULE_VIEW_PERMISSIONS)
+  ) {
+    visibleTeachingItems.push({
+      title: 'Jadwal Pelajaran',
+      path: '/teaching/schedules',
+      icon: CalendarDays,
+    })
+  }
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' &&
+      access.hasPermission('dormitory.schedule', 'view') &&
+      access.allDormitories &&
+      access.groupScopes.includes('PUTRA') &&
+      access.groupScopes.includes('PUTRI'))
+  ) {
+    visibleTeachingItems.push({
+      title: 'Rekonsiliasi Jadwal',
+      path: '/teaching/schedules/reconciliation',
+      icon: AlertTriangle,
+    })
+  }
 
   const visibleAdminItems: AdminNavItem[] = []
   if (access.status === 'error') {
@@ -264,6 +317,36 @@ export function AppShell() {
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
+
+            {visibleTeachingItems.length > 0 && (
+              <SidebarGroup>
+                <SidebarGroupLabel>Pengajaran &amp; Jadwal</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {visibleTeachingItems.map((item) => {
+                      const Icon = item.icon
+                      const isActive =
+                        item.path === '/teaching/schedules'
+                          ? location.pathname === '/teaching/schedules'
+                          : location.pathname === item.path ||
+                            location.pathname.startsWith(`${item.path}/`)
+                      return (
+                        <SidebarMenuItem key={item.path}>
+                          <SidebarMenuButton
+                            isActive={isActive}
+                            tooltip={item.title}
+                            render={<Link to={item.path} />}
+                          >
+                            <Icon aria-hidden="true" />
+                            <span>{item.title}</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            )}
 
             {visibleAdminItems.length > 0 && (
               <SidebarGroup>

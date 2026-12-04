@@ -6,6 +6,522 @@ info:
     Kontrak endpoint rewrite yang sudah diimplementasikan untuk pengembangan lokal.
     Kesiapan produksi dan endpoint usulan dicatat terpisah.
 paths:
+  /api/v1/schedules/reconciliation:
+    get:
+      operationId: listScheduleReconciliation
+      description: Daftar jadwal berinterval terbalik atau berbenturan dengan jadwal aktif lain. Memerlukan dormitory.schedule:view, mode semua asrama dan kedua kelompok; sumber tidak diperbaiki otomatis.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: Daftar anomali jadwal.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ScheduleReconciliationResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/teachers/{id}/dormitories:
+    put:
+      operationId: setTeacherDormitories
+      description: Mengganti penugasan mengajar tanpa mengubah scope akun. Asrama tidak dapat dilepas jika masih dipakai jadwal atau wali kelas aktif. Tanpa penugasan hanya dapat dikelola oleh akun cakupan penuh dan kedua kelompok.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [dormitoryIds]
+              properties:
+                dormitoryIds: { type: array, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Penugasan diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/teachers/{id}/status:
+    put:
+      operationId: setTeacherStatus
+      description: Mengaktifkan atau menonaktifkan pengajar. Penonaktifan ditolak jika masih ada jadwal atau penugasan wali kelas aktif; status akun login tidak berubah. Memerlukan teacher:edit/update atau dormitory.teacher:edit/update dan semua cakupan penugasan.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [active]
+              properties: { active: { type: boolean } }
+      responses:
+        '200':
+          description: Status pengajar diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/teachers/{id}:
+    get:
+      operationId: getTeacher
+      description: Detail pengajar dalam scope; asrama di luar scope disaring. Pengajar tanpa penugasan hanya tersedia untuk akun mode semua asrama dengan kedua kelompok.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Detail pengajar.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/TeacherResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: updateTeacher
+      description: Mengubah nama pengajar tanpa mengubah nama atau kredensial akun. Memerlukan teacher:edit/update atau dormitory.teacher:edit/update dan cakupan semua penugasan pengajar; nama lama disimpan dalam riwayat.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 255 }
+      responses:
+        '200':
+          description: Pengajar diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/schedules/{id}:
+    delete:
+      operationId: closeSchedule
+      description: Mengakhiri jadwal secara lunak tanpa menghapus riwayat; aman diulang. Memerlukan dormitory.schedule:edit/update/delete serta cakupan kelas.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      responses:
+        '200':
+          description: Jadwal sudah diakhiri.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/schedule-slots/{id}:
+    put:
+      operationId: updateScheduleSlot
+      description: Memversikan slot; seluruh jadwal aktif mengikuti jam baru dan versi sebelumnya tetap memakai slot lama. Bentrok lain dikembalikan tanpa perubahan; konfirmasi memerlukan daftar ID yang sama dan cakupan semua asrama terdampak. Jadwal bermasalah yang saling bentrok pada slot yang sama ditahan untuk rekonsiliasi.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [startTime, endTime]
+              properties:
+                startTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+                endTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+                confirmedConflictIds: { type: array, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: ID slot baru, atau daftar bentrok tanpa perubahan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/CreateStudentResponse' }
+                  - { $ref: '#/components/schemas/ScheduleConflictsResponse' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: closeScheduleSlot
+      description: Mengarsipkan slot tanpa menghapus riwayat; slot yang masih dipakai jadwal aktif ditolak. Memerlukan dormitory.schedule:edit/update/delete dan cakupan asrama.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      responses:
+        '200':
+          description: Slot diarsipkan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/classes/{id}/homeroom:
+    get:
+      operationId: getClassHomeroom
+      description: Wali kelas aktif dan nama wali legacy yang disimpan terpisah; memerlukan dormitory:view serta cakupan kelas.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Wali kelas atau penugasan kosong.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [classId, legacyTeacherName, assignment]
+                    properties:
+                      classId: { type: string, format: uuid }
+                      legacyTeacherName: { type: [string, 'null'] }
+                      assignment:
+                        oneOf:
+                          - type: 'null'
+                          - type: object
+                            required: [id, teacherId, teacherName, validFrom]
+                            properties:
+                              id: { type: string, format: uuid }
+                              teacherId: { type: string, format: uuid }
+                              teacherName: { type: string }
+                              validFrom: { type: string, format: date-time }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: assignClassHomeroom
+      description: Menetapkan wali aktif dengan dormitory:edit; pengajar harus aktif dan ditugaskan pada asrama kelas. Satu pengajar tidak boleh menjadi wali aktif dua kelas. Riwayat tidak dihapus.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [teacherId]
+              properties:
+                teacherId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Wali kelas ditetapkan atau sudah sama.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: closeClassHomeroom
+      description: Mengakhiri penugasan wali kelas tanpa menghapus riwayat atau nama legacy; aman diulang. Memerlukan dormitory:edit dan scope kelas.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      responses:
+        '200':
+          description: Penugasan diakhiri.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/teachers/{id}/substitute:
+    get:
+      operationId: getTeacherSubstitute
+      description: Mendapat pasangan aktif atau null. Memerlukan teacher:view atau dormitory.teacher:view serta cakupan seluruh penugasan kedua pengajar. Pengajar tanpa penugasan hanya terlihat oleh akun dengan kedua kelompok dan mode semua asrama.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Pasangan aktif atau null.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    oneOf:
+                      - type: 'null'
+                      - type: object
+                        required: [id, primaryTeacherId, substituteTeacherId, substituteTeacherName, validFrom]
+                        properties:
+                          id: { type: string, format: uuid }
+                          primaryTeacherId: { type: string, format: uuid }
+                          substituteTeacherId: { type: string, format: uuid }
+                          substituteTeacherName: { type: string }
+                          validFrom: { type: string, format: date-time }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: assignTeacherSubstitute
+      description: Menetapkan satu pengganti aktif untuk pengajar; pasangan lama ditutup tanpa mengubah riwayat. Pengganti yang sudah ditugaskan pada pengajar lain ditolak. Memerlukan teacher:edit/update atau dormitory.teacher:edit/update dan cakupan seluruh penugasan terkait.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [substituteTeacherId]
+              properties:
+                substituteTeacherId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Pasangan aktif ditetapkan atau sudah sama.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/schedule-slots:
+    get:
+      operationId: listScheduleSlots
+      description: Daftar slot dalam cakupan kelompok dan asrama; memerlukan dormitory.schedule:view. Pencarian berdasarkan nama asrama.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: Daftar slot.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ScheduleSlotListResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createScheduleSlot
+      description: Membuat slot pada asrama yang dapat diakses dengan dormitory.schedule:create. Jam memakai Asia/Jakarta dan tidak melintasi tengah malam.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [dormitoryId, slotNumber, startTime, endTime]
+              properties:
+                dormitoryId: { type: string, format: uuid }
+                slotNumber: { type: integer, minimum: 1, maximum: 999 }
+                startTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+                endTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+      responses:
+        '201':
+          description: Slot dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/schedules:
+    get:
+      operationId: listSchedules
+      description: Daftar versi jadwal di asrama dan kelompok yang dapat diakses. dormitory.schedule:view melihat jadwal dalam scope; teacher.schedule:view melihat jadwal pengajar utama sendiri atau pasangan pengganti yang berlaku. Waktu jadwal legacy dianggap UTC dan ditampilkan dengan akhiran Z; interval terbalik tetap ditandai.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: dormitoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: teacherId, in: query, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, schema: { type: string, format: uuid } }
+        - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          description: Daftar versi jadwal.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ScheduleListResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createSchedule
+      description: Buat jadwal yang berlaku sejak sekarang, atau ganti jadwal aktif dengan replacesScheduleId dan simpan riwayat versinya. Jika ada bentrok lain, 200 memberikan daftar dan tidak mengubah data; kirim ulang confirmedConflictIds yang sama untuk menggantinya. Memerlukan dormitory.schedule:create untuk jadwal baru, atau edit/update untuk mengganti versi; mengakhiri jadwal bentrok juga memerlukan edit/update; seluruh asrama terdampak harus berada dalam cakupan. Perubahan paralel pada daftar bentrok menghasilkan 409.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [classId, subjectId, teacherId, slotId, dayOfWeek]
+              properties:
+                classId: { type: string, format: uuid }
+                subjectId: { type: string, format: uuid }
+                teacherId: { type: string, format: uuid }
+                slotId: { type: string, format: uuid }
+                dayOfWeek: { type: integer, minimum: 0, maximum: 6 }
+                replacesScheduleId: { type: [string, 'null'], format: uuid }
+                confirmedConflictIds: { type: array, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Konflik ditemukan; tidak ada perubahan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [conflicts]
+                    properties:
+                      conflicts:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, dormitoryId, className, teacherName, subjectName, startTime, endTime]
+                          properties:
+                            id: { type: string, format: uuid }
+                            dormitoryId: { type: string, format: uuid }
+                            className: { type: string }
+                            teacherName: { type: string }
+                            subjectName: { type: string }
+                            startTime: { type: string }
+                            endTime: { type: string }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '201':
+          description: Jadwal berhasil dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/teachers:
+    get:
+      operationId: listTeachers
+      description: Daftar pengajar yang mempunyai penugasan di asrama dalam cakupan akun; memerlukan teacher:view atau dormitory.teacher:view. Asrama di luar cakupan tidak dikembalikan.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: dormitoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          description: Daftar pengajar yang terlihat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/TeacherListResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createTeacher
+      description: Membuat pengajar untuk akun yang sudah ada tanpa membuat kredensial atau memberikan scope akun; actor harus berwenang atas akun dan seluruh asrama penugasan.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userId, name, dormitoryIds]
+              properties:
+                userId: { type: string, format: uuid }
+                name: { type: string, minLength: 1, maxLength: 255 }
+                dormitoryIds: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+      responses:
+        '201':
+          description: Pengajar dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/dormitories:
     get:
       operationId: listDormitories
@@ -1513,6 +2029,194 @@ components:
             groupScope: { type: string, enum: [PUTRA, PUTRI] }
             level: { type: [integer, 'null'] }
         meta: { $ref: '#/components/schemas/Meta' }
+    ScheduleReconciliationResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, active, className, dormitoryName, subjectName, teacherName, invalidInterval, overlappingScheduleIds, timeBasis, validFrom, validTo]
+            properties:
+              id: { type: string, format: uuid }
+              active: { type: boolean }
+              className: { type: string }
+              dormitoryName: { type: string }
+              subjectName: { type: string }
+              teacherName: { type: string }
+              invalidInterval: { type: boolean }
+              overlappingScheduleIds: { type: array, items: { type: string, format: uuid } }
+              timeBasis: { type: string, enum: [LEGACY_UTC, ASIA_JAKARTA], description: 'LEGACY_UTC memiliki akhiran Z; ASIA_JAKARTA adalah waktu lokal Jakarta tanpa akhiran zona.' }
+              validFrom: { type: string }
+              validTo: { type: [string, 'null'] }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
+    ScheduleConflictsResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [conflicts]
+          properties:
+            conflicts:
+              type: array
+              items:
+                type: object
+                required: [id, dormitoryId, className, teacherName, subjectName, startTime, endTime]
+                properties:
+                  id: { type: string, format: uuid }
+                  dormitoryId: { type: string, format: uuid }
+                  className: { type: string }
+                  teacherName: { type: string }
+                  subjectName: { type: string }
+                  startTime: { type: string }
+                  endTime: { type: string }
+        meta: { $ref: '#/components/schemas/Meta' }
+    ScheduleSlotListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, dormitoryId, dormitoryName, groupScope, slotNumber, startTime, endTime]
+            properties:
+              id: { type: string, format: uuid }
+              dormitoryId: { type: string, format: uuid }
+              dormitoryName: { type: string }
+              groupScope: { type: string, enum: [PUTRA, PUTRI] }
+              slotNumber: { type: integer }
+              startTime: { type: string }
+              endTime: { type: string }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
+    ScheduleListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, classId, className, dormitoryId, dormitoryName, groupScope, subjectId, subjectName, teacherId, teacherName, slotId, slotNumber, startTime, endTime, dayOfWeek, active, validFrom, validTo, timeBasis, invalidInterval, endedAt, effectiveFrom, sourceScheduleId]
+            properties:
+              id: { type: string, format: uuid }
+              classId: { type: string, format: uuid }
+              className: { type: string }
+              dormitoryId: { type: string, format: uuid }
+              dormitoryName: { type: string }
+              groupScope: { type: string, enum: [PUTRA, PUTRI] }
+              subjectId: { type: string, format: uuid }
+              subjectName: { type: string }
+              teacherId: { type: string, format: uuid }
+              teacherName: { type: string }
+              slotId: { type: string, format: uuid }
+              slotNumber: { type: integer }
+              startTime: { type: string }
+              endTime: { type: string }
+              dayOfWeek: { type: integer, minimum: 0, maximum: 6, description: '0 = Ahad, 1 = Senin, ... 6 = Sabtu.' }
+              active: { type: boolean }
+              validFrom: { type: string }
+              validTo: { type: [string, 'null'] }
+              timeBasis: { type: string, enum: [LEGACY_UTC, ASIA_JAKARTA], description: 'LEGACY_UTC memiliki akhiran Z; ASIA_JAKARTA adalah waktu lokal Jakarta tanpa akhiran zona.' }
+              invalidInterval: { type: boolean }
+              endedAt: { type: [string, 'null'], format: date-time }
+              effectiveFrom: { type: [string, 'null'], format: date-time }
+              sourceScheduleId: { type: [string, 'null'], format: uuid }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
+    TeacherResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [id, name, active, dormitories]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            active: { type: boolean }
+            dormitories:
+              type: array
+              items:
+                type: object
+                required: [id, name, groupScope]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  groupScope: { type: string, enum: [PUTRA, PUTRI] }
+        meta: { $ref: '#/components/schemas/Meta' }
+    TeacherListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, name, active, dormitories]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              active: { type: boolean }
+              dormitories:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, groupScope]
+                  properties:
+                    id: { type: string, format: uuid }
+                    name: { type: string }
+                    groupScope: { type: string, enum: [PUTRA, PUTRI] }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
     DormitoryListResponse:
       type: object
       required: [data, meta]

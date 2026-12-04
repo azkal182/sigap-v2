@@ -5,3 +5,4 @@
 *.tsbuildinfo
 
 /.local-preview-credentials
+/.local-backups/

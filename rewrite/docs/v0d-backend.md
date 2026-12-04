@@ -1,0 +1,35 @@
+# V0d backend dan serah terima frontend
+
+Status: V0d selesai untuk cakupan lokal: backend, migrasi pratinjau dan frontend tersedia; pemeriksaan otomatis (lint, typecheck, 42 tes Vitest, build, OpenAPI 71 operasi) lulus, dan pengguna menyatakan uji browser sudah sesuai. Rincian skenario browser tidak disebutkan. Batas transaksi V0d dijelaskan di [arsitektur](architecture.md#unit-kerja-transaksional-v0d). Sumber tipe dan seluruh request/response adalah [OpenAPI](../openapi/openapi.yaml) serta tipe generated `frontend/src/lib/api.generated.ts`.
+
+## Pengajar dan wali kelas
+
+- `GET/POST /api/v1/teachers` dan `GET/PATCH /api/v1/teachers/{id}`: daftar, filter asrama/status, detail, pembuatan dan perubahan nama pengajar. Pembuatan memakai akun yang sudah ada; tidak membuat password atau memberi scope. Nama sebelumnya tersimpan saat diubah. Daftar/detail hanya menampilkan asrama dalam scope; pengajar tanpa penugasan hanya terlihat oleh actor yang memiliki kedua kelompok dan mode semua asrama.
+- `PUT /api/v1/teachers/{id}/dormitories` mengganti penugasan mengajar tanpa mengganti cakupan akun. Asrama yang masih dipakai jadwal/wali kelas aktif tidak dapat dilepas. Penugasan kosong memerlukan mode semua asrama dan kedua kelompok. Perubahan penugasan disimpan dalam riwayat dan audit.
+- `PUT /api/v1/teachers/{id}/status` mengaktifkan/menonaktifkan pengajar tanpa mengubah akun. Jadwal atau wali kelas aktif harus dialihkan/diakhiri sebelum penonaktifan; respons `409` berarti masih ada ketergantungan.
+- `GET/PUT /api/v1/teachers/{id}/substitute`: lihat atau tetapkan satu pengganti aktif. Pasangan sebelumnya ditutup, bukan dihapus; pengganti yang sudah dipakai pengajar lain ditolak. Actor wajib memiliki cakupan seluruh penugasan terkait. `GET` mengembalikan `data: null` jika belum ada pasangan.
+- `GET/PUT/DELETE /api/v1/classes/{id}/homeroom`: lihat, tetapkan dan akhiri wali kelas. `legacyTeacherName` tidak otomatis dihubungkan berdasarkan kemiripan nama. Satu pengajar tidak boleh menjadi wali aktif dua kelas; riwayat tetap disimpan.
+
+## Slot dan jadwal
+
+- `GET/POST /api/v1/schedule-slots` serta `PUT/DELETE /api/v1/schedule-slots/{id}`: daftar, buat, ubah dan arsip slot. Jam baru menggunakan `HH:mm` dalam satu hari Jakarta. Slot yang masih digunakan jadwal aktif tidak dapat diarsipkan. Perubahan jam membuat ID slot dan versi jadwal baru untuk setiap jadwal aktif; versi lama tetap menunjuk slot lama.
+- `GET/POST /api/v1/schedules` serta `DELETE /api/v1/schedules/{id}`: daftar dan filter server (`dormitoryId`, `teacherId`, `classId`, `active`), buat/ganti dan akhiri jadwal. `replacesScheduleId` meminta penggantian versi tertentu; versi lama harus masih aktif dan tetap disimpan. Hari mengikuti 0 = Ahad hingga 6 = Sabtu.
+- `GET /api/v1/schedules/reconciliation` menampilkan interval terbalik serta ID jadwal aktif yang saling berbenturan. Akses memerlukan `dormitory.schedule:view`, mode semua asrama dan kedua kelompok. Endpoint hanya membaca; perbaikan tanggal legacy tidak dilakukan otomatis.
+- Jika pembuatan jadwal atau pengubahan jam slot menemukan bentrok, respons **200** berisi `data.conflicts` dan belum melakukan perubahan. Tampilkan daftar tersebut dan minta konfirmasi; kirim ulang semua ID sebagai `confirmedConflictIds`. Jadwal yang dipilih untuk diganti melalui `replacesScheduleId` tidak dimasukkan dalam daftar bentrok tambahan. `409` berarti konfirmasi sudah usang, terlalu banyak konflik, atau jadwal dalam slot yang sama perlu rekonsiliasi; muat ulang dan jangan mencoba otomatis. Akses semua asrama terdampak wajib dipenuhi. Pembuatan berhasil mengembalikan **201**, perubahan slot berhasil **200** dengan `data.id`; perubahan jam menghasilkan ID baru, sedangkan permintaan tanpa perubahan dapat mempertahankan ID.
+- `validFrom`/`validTo` dengan `timeBasis=LEGACY_UTC` adalah nilai sumber yang diperlakukan sebagai UTC sesuai keputusan pengguna dan dikirim dengan akhiran `Z`. Nilai `ASIA_JAKARTA` adalah waktu lokal Jakarta tanpa akhiran zona. `invalidInterval` menandai rentang terbalik. `effectiveFrom`, `endedAt`, dan `sourceScheduleId` menjelaskan versi yang dibuat atau diakhiri sistem baru. Filter `active=true` hanya memeriksa status aktif, bukan membuktikan tanggal legacy berlaku saat ini.
+- Semua mutasi memakai sesi, Origin dan CSRF. Tangani `400`, `403`, `404`, `409`, `503`, loading, pagination, dan request ID sesuai standar. Jangan menganggap kegagalan jaringan/timeout sebagai bukti mutasi tidak terjadi; periksa data sebelum mengulang.
+
+## Data, pemeriksaan dan batas
+
+Snapshot pratinjau lokal setelah backup dan uji restore: 314 pengajar, 260 penugasan asrama, 23 slot dan 1.232 jadwal. Pemeriksaan agregat menemukan **63 pengajar tanpa penugasan asrama**, **3 jadwal aktif dengan interval terbalik** dan **3 pasangan jadwal aktif yang bertabrakan**. Nilai tanggal sumber dan ID legacy dipertahankan; tidak ada pasangan pengganti atau wali kelas yang ditebak. Hasil merupakan snapshot dan dapat berubah melalui aplikasi.
+
+Import diuji pada salinan terisolasi untuk replay, UUID, pelestarian edit, rollback gabungan dan drift. Importer menolak sumber lain yang memiliki pasangan pengganti, wali kelas tertaut atau pivot pengajar–mata pelajaran–kelas sampai mapping aman tersedia. Backup pratinjau tersimpan privat di `rewrite/.local-backups/`; ini bukan sinkronisasi otomatis atau cutover.
+
+Pemeriksaan yang telah dijalankan meliputi 16 unit test backend Rust, clippy, OpenAPI dan tipe (71 operasi), runtime API sintetis pada PostgreSQL terisolasi, regresi V0b/V0c/V0e/V0f, frontend lint/typecheck/34 test/build, serta smoke login/baca pada pratinjau lokal. Satu pengukuran lokal query hitung rekonsiliasi pada snapshot membutuhkan sekitar 7,74 ms; itu bukan uji beban. Penetapan pasangan dan wali kelas, konflik riwayat, serta tanggal legacy tetap memerlukan rekonsiliasi operasional sebelum digunakan sebagai dasar absensi V1 atau cutover. Nama lama dan waktu legacy tidak diperbaiki otomatis.
+
+## Tugas frontend
+
+1. Gunakan tipe generated untuk daftar/detail/pembuatan, pengubahan nama/status dan penugasan asrama pengajar. Sediakan pilihan akun yang sudah ada dan arahkan pengelolaan scope akun ke V0a; tampilkan alasan `409` saat penonaktifan atau pelepasan asrama ditolak.
+2. Bangun penetapan dan pembacaan pengganti serta wali kelas, termasuk keadaan belum ada pasangan, nama wali legacy, konfirmasi penggantian dan penanganan izin/scope. `DELETE` wali kelas mengakhiri penugasan, tidak menghapus nama legacy.
+3. Bangun daftar/filter, tambah, ubah dan arsip slot serta daftar/filter, tambah, ganti dan akhiri jadwal. Pada preview bentrok, tampilkan seluruh konflik dan kirim kembali ID tepat setelah konfirmasi. Saat update slot berhasil, ganti ID slot lama dengan ID respons dan muat ulang data.
+4. Tampilkan waktu `LEGACY_UTC` sesuai zona tampilan yang dipilih, tandai interval terbalik, versi lama dan `effectiveFrom` secara jujur; sediakan halaman rekonsiliasi hanya bagi pengguna yang memenuhi syarat server. Uji keadaan kosong, jaringan, akses ditolak, konfirmasi usang, responsif dan keyboard.

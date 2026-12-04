@@ -60,7 +60,7 @@ Pengguna menetapkan bahwa admin yang berwenang penuh harus langsung dapat mengak
 
 ### Model akses target dan migrasi (3 Desember 2026)
 
-Pengguna menyetujui role sebagai kumpulan permission; cakupan putra/putri dan asrama ditetapkan pada akun, bukan role. Admin yang diberi kewenangan cakupan penuh dapat mengakses asrama baru otomatis. Hak asrama lama yang tidak aktif karena kelompok akun tidak cocok disimpan untuk ditinjau; hak tersebut tidak menjadi aktif saat kelompok berubah dan harus ditetapkan ulang secara eksplisit. Jangan menyimpulkan kelompok legacy dari asrama. Pengajar dan pengganti diotorisasi sesuai relasi jadwal dan pasangan berlaku; hubungan cakupan akun dan jadwal yang berbeda masih perlu dirumuskan tanpa menghalangi keputusan pengguna tentang pengganti. Detail kesehatan UKS tetap memerlukan hak khusus.
+Pengguna menyetujui role sebagai kumpulan permission; cakupan putra/putri dan asrama ditetapkan pada akun, bukan role. Admin yang diberi kewenangan cakupan penuh dapat mengakses asrama baru otomatis. Hak asrama lama yang tidak aktif karena kelompok akun tidak cocok disimpan untuk ditinjau; hak tersebut tidak menjadi aktif saat kelompok berubah dan harus ditetapkan ulang secara eksplisit. Jangan menyimpulkan kelompok legacy dari asrama. Pengajar dan pengganti diotorisasi sesuai relasi jadwal dan pasangan berlaku; cakupan kelompok dan asrama akun juga harus sesuai dengan jadwal (keputusan 4 Desember 2026). Detail kesehatan UKS tetap memerlukan hak khusus.
 
 **Transisi:** backend dan kontrak V0f serta migrasi pratinjau sudah diterapkan; frontend V0f telah diimplementasikan dan pengguna mengonfirmasi hasilnya sesuai. [Rencana dan penerimaan V0f](access-scope-transition.md) menjadi acuan sebelum perubahan.
 
@@ -79,3 +79,15 @@ Pengguna menetapkan bahwa perubahan fan, mata pelajaran, dan SKS yang digunakan 
 ### Versi SKS legacy bermasalah V0c (3 Desember 2026)
 
 Pengguna menetapkan SKS legacy dengan interval terbalik atau zona sumber yang tidak diketahui ditahan untuk rekonsiliasi sebelum pembuatan versi terkait. Jangan memperbaiki atau menafsirkan tanggal historis secara otomatis.
+
+### Akses pengajar dan penggantian jadwal V0d (4 Desember 2026)
+
+Pengajar utama dan pengganti hanya boleh melihat jadwal terkait ketika relasi jadwal/pasangan berlaku serta cakupan kelompok dan asrama akun sesuai. Jika jadwal baru bentrok dengan jadwal kelas atau pengajar, tampilkan peringatan terlebih dahulu; setelah petugas mengonfirmasi, seluruh jadwal yang bentrok diakhiri dan jadwal baru berlaku, dengan riwayat tetap tersimpan. Perubahan harus atomik dan konflik diperiksa ulang pada saat konfirmasi. Detail penanganan bentrok data legacy yang sudah ada dan pasangan tanpa data tetap belum diputuskan.
+
+Jika jam slot diubah, seluruh jadwal aktif yang menggunakan slot tersebut mengikuti jam baru, sedangkan riwayat jadwal lama tetap menggunakan jam sebelumnya. Perubahan tersebut tetap harus memeriksa bentrok dan mempertahankan audit serta riwayat.
+
+Penonaktifan pengajar ditolak selama masih ada jadwal aktif atau penugasan wali kelas aktif; alihkan atau akhiri keduanya terlebih dahulu. Penonaktifan pengajar tidak otomatis menonaktifkan akun login.
+
+### Waktu jadwal legacy V0d (4 Desember 2026)
+
+Pengguna menetapkan seluruh nilai awal dan akhir jadwal legacy tanpa zona diperlakukan sebagai UTC. Keputusan ini khusus jadwal, tidak berlaku otomatis untuk riwayat santri atau SKS. Simpan nilai sumber dan ID legacy, tandai `LEGACY_UTC`, tampilkan dengan akhiran `Z`, dan jangan memperbaiki interval terbalik secara otomatis. Status aktif tidak membuktikan jadwal berlaku pada suatu waktu.

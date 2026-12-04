@@ -1,0 +1,13 @@
+# V0d — analisis awal legacy
+
+Status: analisis statis awal, backend dan snapshot pengajar serta jadwal tersedia di pratinjau lokal; frontend belum selesai. Tidak ada konversi atau impor data dilakukan hanya dengan dokumen ini.
+
+- `prisma/schema.prisma` menyimpan satu `Teacher` per `User`, relasi `TeacherDormitory`, dan pasangan pengganti nullable yang unik. Relasi penugasan mengajar bukan grant akses akun. Identitas target memakai UUID baru dan `legacy_id` sebagai acuan; akun yang belum dapat dipetakan harus ditahan, bukan ditebak.
+- `Class.teacher` merupakan teks, sedangkan `teacherId` opsional dan unik. Pada snapshot yang didokumentasikan, 100 kelas memiliki `teacherId` kosong. Pertahankan teks sumber; jangan menyimpulkan wali kelas dari kesamaan nama.
+- Formulir aktif [`schedule-form-dialog.tsx`](../../src/features/data/dormitory/components/schedule-form-dialog.tsx) memakai nilai FullCalendar: 0 Ahad hingga 6 Sabtu. [`substitution/service.ts`](../../src/features/dormitory/substitution/service.ts) menggunakan weekday ISO 1–7. Komentar pada schema menyebut 1–7, sehingga bukan bukti tunggal nilai sumber. Simpan nilai sumber dan periksa konsumen serta tanggal historis sebelum menentukan transformasi; jangan menggeser hari tanpa bukti.
+- [`dormitory.service.ts`](../../src/features/data/dormitory/dormitory.service.ts) memeriksa irisan waktu pengajar dan kelas serta masa berlaku ketika jadwal dibuat. Pembuatan menetapkan awal ke waktu saat ini; perubahan dan takeover mempunyai efek pada versi lama. Aturan baru, termasuk batas interval dan transaksi paralel, perlu ditentukan dan diuji terpisah.
+- Snapshot audit sebelumnya mencatat 314 pengajar dan 1.232 jadwal; 230 pengajar aktif belum memiliki pengganti tetap. Tidak boleh membuat pasangan fiktif. Data arsip, jadwal bentrok, interval terbalik dan akun ambigu perlu rekonsiliasi sebelum migrasi final.
+- Pemeriksaan agregat pada salinan backup terisolasi: 23 slot valid, tidak ada nomor slot ganda per asrama, seluruh 1.232 hari jadwal berada pada 0–6, 3 rentang jadwal terbalik, tidak ada ketidakcocokan asrama kelas/slot atau fan kelas/mata pelajaran. Hasil ini terbatas pada snapshot tersebut.
+- Jadwal dan hasil ujian historis perlu ditelaah sebelum pemindahan mata pelajaran antar fan disediakan. SKS bermasalah tetap ditahan sesuai keputusan; jangan mengoreksi tanggal sumber otomatis.
+
+Sebelum impor ke pratinjau, siapkan pemetaan relasi sumber dan UUID yang stabil, uji terisolasi, pemeriksaan replay/drift dan backup/restore; jangan menghapus atau menimpa perubahan pengguna. Pengguna memutuskan tanggal jadwal legacy tanpa zona ditafsirkan UTC; nilai sumber tetap disimpan dan interval terbalik tidak dikoreksi otomatis. Keputusan ini tidak berlaku untuk entitas lain.
