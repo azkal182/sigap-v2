@@ -76,5 +76,5 @@ live=0
 for _ in $(seq 1 60); do if curl -fsS "http://127.0.0.1:$port/health/live" -o /dev/null 2>/dev/null; then live=1; break; fi; if ! kill -0 "$pid" 2>/dev/null; then cat "$work/log" >&2; exit 1; fi; sleep 1; done
 [ "$live" = 1 ]
 verifier=${SIGAP_RUNTIME_VERIFIER:-verify-v0c-runtime.mjs}
-case "$verifier" in verify-v0c-runtime.mjs|verify-v0d-runtime.mjs) ;; *) printf 'Unknown runtime verifier.\n' >&2; exit 1 ;; esac
+case "$verifier" in verify-v0c-runtime.mjs|verify-v0d-runtime.mjs|verify-v1-history-runtime.mjs|verify-v1-submit-runtime.mjs|verify-v1-shadow-runtime.mjs) ;; *) printf 'Unknown runtime verifier.\n' >&2; exit 1 ;; esac
 node "$root/openapi/$verifier" "http://127.0.0.1:$port" "$cid"

@@ -246,6 +246,52 @@ pub async fn history(
     )
 }
 
+/// Read-only legacy attendance records; health notes are deliberately omitted.
+pub async fn attendance_history(
+    State(state): State<AppState>,
+    Extension(id): Extension<RequestId>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<HistoryQuery>, QueryRejection>,
+) -> Response {
+    let user = match authorize(&state, &headers, &id, "student.attendance_history").await {
+        Ok(user) => user,
+        Err(response) => return *response,
+    };
+    let Ok(Path(student)) = path else {
+        return invalid(&id);
+    };
+    let Some(q) = query.ok().and_then(|Query(q)| q.validate()) else {
+        return error(
+            StatusCode::BAD_REQUEST,
+            &id,
+            "INVALID_QUERY",
+            "Parameter tidak valid.",
+        );
+    };
+    match super::application::student_attendance_history(
+        &state.student_repository,
+        user,
+        request_uuid(&id),
+        student,
+        &q,
+    )
+    .await
+    {
+        Ok((rows, total)) => result(
+            StatusCode::OK,
+            json!({"data":rows,"meta":{"requestId":id.0,"pagination":{"page":q.page,"limit":q.limit,"total":total,"totalPages":total/q.limit+i64::from(total%q.limit!=0)}}}),
+        ),
+        Err(super::application::ReadFailure::NotFound) => error(
+            StatusCode::NOT_FOUND,
+            &id,
+            "NOT_FOUND",
+            "Data tidak ditemukan.",
+        ),
+        Err(_) => unavailable(&id),
+    }
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MemberSearch {

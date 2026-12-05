@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { useLocation, useParams } from 'react-router'
 import { useMyAccess } from '@/features/access'
+import {
+  StudentAttendanceHistoryPanel,
+  useStudentAttendanceHistory,
+} from '@/features/attendance'
 import { useAuthSession } from '@/features/auth'
 import { StudentActionsPanel } from '../components/StudentActionsPanel'
 import { StudentDetailPanel } from '../components/StudentDetailPanel'
@@ -44,6 +48,12 @@ export function StudentDetailPage() {
   const detailReady = detail.status === 'ready' && detail.student !== null
 
   const history = useStudentHistory(id, detailReady, 25, handleUnauthenticated)
+  const attendanceHistory = useStudentAttendanceHistory(
+    id,
+    detailReady,
+    25,
+    handleUnauthenticated,
+  )
 
   const placementOptions = useStudentPlacementOptions(
     detailReady && canEditStudent,
@@ -110,6 +120,20 @@ export function StudentDetailPage() {
           errorMessage={history.errorMessage}
           onPageChange={history.setPage}
           onRetry={history.retry}
+        />
+      )}
+
+      {detailReady && (
+        <StudentAttendanceHistoryPanel
+          status={attendanceHistory.status}
+          items={attendanceHistory.items}
+          pagination={attendanceHistory.pagination}
+          page={attendanceHistory.page}
+          requestId={attendanceHistory.requestId}
+          errorCode={attendanceHistory.errorCode}
+          errorMessage={attendanceHistory.errorMessage}
+          onPageChange={attendanceHistory.setPage}
+          onRetry={attendanceHistory.retry}
         />
       )}
     </div>

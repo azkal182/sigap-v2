@@ -122,6 +122,70 @@ pub async fn history(
     Ok((rows, total))
 }
 
+pub async fn attendance_history(
+    pool: &PgPool,
+    user: Uuid,
+    student: Uuid,
+    q: &ValidatedQuery,
+) -> Result<(Vec<Value>, i64), sqlx::Error> {
+    let events = format!(
+        r#"WITH events AS (
+      SELECT a.id,a.source_date_key AS date_key,json_build_object(
+        'id',a.id,'scheduleId',v.id,'classId',c.id,'className',c.name,
+        'dormitoryId',d.id,'dormitoryName',d.name,'subjectName',subject.name,
+        'slotNumber',sl.slot_number,'dateKey',a.source_date_key,'status',a.status,
+        'autoFromPermit',a.auto_from_permit,'revision',a.revision,
+        'sourceStatus',(SELECT p.source_values->>'status' FROM academic_legacy_attendance_import_snapshots p WHERE p.source_type='student_attendance' AND p.legacy_id=a.legacy_id),
+        'needsReconciliation',EXISTS(SELECT 1 FROM academic_legacy_attendance_records other
+          JOIN academic_schedule_versions ov ON ov.id=other.schedule_id
+          JOIN academic_schedule_slots os ON os.id=ov.slot_id
+          WHERE other.id<>a.id AND other.student_id=a.student_id AND other.source_date_key=a.source_date_key
+            AND ov.class_id=v.class_id AND os.slot_number=sl.slot_number)) AS item
+      FROM academic_legacy_attendance_records a
+      JOIN academic_students s ON s.id=a.student_id JOIN identity_users u ON u.id=$1
+      JOIN academic_schedule_versions v ON v.id=a.schedule_id JOIN academic_classes c ON c.id=v.class_id
+      JOIN academic_dormitories d ON d.id=c.dormitory_id JOIN academic_schedule_slots sl ON sl.id=v.slot_id
+      JOIN academic_subjects subject ON subject.id=v.subject_id
+      WHERE s.id=$2 AND {SCOPE} AND d.group_scope=s.group_scope
+        AND d.id IN (SELECT dormitory_id FROM access_effective_dormitories(u.id))
+      UNION ALL
+      SELECT r.id,to_char(a.attendance_date,'YYYY-MM-DD') AS date_key,json_build_object(
+        'id',r.id,'scheduleId',v.id,'classId',c.id,'className',c.name,
+        'dormitoryId',d.id,'dormitoryName',d.name,'subjectName',subject.name,
+        'slotNumber',a.slot_number,'dateKey',to_char(a.attendance_date,'YYYY-MM-DD'),'status',r.status,
+        'autoFromPermit',false,'revision',r.revision,'sourceStatus',NULL,'needsReconciliation',false) AS item
+      FROM academic_attendance_records r JOIN academic_attendance_sessions a ON a.id=r.session_id
+      JOIN academic_students s ON s.id=r.student_id JOIN identity_users u ON u.id=$1
+      JOIN academic_schedule_versions v ON v.id=a.schedule_id JOIN academic_classes c ON c.id=a.class_id
+      JOIN academic_dormitories d ON d.id=c.dormitory_id JOIN academic_subjects subject ON subject.id=v.subject_id
+      WHERE s.id=$2 AND {SCOPE} AND d.group_scope=s.group_scope
+        AND d.id IN (SELECT dormitory_id FROM access_effective_dormitories(u.id))
+    )"#
+    );
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .execute(&mut *tx)
+        .await?;
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "{events} SELECT count(*) FROM events"
+    )))
+    .bind(user)
+    .bind(student)
+    .fetch_one(&mut *tx)
+    .await?;
+    let rows: Vec<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "{events} SELECT item FROM events ORDER BY date_key DESC,id LIMIT $3 OFFSET $4"
+    )))
+    .bind(user)
+    .bind(student)
+    .bind(q.limit)
+    .bind(q.offset)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok((rows, total))
+}
+
 pub async fn member_search_groups(
     pool: &PgPool,
     user: Uuid,
@@ -431,6 +495,16 @@ impl super::application::Repository for PgRepository {
         q: &ValidatedQuery,
     ) -> Result<(Vec<Value>, i64), super::application::RepositoryError> {
         history(&self.pool, a, s, q).await.map_err(repo_error)
+    }
+    async fn attendance_history(
+        &self,
+        a: Uuid,
+        s: Uuid,
+        q: &ValidatedQuery,
+    ) -> Result<(Vec<Value>, i64), super::application::RepositoryError> {
+        attendance_history(&self.pool, a, s, q)
+            .await
+            .map_err(repo_error)
     }
     async fn member_search_groups(
         &self,

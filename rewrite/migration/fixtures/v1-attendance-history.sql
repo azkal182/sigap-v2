@@ -1,0 +1,18 @@
+INSERT INTO identity_users(id,username,display_name,password_hash) VALUES ('00000000-0000-4000-8000-000000000001','synthetic','Synthetic','x');
+INSERT INTO academic_dormitories(id,name,group_scope) VALUES ('00000000-0000-4000-8000-000000000002','Synthetic','PUTRA');
+INSERT INTO academic_tracks(id,name) VALUES ('00000000-0000-4000-8000-000000000003','Synthetic');
+INSERT INTO academic_classes(id,name,dormitory_id,track_id) VALUES ('00000000-0000-4000-8000-000000000004','Synthetic','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003');
+INSERT INTO academic_students(id,legacy_id,nis,name,group_scope,status,dormitory_id) VALUES ('00000000-0000-4000-8000-000000000005','student-1','synthetic-1','Synthetic','PUTRA','ACTIVE','00000000-0000-4000-8000-000000000002');
+INSERT INTO academic_subjects(id,track_id,name) VALUES ('00000000-0000-4000-8000-000000000006','00000000-0000-4000-8000-000000000003','Synthetic');
+INSERT INTO academic_teachers(id,legacy_id,user_id,name) VALUES ('00000000-0000-4000-8000-000000000007','teacher-1','00000000-0000-4000-8000-000000000001','Synthetic');
+INSERT INTO academic_schedule_slots(id,dormitory_id,slot_number,start_time,end_time) VALUES ('00000000-0000-4000-8000-000000000008','00000000-0000-4000-8000-000000000002',1,'08:00','09:00');
+INSERT INTO academic_schedule_versions(id,legacy_id,class_id,subject_id,teacher_id,slot_id,day_of_week,active,valid_from,time_basis) VALUES ('00000000-0000-4000-8000-000000000009','schedule-1','00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000006','00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000008',1,true,'2020-01-01','LEGACY_UTC');
+INSERT INTO academic_schedule_versions(id,legacy_id,class_id,subject_id,teacher_id,slot_id,day_of_week,active,valid_from,time_basis) VALUES ('00000000-0000-4000-8000-000000000010','schedule-2','00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000006','00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000008',1,false,'2020-01-01','LEGACY_UTC');
+CREATE SCHEMA legacy_v1;
+CREATE TABLE legacy_v1."Absence" (id text,"studentId" text,"scheduleId" text,"filledByTeacherId" text,date timestamp,"absentDate" text,status text,"autoFromPermit" boolean,note text,"createdAt" timestamp,"updatedAt" timestamp);
+CREATE TABLE legacy_v1."TeacherAbsence" (id text,"teacherId" text,"scheduleId" text,date timestamp,"dateKey" text,status text,note text,"createdAt" timestamp,"updatedAt" timestamp);
+INSERT INTO legacy_v1."Absence" VALUES ('absence-1','student-1','schedule-1','teacher-1','2020-01-01','2020-01-01','PRESENT',false,NULL,'2020-01-01','2020-01-01'),('absence-2','student-1','schedule-2',NULL,'2020-01-01','2020-01-01','ABSENT',false,NULL,'2020-01-01','2020-01-01');
+INSERT INTO legacy_v1."TeacherAbsence" VALUES ('teacher-absence-1','teacher-1','schedule-1','2020-01-01','2020-01-01','PRESENT',NULL,'2020-01-01','2020-01-01');
+UPDATE identity_users SET legacy_id='user-1' WHERE id='00000000-0000-4000-8000-000000000001';
+CREATE TABLE legacy_v1."Permit" (id text PRIMARY KEY,"studentId" text,"createdByUserId" text,"startDate" timestamp,"endDate" timestamp,"allowedSlots" integer[],"permitSTatus" text,reason text,"createdAt" timestamp,"updatedAt" timestamp);
+INSERT INTO legacy_v1."Permit" VALUES ('permit-1','student-1','user-1','2020-01-01',NULL,ARRAY[]::integer[],'SICK','synthetic','2020-01-01','2020-01-01');

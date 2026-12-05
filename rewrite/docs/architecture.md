@@ -65,6 +65,8 @@ V0d memakai variasi batas transaksi yang lebih sempit dari butir 3: application 
 
 Untuk variasi ini, operasi harus menyediakan tes perubahan hak/cakupan, konfirmasi usang, konkurensi dan rollback ketika audit gagal sesuai risiko; keputusan domain murni tidak boleh diduplikasi dalam query atau handler. Struktur `teaching/transport/` dipisah menurut pengajar, jadwal/slot dan wali kelas; `teaching/infrastructure.rs` mengimplementasikan port database dan saat ini masih besar, sehingga pemecahan adapter lebih lanjut adalah pekerjaan pemeliharaan, bukan alasan menambah bypass ke domain lain.
 
+V1 menggunakan pola satu unit kerja PostgreSQL yang sama untuk transaksi pengisian dan koreksi absensi: validasi input dan port ada di application, sementara adapter mengunci sesi, permission, scope, roster, klaim, perubahan dan audit dalam satu transaksi. Aturan set roster dan status berada di domain. Pola ini masih **dalam pengerjaan**; rollback ketika audit gagal telah lulus uji sintetis; review aturan tanggal lintas versi serta kelengkapan shadow dan akses historis tetap diperlukan sebelum V1 dinyatakan selesai. Adapter tidak boleh memanggil jaringan atau membuat commit terpisah untuk tiap santri.
+
 ### Pembuatan modul
 
 Telusuri alur legacy dan keputusan → tulis skenario, actor, scope dan invariant → tetapkan model/mapping data dan transaksi → desain kontrak API → implementasikan use case dan adapter → hubungkan UI → uji migrasi/otorisasi/concurrency yang relevan → tambahkan observability dan audit → perbarui status. Urutan dapat diiterasi, tetapi setiap slice selesai harus memenuhi seluruh penerimaan [backlog](../BACKLOG.md). Detail yang belum diputuskan tidak diubah menjadi aturan fiktif.

@@ -761,6 +761,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/correction-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar record operasional dan legacy pada kelas dan tanggal untuk petugas berhak attendance:correct. */
+        get: operations["listAttendanceCorrectionRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/records/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Koreksi status berizin dan berscope dengan revisi sebagai pemeriksaan perubahan bersamaan; catatan tetap dipertahankan. */
+        patch: operations["correctAttendance"];
+        trace?: never;
+    };
+    "/api/v1/attendance/monitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pantau jadwal hari ini pada cakupan pengguna dengan permission attendance:monitor. */
+        get: operations["monitorAttendance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pratinjau roster jadwal hari ini di Jakarta; tanpa menyimpan absensi. Default izin legacy yang aktif mengikuti slot; UKS dan keamanan belum tersedia. */
+        get: operations["previewAttendance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Absensi hari ini di Jakarta untuk jadwal utama atau pengganti; satu pengisi pertama per pelaksanaan dan seluruh santri wajib dipilih. Kunci idempotensi harus dipakai ulang untuk permintaan identik. */
+        post: operations["submitAttendance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{id}/attendance-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Riwayat absensi legacy dan baru pada cakupan santri dan asrama peristiwa; catatan legacy ganda ditandai, catatan bebas tidak ditampilkan. */
+        get: operations["listStudentAttendanceHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/{id}/history": {
         parameters: {
             query?: never;
@@ -1081,6 +1183,121 @@ export interface components {
                 }[];
             };
             meta: components["schemas"]["Meta"];
+        };
+        AttendanceCorrectionListResponse: {
+            data: {
+                /** Format: uuid */
+                recordId: string;
+                /** Format: uuid */
+                studentId: string;
+                name: string;
+                /** @enum {string} */
+                status: "PRESENT" | "SICK" | "PERMIT" | "ABSENT";
+                revision: number;
+                /** Format: uuid */
+                sessionId: string | null;
+                /** @enum {string} */
+                source: "CURRENT" | "LEGACY";
+                needsReconciliation: boolean;
+                /** Format: uuid */
+                scheduleId: string;
+                slotNumber: number;
+            }[];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
+        AttendanceMonitorResponse: {
+            data: {
+                /** Format: uuid */
+                scheduleId: string;
+                /** Format: uuid */
+                classId: string;
+                className: string;
+                /** Format: uuid */
+                dormitoryId: string;
+                dormitoryName: string;
+                subjectName: string;
+                teacherName: string;
+                slotNumber: number;
+                /** @enum {string} */
+                state: "OPEN" | "SAVED" | "NEEDS_RECONCILIATION";
+            }[];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
+        AttendancePreviewResponse: {
+            data: {
+                /** Format: uuid */
+                scheduleId: string;
+                /** Format: date */
+                date: string;
+                alreadySubmitted: boolean;
+                records: {
+                    /** Format: uuid */
+                    recordId: string | null;
+                    /** Format: uuid */
+                    studentId: string;
+                    name: string;
+                    /** @enum {string|null} */
+                    status: "PRESENT" | "SICK" | "PERMIT" | "ABSENT" | null;
+                    revision: number | null;
+                    /** @enum {string|null} */
+                    defaultSource: "LEGACY_PERMIT" | null;
+                    permitConflict: boolean;
+                }[];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        LegacyAttendanceHistoryListResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                scheduleId: string;
+                /** Format: uuid */
+                classId: string;
+                className: string;
+                /** Format: uuid */
+                dormitoryId: string;
+                dormitoryName: string;
+                subjectName: string;
+                slotNumber: number;
+                /** @description Kunci tanggal sumber legacy tanpa asumsi zona. */
+                dateKey: string;
+                /** @enum {string} */
+                status: "PRESENT" | "SICK" | "PERMIT" | "ABSENT";
+                /** @enum {string|null} */
+                sourceStatus: "PRESENT" | "SICK" | "PERMIT" | "ABSENT" | null;
+                revision: number;
+                autoFromPermit: boolean;
+                needsReconciliation: boolean;
+            }[];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
         };
         StudentHistoryEvent: {
             /** Format: uuid */
@@ -3783,6 +4000,225 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listAttendanceCorrectionRecords: {
+        parameters: {
+            query: {
+                classId: string;
+                date: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Record yang dapat dikoreksi. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCorrectionListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    correctAttendance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedRevision: number;
+                    /** @enum {string} */
+                    status: "PRESENT" | "SICK" | "PERMIT" | "ABSENT";
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Koreksi dan audit tersimpan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    monitorAttendance: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status jadwal hari ini. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMonitorResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    previewAttendance: {
+        parameters: {
+            query: {
+                scheduleId: string;
+                date: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Roster dan status tersimpan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendancePreviewResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    submitAttendance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    scheduleId: string;
+                    /** Format: date */
+                    date: string;
+                    /** Format: uuid */
+                    idempotencyKey: string;
+                    records: {
+                        /** Format: uuid */
+                        studentId: string;
+                        /** @enum {string} */
+                        status: "PRESENT" | "SICK" | "PERMIT" | "ABSENT";
+                        note?: string | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Permintaan identik yang telah tersimpan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            /** @description Absensi dan status pengajar tersimpan. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listStudentAttendanceHistory: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catatan historis individual yang dapat diakses. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegacyAttendanceHistoryListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["Unavailable"];
         };
     };

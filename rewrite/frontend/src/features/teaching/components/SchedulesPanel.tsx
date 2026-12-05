@@ -6,6 +6,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   Clock,
   Info,
   Loader2,
@@ -22,7 +23,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   Card,
   CardAction,
@@ -101,6 +102,7 @@ export interface SchedulesPanelProps {
   canCreateSchedule: boolean
   canEditSchedule: boolean
   canCloseSchedule: boolean
+  canViewAttendance?: boolean
   onPageChange: (page: number) => void
   onApplyFilters: (filters: ScheduleFiltersState) => void
   onResetFilters: () => void
@@ -198,6 +200,7 @@ export function SchedulesPanel({
   canCreateSchedule,
   canEditSchedule,
   canCloseSchedule,
+  canViewAttendance = false,
   onPageChange,
   onApplyFilters,
   onResetFilters,
@@ -1743,39 +1746,67 @@ export function SchedulesPanel({
                         </div>
                       </div>
 
-                      {item.active && (canEditSchedule || canCloseSchedule) && (
-                        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                          {canEditSchedule && (
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="outline"
-                              disabled={isMutating}
-                              onClick={() => openReplaceForm(item)}
-                            >
-                              <Repeat2 aria-hidden="true" size={12} />
-                              Ganti Jadwal
-                            </Button>
-                          )}
-                          {canCloseSchedule && (
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="outline"
-                              disabled={isMutating}
-                              onClick={() => {
-                                setFeedback(null)
-                                setShowForm(false)
-                                setPendingConflicts(null)
-                                setClosingSchedule(item)
-                              }}
-                            >
-                              <Archive aria-hidden="true" size={12} />
-                              Akhiri
-                            </Button>
-                          )}
-                        </div>
-                      )}
+                      {item.active &&
+                        (canViewAttendance ||
+                          canEditSchedule ||
+                          canCloseSchedule) && (
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                            {canViewAttendance && (
+                              <Link
+                                to={`/attendance/take/${item.id}`}
+                                state={{
+                                  scheduleContext: {
+                                    classId: item.classId,
+                                    className: item.className,
+                                    dormitoryId: item.dormitoryId,
+                                    dormitoryName: item.dormitoryName,
+                                    subjectName: item.subjectName,
+                                    teacherName: item.teacherName,
+                                    slotNumber: item.slotNumber,
+                                    startTime: item.startTime,
+                                    endTime: item.endTime,
+                                  },
+                                }}
+                                className={buttonVariants({
+                                  size: 'xs',
+                                  variant: 'default',
+                                })}
+                              >
+                                <ClipboardCheck aria-hidden="true" size={12} />
+                                Isi Absensi
+                              </Link>
+                            )}
+                            {canEditSchedule && (
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                disabled={isMutating}
+                                onClick={() => openReplaceForm(item)}
+                              >
+                                <Repeat2 aria-hidden="true" size={12} />
+                                Ganti Jadwal
+                              </Button>
+                            )}
+                            {canCloseSchedule && (
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                disabled={isMutating}
+                                onClick={() => {
+                                  setFeedback(null)
+                                  setShowForm(false)
+                                  setPendingConflicts(null)
+                                  setClosingSchedule(item)
+                                }}
+                              >
+                                <Archive aria-hidden="true" size={12} />
+                                Akhiri
+                              </Button>
+                            )}
+                          </div>
+                        )}
                     </div>
                   </li>
                 )

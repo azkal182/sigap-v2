@@ -91,3 +91,15 @@ Penonaktifan pengajar ditolak selama masih ada jadwal aktif atau penugasan wali 
 ### Waktu jadwal legacy V0d (4 Desember 2026)
 
 Pengguna menetapkan seluruh nilai awal dan akhir jadwal legacy tanpa zona diperlakukan sebagai UTC. Keputusan ini khusus jadwal, tidak berlaku otomatis untuk riwayat santri atau SKS. Simpan nilai sumber dan ID legacy, tandai `LEGACY_UTC`, tampilkan dengan akhiran `Z`, dan jangan memperbaiki interval terbalik secara otomatis. Status aktif tidak membuktikan jadwal berlaku pada suatu waktu.
+
+### Absensi V1 (5 Desember 2026)
+
+Pengguna menetapkan bahwa koreksi absensi tersimpan hanya boleh dilakukan petugas dengan permission khusus dan cakupan yang sesuai. Saat membuka absensi, santri yang tidak memiliki izin belum mempunyai pilihan status; pengajar harus memilih status setiap santri sebelum menyimpan. Pilihan awal izin UKS/keamanan tetap dapat diubah sebelum penyimpanan. Untuk sembilan kelompok absensi legacy ganda lintas versi jadwal, seluruh catatan ditampilkan sebagai riwayat dan ditandai untuk rekonsiliasi; tidak ada pemenang yang dipilih atau catatan yang dihapus otomatis.
+
+### Tanggal pengisian absensi V1 (5 Desember 2026)
+
+Absensi baru hanya dapat diisi untuk hari ini menurut waktu Asia/Jakarta. Riwayat lama tetap dapat dilihat; koreksi absensi yang sudah tersimpan mengikuti permission koreksi khusus dan cakupan pengguna.
+
+### Waktu izin legacy V1 (5 Desember 2026)
+
+Tanggal mulai dan akhir izin legacy tanpa zona ditafsirkan UTC untuk menentukan pilihan awal absensi. Pertahankan nilai sumber dan jangan menafsirkan akhir izin sebagai bukti kepulangan fisik atau kunjungan UKS. Alasan izin tidak ditampilkan kepada pengajar.

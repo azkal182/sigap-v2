@@ -210,6 +210,12 @@ pub trait Repository {
         student: Uuid,
         q: &ValidatedQuery,
     ) -> Result<(Vec<serde_json::Value>, i64), RepositoryError>;
+    async fn attendance_history(
+        &self,
+        actor: Uuid,
+        student: Uuid,
+        q: &ValidatedQuery,
+    ) -> Result<(Vec<serde_json::Value>, i64), RepositoryError>;
     async fn member_search_groups(
         &self,
         actor: Uuid,
@@ -306,6 +312,38 @@ pub async fn student_history(
     repo.audit(Some(actor), request, "student.history", "allowed")
         .await
         .map_err(|_| ReadFailure::Unavailable)?;
+    Ok(page)
+}
+pub async fn student_attendance_history(
+    repo: &impl Repository,
+    actor: Uuid,
+    request: Uuid,
+    student: Uuid,
+    q: &ValidatedQuery,
+) -> Result<(Vec<serde_json::Value>, i64), ReadFailure> {
+    if repo
+        .detail(actor, student)
+        .await
+        .map_err(|_| ReadFailure::Unavailable)?
+        .is_none()
+    {
+        repo.audit(Some(actor), request, "student.attendance_history", "denied")
+            .await
+            .map_err(|_| ReadFailure::Unavailable)?;
+        return Err(ReadFailure::NotFound);
+    }
+    let page = repo
+        .attendance_history(actor, student, q)
+        .await
+        .map_err(|_| ReadFailure::Unavailable)?;
+    repo.audit(
+        Some(actor),
+        request,
+        "student.attendance_history",
+        "allowed",
+    )
+    .await
+    .map_err(|_| ReadFailure::Unavailable)?;
     Ok(page)
 }
 pub async fn placement_choices(

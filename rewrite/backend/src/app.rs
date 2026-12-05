@@ -12,6 +12,7 @@ use crate::{
 pub struct AppState {
     pub pool: PgPool,
     pub(crate) academic_structure_repository: crate::modules::academic_structure::PgRepository,
+    pub(crate) attendance_repository: crate::modules::attendance::PgRepository,
     pub(crate) teaching_repository: crate::modules::teaching::PgRepository,
     pub(crate) student_repository: crate::modules::student::PgRepository,
     pub(crate) admin_repository: crate::modules::identity::admin::PgRepository,
@@ -25,6 +26,30 @@ pub struct AppState {
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        .route(
+            "/api/v1/attendance/correction-records",
+            get(crate::modules::attendance::transport::correction_list),
+        )
+        .route(
+            "/api/v1/attendance/monitor",
+            get(crate::modules::attendance::transport::monitor),
+        )
+        .route(
+            "/api/v1/attendance/records/{id}",
+            axum::routing::patch(crate::modules::attendance::transport::correct),
+        )
+        .route(
+            "/api/v1/attendance/preview",
+            get(crate::modules::attendance::transport::preview),
+        )
+        .route(
+            "/api/v1/attendance",
+            axum::routing::post(crate::modules::attendance::transport::submit),
+        )
+        .route(
+            "/api/v1/students/{id}/attendance-history",
+            get(crate::modules::student::transport::attendance_history),
+        )
         .route(
             "/api/v1/schedules/reconciliation",
             get(crate::modules::teaching::transport::schedule_reconciliation),
@@ -325,6 +350,7 @@ mod tests {
             .connect_lazy("postgres://test:test@127.0.0.1:1/test")
             .expect("synthetic URL");
         router(AppState {
+            attendance_repository: crate::modules::attendance::PgRepository { pool: pool.clone() },
             teaching_repository: crate::modules::teaching::PgRepository { pool: pool.clone() },
             admin_repository: crate::modules::identity::admin::PgRepository { pool: pool.clone() },
             own_access_repository: crate::modules::access::PgOwnAccess { pool: pool.clone() },

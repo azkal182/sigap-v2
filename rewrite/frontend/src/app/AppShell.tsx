@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   BookOpenCheck,
-  CalendarClock,
   CalendarDays,
+  ClipboardCheck,
   Clock,
+  Edit3,
+  Eye,
   GraduationCap,
   HeartPulse,
   KeyRound,
@@ -65,11 +67,6 @@ interface AdminNavItem {
 }
 
 const UPCOMING_MODULE_ITEMS = [
-  {
-    title: 'Absensi Santri & Guru',
-    slice: 'V1',
-    icon: CalendarClock,
-  },
   {
     title: 'Keamanan Pondok',
     slice: 'V3',
@@ -208,6 +205,38 @@ export function AppShell() {
     })
   }
 
+  const visibleAttendanceItems: OperationalNavItem[] = []
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' && access.hasPermission('attendance', 'view'))
+  ) {
+    visibleAttendanceItems.push({
+      title: 'Isi Absensi',
+      path: '/attendance',
+      icon: ClipboardCheck,
+    })
+  }
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' && access.hasPermission('attendance', 'correct'))
+  ) {
+    visibleAttendanceItems.push({
+      title: 'Koreksi Absensi',
+      path: '/attendance/corrections',
+      icon: Edit3,
+    })
+  }
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' && access.hasPermission('attendance', 'monitor'))
+  ) {
+    visibleAttendanceItems.push({
+      title: 'Monitoring Absensi',
+      path: '/attendance/monitor',
+      icon: Eye,
+    })
+  }
+
   const visibleAdminItems: AdminNavItem[] = []
   if (access.status === 'error') {
     visibleAdminItems.push(
@@ -328,6 +357,37 @@ export function AppShell() {
                       const isActive =
                         item.path === '/teaching/schedules'
                           ? location.pathname === '/teaching/schedules'
+                          : location.pathname === item.path ||
+                            location.pathname.startsWith(`${item.path}/`)
+                      return (
+                        <SidebarMenuItem key={item.path}>
+                          <SidebarMenuButton
+                            isActive={isActive}
+                            tooltip={item.title}
+                            render={<Link to={item.path} />}
+                          >
+                            <Icon aria-hidden="true" />
+                            <span>{item.title}</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            )}
+
+            {visibleAttendanceItems.length > 0 && (
+              <SidebarGroup>
+                <SidebarGroupLabel>Absensi</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {visibleAttendanceItems.map((item) => {
+                      const Icon = item.icon
+                      const isActive =
+                        item.path === '/attendance'
+                          ? location.pathname === '/attendance' ||
+                            location.pathname.startsWith('/attendance/take/')
                           : location.pathname === item.path ||
                             location.pathname.startsWith(`${item.path}/`)
                       return (

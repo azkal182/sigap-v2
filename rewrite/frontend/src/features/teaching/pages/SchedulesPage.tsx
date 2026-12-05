@@ -37,6 +37,8 @@ export function SchedulesPage() {
   const canCloseSchedule =
     access.status === 'ready' &&
     access.hasAnyPermission(SCHEDULE_CLOSE_PERMISSIONS)
+  const canViewAttendance =
+    access.status === 'ready' && access.hasPermission('attendance', 'view')
 
   const canViewReconciliation =
     access.status === 'ready' &&
@@ -109,6 +111,7 @@ export function SchedulesPage() {
         canCreateSchedule={canCreateSchedule}
         canEditSchedule={canEditSchedule}
         canCloseSchedule={canCloseSchedule}
+        canViewAttendance={canViewAttendance}
         onPageChange={list.setPage}
         onApplyFilters={list.applyFilters}
         onResetFilters={list.resetFilters}

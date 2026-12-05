@@ -22,6 +22,8 @@ Mulai setiap sesi dengan [STATUS](STATUS.md), [BACKLOG](BACKLOG.md), [keputusan]
 | Autentikasi A0 backend dan batas uji | [a0-backend.md](docs/a0-backend.md) |
 | Administrasi V0a backend dan serah terima frontend | [v0a-backend.md](docs/v0a-backend.md) |
 | Struktur akademik V0c backend dan serah terima frontend | [v0c-backend.md](docs/v0c-backend.md) |
+| Status dan kontrak backend absensi V1 | [v1-backend.md](docs/v1-backend.md) |
+| Analisis legacy absensi V1 | [v1-legacy-analysis.md](docs/v1-legacy-analysis.md) |
 | Analisis awal legacy V0d | [v0d-legacy-analysis.md](docs/v0d-legacy-analysis.md) |
 | Backend V0d dan serah terima frontend | [v0d-backend.md](docs/v0d-backend.md) |
 | Audit V0e backend dan serah terima frontend | [v0e-backend.md](docs/v0e-backend.md) |

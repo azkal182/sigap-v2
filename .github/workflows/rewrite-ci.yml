@@ -44,6 +44,9 @@ jobs:
       - run: bash ../scripts/check-v0b.sh
       - run: bash ../scripts/check-v0c.sh
       - run: bash ../scripts/check-v0d.sh
+      - run: bash ../scripts/check-v1-history-api.sh
+      - run: bash ../scripts/check-v1-submit.sh
+      - run: bash ../scripts/check-v1-shadow.sh
       - run: docker pull postgres:16
       - run: bash ../scripts/check-compose-f0.sh
   frontend:

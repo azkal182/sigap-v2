@@ -74,3 +74,15 @@ Importer aditif `import-v0b-history.sh --test|--local` memakai backup hanya seba
 ## V0d pratinjau lokal (4 Desember 2026)
 
 `import-v0d-teachers.sh --test|--local` memulihkan sumber pada PostgreSQL sementara tanpa jaringan dan menyalin hanya field pengajar, penugasan, slot dan jadwal yang diperlukan ke staging. Uji salinan pratinjau mencakup replay, UUID, edit target, penolakan drift dan rollback gabungan. Mode lokal memverifikasi identitas target, menyimpan backup terlindungi di `rewrite/.local-backups/`, menguji restore, menerapkan migrasi berversi, lalu mengimpor pengajar dan jadwal dalam satu transaksi. Hasil snapshot: 314 pengajar, 260 penugasan, 23 slot, 1.232 jadwal dan 3 rentang terbalik. Nilai timestamp jadwal sumber dipertahankan dan ditandai `LEGACY_UTC` sesuai keputusan pengguna; 3 interval terbalik tidak diperbaiki otomatis. Pasangan pengganti tidak direkayasa. Import bukan sinkronisasi atau cutover.
+
+
+## V1 arsip riwayat pratinjau (5 Desember 2026)
+
+`import-v1-history.sh --test|--local` menyimpan absensi santri dan pengajar satu-baris-per-sumber, termasuk duplikasi lintas versi, dengan UUID baru yang stabil dan snapshot drift. Santri tanpa asrama langsung maupun riwayat tidak dimasukkan. Setelah uji fixture, rehearsal pada salinan terisolasi, backup dan uji restore, pratinjau memuat 46.494 absensi santri dan 13.890 absensi pengajar; nol catatan santri yang dikecualikan. Catatan ini adalah arsip sumber, belum menjadi sesi operasional. API riwayat santri menampilkan catatan dalam cakupan tanpa catatan bebas dan menandai kelompok ganda. Penentuan hasil ganda dan rekonsiliasi operasional tetap tertunda. Impor bukan sinkronisasi atau cutover.
+
+
+Skema operasional V1 (`20261205000002`) diterapkan pada database pratinjau setelah rehearsal serta backup dan uji restore; tidak membuat sesi absensi fiktif. Keempat permission attendance diberikan ke role `Administrator Lokal Penuh` milik akun admin pratinjau yang telah diotorisasi; satu event bootstrap dicatat dengan aktor operator null. Ini tidak memberi hak pada akun atau role produksi.
+
+Migrasi izin legacy pratinjau memuat 1.316 record setelah rehearsal, backup dan restore; tanggal sumber ditafsirkan UTC sesuai keputusan pengguna, dan alasan tidak dikembalikan pada preview absensi. Pemetaan permission baca/isi role PENGAJAR diuji pada clone, lalu diterapkan pada pratinjau dengan backup, uji restore dan audit; tidak memberikan hak koreksi/monitor otomatis.
+
+Uji ulang perbandingan snapshot absensi pada clone terisolasi menghasilkan 46.494 status/note/flag cocok dan 0 berbeda. Ini perbandingan snapshot yang terbatas pada field tersebut, bukan event shadow atau bukti bahwa replay live siap.

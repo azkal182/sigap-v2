@@ -20,6 +20,12 @@ import {
   UserDetailPage,
   UsersPage,
 } from '@/features/access'
+import {
+  AttendanceCorrectionsPage,
+  AttendanceEntryPage,
+  AttendanceMonitorPage,
+  AttendanceTakePage,
+} from '@/features/attendance'
 import { AuditEventDetailPage, AuditEventsPage } from '@/features/audit'
 import {
   AuthSessionProvider,
@@ -71,6 +77,19 @@ export function AppRoutes() {
           <Route
             path="teaching/schedules/reconciliation"
             element={<ScheduleReconciliationPage />}
+          />
+          <Route path="attendance" element={<AttendanceEntryPage />} />
+          <Route
+            path="attendance/take/:scheduleId"
+            element={<AttendanceTakePage />}
+          />
+          <Route
+            path="attendance/corrections"
+            element={<AttendanceCorrectionsPage />}
+          />
+          <Route
+            path="attendance/monitor"
+            element={<AttendanceMonitorPage />}
           />
           <Route path="admin/users" element={<UsersPage />} />
           <Route path="admin/users/new" element={<CreateUserPage />} />
