@@ -145,3 +145,9 @@ Tanggal mulai dan akhir izin legacy tanpa zona ditafsirkan UTC untuk menentukan 
 2. **Ekspor CSV akademik:** `GET /api/v1/exports/students.csv` dan `GET /api/v1/exports/classes.csv` terproteksi sesi, cakupan asrama, sanitasi formula CSV, dan audit.
 3. **Distribusi laporan Telegram & WhatsApp:** dikelola pada `/admin/integrations` (`integration:manage` + cakupan penuh) dengan riwayat pengiriman (`integration_delivery_logs`) dan **mode simulasi (`DRY_RUN`) sebagai default aman** saat gateway eksternal belum dikonfigurasi.
 4. **Data `Recipient` legacy (6 baris):** tidak dimigrasikan ke pratinjau lokal agar nomor WhatsApp nyata tidak pernah terpapar atau terkirim pesan secara tidak sengaja; pengujian lokal memakai penerima sintetis.
+
+### Kemampuan legacy & penyesuaian cakupan V6c (9 Desember 2026)
+
+1. **Pemecahan & pengecualian cakupan:** V6c dipecah berurutan menjadi **V6c-1 (Kepengurusan)** dan **V6c-2 (Survei & Periode)**. **Fitur Dauroh / Upload Video (`DaurohVideo`) dikecualikan dan TIDAK diimplementasikan** pada sistem rewrite atas keputusan eksplisit pengguna (9 Desember 2026).
+2. **Kepengurusan (V6c-1):** berlaku aturan **maksimal 1 jabatan per santri per periode kepengurusan** dan **maksimal 1 Ketua (`CHAIRMAN`) per jenis kepengurusan per periode**, diproteksi constraint database. Seluruh data legacy (`Leadership`, `TermLeadership`, `PositionHistoryLeadership`) dimigrasikan ke `db-rewrite` dengan mempertahankan UUID/referensi sumber.
+3. **Survei & Periode (V6c-2):** satu santri dibatasi **maksimal 1 respons per periode aktif** untuk pengisian baru; halaman pengisian survei tetap dapat diakses publik tanpa login santri (pencarian NIS pada periode aktif tanpa membocorkan data sensitif); statistik rata-rata rating pada field opsional dihitung dari **responden yang mengisi field tersebut**, sambil tetap mempertahankan nilai `avgScore` historis dari respons legacy.

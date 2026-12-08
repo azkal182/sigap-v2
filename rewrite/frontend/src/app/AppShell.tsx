@@ -8,6 +8,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   Clock,
+  Crown,
   Edit3,
   Eye,
   GraduationCap,
@@ -227,6 +228,20 @@ export function AppShell() {
       title: 'Laporan Akademik',
       path: '/reports',
       icon: BarChart3,
+    })
+  }
+
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' &&
+      (access.hasPermission('leadership', 'view') ||
+        access.hasPermission('leadership.list', 'view') ||
+        access.hasPermission('leadership.term', 'view')))
+  ) {
+    visibleTeachingItems.push({
+      title: 'Kepengurusan',
+      path: '/leadership',
+      icon: Crown,
     })
   }
 

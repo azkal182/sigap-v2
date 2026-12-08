@@ -7,6 +7,7 @@ import {
 } from '@/features/attendance'
 import { useAuthSession } from '@/features/auth'
 import { StudentAcademicProgressPanel } from '@/features/exams'
+import { StudentLeadershipHistoryPanel } from '@/features/leadership'
 import { StudentActionsPanel } from '../components/StudentActionsPanel'
 import { StudentDetailPanel } from '../components/StudentDetailPanel'
 import type { StudentMutationFeedback } from '../components/StudentFeedbackAlert'
@@ -139,6 +140,7 @@ export function StudentDetailPage() {
       )}
 
       {detailReady && id && <StudentAcademicProgressPanel studentId={id} />}
+      {detailReady && id && <StudentLeadershipHistoryPanel studentId={id} />}
     </div>
   )
 }

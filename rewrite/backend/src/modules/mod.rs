@@ -6,6 +6,7 @@ pub(crate) mod exam;
 pub(crate) mod health;
 pub(crate) mod identity;
 pub(crate) mod integration;
+pub(crate) mod leadership;
 pub(crate) mod report;
 pub(crate) mod security;
 pub(crate) mod shadow;

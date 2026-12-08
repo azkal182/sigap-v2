@@ -163,6 +163,46 @@ pub fn router(state: AppState) -> Router {
             axum::routing::post(crate::modules::shadow::transport::retry_event),
         )
         .route(
+            "/api/v1/leadership/groups",
+            get(crate::modules::leadership::transport::list_groups),
+        )
+        .route(
+            "/api/v1/leadership/groups",
+            axum::routing::post(crate::modules::leadership::transport::create_group),
+        )
+        .route(
+            "/api/v1/leadership/groups/{id}",
+            axum::routing::patch(crate::modules::leadership::transport::update_group),
+        )
+        .route(
+            "/api/v1/leadership/terms",
+            get(crate::modules::leadership::transport::list_terms),
+        )
+        .route(
+            "/api/v1/leadership/terms",
+            axum::routing::post(crate::modules::leadership::transport::create_term),
+        )
+        .route(
+            "/api/v1/leadership/terms/{id}",
+            axum::routing::patch(crate::modules::leadership::transport::update_term),
+        )
+        .route(
+            "/api/v1/leadership/assignments",
+            get(crate::modules::leadership::transport::list_assignments),
+        )
+        .route(
+            "/api/v1/leadership/assignments",
+            axum::routing::post(crate::modules::leadership::transport::create_assignment),
+        )
+        .route(
+            "/api/v1/leadership/assignments/{id}",
+            axum::routing::delete(crate::modules::leadership::transport::delete_assignment),
+        )
+        .route(
+            "/api/v1/students/{id}/leadership-history",
+            get(crate::modules::leadership::transport::student_leadership_history),
+        )
+        .route(
             "/api/v1/attendance/teachers",
             get(crate::modules::attendance::transport::teacher_list),
         )

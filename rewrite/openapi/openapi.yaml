@@ -2537,6 +2537,196 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/leadership/groups:
+    get:
+      operationId: listLeadershipGroups
+      description: Daftar jenis kepengurusan beserta jumlah penugasan dalam cakupan asrama pengguna.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Daftar jenis kepengurusan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipGroupListResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createLeadershipGroup
+      description: Membuat jenis kepengurusan baru. Memerlukan leadership.list:create.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipGroupInput' } } }
+      responses:
+        '201':
+          description: Jenis kepengurusan dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipGroupResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/leadership/groups/{id}:
+    patch:
+      operationId: updateLeadershipGroup
+      description: Memperbarui nama/deskripsi jenis kepengurusan. Memerlukan leadership.list:update.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipGroupInput' } } }
+      responses:
+        '200':
+          description: Jenis kepengurusan diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipGroupResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/leadership/terms:
+    get:
+      operationId: listLeadershipTerms
+      description: Daftar periode kepengurusan (terpisah dari periode survei).
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Daftar periode kepengurusan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipTermListResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createLeadershipTerm
+      description: Membuat periode kepengurusan baru (format YYYY-YYYY). Memerlukan leadership.term:create.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipTermInput' } } }
+      responses:
+        '201':
+          description: Periode kepengurusan dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipTermResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/leadership/terms/{id}:
+    patch:
+      operationId: updateLeadershipTerm
+      description: Memperbarui periode kepengurusan. Memerlukan leadership.term:update.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipTermInput' } } }
+      responses:
+        '200':
+          description: Periode kepengurusan diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipTermResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/leadership/assignments:
+    get:
+      operationId: listLeadershipAssignments
+      description: Daftar penugasan ketua & anggota kepengurusan dalam cakupan asrama pengguna.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: termId, in: query, schema: { type: string, format: uuid } }
+        - { name: groupId, in: query, schema: { type: string, format: uuid } }
+        - { name: role, in: query, schema: { type: string, enum: [CHAIRMAN, MEMBER] } }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: Daftar penugasan pengurus.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipAssignmentListResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createLeadershipAssignment
+      description: Menetapkan santri sebagai CHAIRMAN atau MEMBER pada suatu kepengurusan & periode (maks 1 jabatan/santri/periode & maks 1 CHAIRMAN/kepengurusan/periode).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateLeadershipAssignmentInput' } } }
+      responses:
+        '201':
+          description: Penugasan pengurus dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipAssignmentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/leadership/assignments/{id}:
+    delete:
+      operationId: deleteLeadershipAssignment
+      description: Menghapus penugasan pengurus dalam cakupan asrama pengguna. Memerlukan leadership.list:delete.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      responses:
+        '200':
+          description: Penugasan pengurus dihapus.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/LeadershipAssignmentDeleteResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/students/{id}/leadership-history:
+    get:
+      operationId: getStudentLeadershipHistory
+      description: Riwayat jabatan kepengurusan santri lintas periode dalam cakupan asrama pengguna.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Riwayat kepengurusan santri.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/StudentLeadershipHistoryResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
     sessionCookie: { type: apiKey, in: cookie, name: sigap_session }
@@ -4449,6 +4639,162 @@ components:
             mode: { type: string, enum: [DRY_RUN, LIVE] }
             reportType: { type: string, enum: [DAILY_ATTENDANCE, MONTHLY_ACADEMIC] }
             dispatchedCount: { type: integer, minimum: 0 }
+        meta: { $ref: '#/components/schemas/Meta' }
+    LeadershipGroup:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, assignmentCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        assignmentCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    LeadershipGroupInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 1000 }
+    LeadershipGroupListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/LeadershipGroup' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    LeadershipGroupResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/LeadershipGroup' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    LeadershipTerm:
+      type: object
+      additionalProperties: false
+      required: [id, name, startDate, endDate, isCurrent, assignmentCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        isCurrent: { type: boolean }
+        assignmentCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    LeadershipTermInput:
+      type: object
+      additionalProperties: false
+      required: [name, startDate, endDate]
+      properties:
+        name: { type: string, pattern: '^\d{4}-\d{4}$' }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+    LeadershipTermListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/LeadershipTerm' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    LeadershipTermResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/LeadershipTerm' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    LeadershipAssignment:
+      type: object
+      additionalProperties: false
+      required: [id, groupId, groupName, termId, termName, studentId, studentNis, studentName, groupScope, dormitoryName, role, notes, source, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        groupId: { type: string, format: uuid }
+        groupName: { type: string }
+        termId: { type: string, format: uuid }
+        termName: { type: string }
+        studentId: { type: string, format: uuid }
+        studentNis: { type: string }
+        studentName: { type: string }
+        groupScope: { type: string, enum: [PUTRA, PUTRI] }
+        dormitoryName: { type: [string, 'null'] }
+        role: { type: string, enum: [CHAIRMAN, MEMBER] }
+        notes: { type: [string, 'null'] }
+        source: { type: string, enum: [OPERATIONAL, LEGACY] }
+        createdAt: { type: string, format: date-time }
+    CreateLeadershipAssignmentInput:
+      type: object
+      additionalProperties: false
+      required: [groupId, termId, studentId, role]
+      properties:
+        groupId: { type: string, format: uuid }
+        termId: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        role: { type: string, enum: [CHAIRMAN, MEMBER] }
+        notes: { type: [string, 'null'], maxLength: 1000 }
+    LeadershipAssignmentListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/LeadershipAssignment' } }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
+    LeadershipAssignmentResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/LeadershipAssignment' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    LeadershipAssignmentDeleteResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [id, deleted]
+          properties:
+            id: { type: string, format: uuid }
+            deleted: { type: boolean }
+        meta: { $ref: '#/components/schemas/Meta' }
+    StudentLeadershipHistoryItem:
+      type: object
+      additionalProperties: false
+      required: [id, groupId, groupName, termId, termName, termStartDate, termEndDate, role, notes, source, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        groupId: { type: string, format: uuid }
+        groupName: { type: string }
+        termId: { type: string, format: uuid }
+        termName: { type: string }
+        termStartDate: { type: string, format: date }
+        termEndDate: { type: string, format: date }
+        role: { type: string, enum: [CHAIRMAN, MEMBER] }
+        notes: { type: [string, 'null'] }
+        source: { type: string, enum: [OPERATIONAL, LEGACY] }
+        createdAt: { type: string, format: date-time }
+    StudentLeadershipHistoryResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/StudentLeadershipHistoryItem' } }
         meta: { $ref: '#/components/schemas/Meta' }
   responses:
     InvalidRequest:
