@@ -163,6 +163,38 @@ pub fn router(state: AppState) -> Router {
             axum::routing::post(crate::modules::shadow::transport::retry_event),
         )
         .route(
+            "/api/v1/admin/surveys/periods",
+            get(crate::modules::survey::transport::list_periods),
+        )
+        .route(
+            "/api/v1/admin/surveys/periods",
+            axum::routing::post(crate::modules::survey::transport::create_period),
+        )
+        .route(
+            "/api/v1/admin/surveys/periods/{id}/activate",
+            axum::routing::post(crate::modules::survey::transport::activate_period),
+        )
+        .route(
+            "/api/v1/admin/surveys/periods/{id}/stats",
+            get(crate::modules::survey::transport::period_stats),
+        )
+        .route(
+            "/api/v1/admin/surveys/periods/{id}/comments.csv",
+            get(crate::modules::survey::transport::export_comments_csv),
+        )
+        .route(
+            "/api/v1/public/surveys/active",
+            get(crate::modules::survey::transport::public_active_period),
+        )
+        .route(
+            "/api/v1/public/surveys/students/lookup",
+            get(crate::modules::survey::transport::public_lookup_student),
+        )
+        .route(
+            "/api/v1/public/surveys/{id}/responses",
+            axum::routing::post(crate::modules::survey::transport::public_submit_response),
+        )
+        .route(
             "/api/v1/leadership/groups",
             get(crate::modules::leadership::transport::list_groups),
         )

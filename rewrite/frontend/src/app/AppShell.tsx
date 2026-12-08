@@ -7,6 +7,7 @@ import {
   BookOpenCheck,
   CalendarDays,
   ClipboardCheck,
+  ClipboardList,
   Clock,
   Crown,
   Edit3,
@@ -242,6 +243,17 @@ export function AppShell() {
       title: 'Kepengurusan',
       path: '/leadership',
       icon: Crown,
+    })
+  }
+
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' && access.hasPermission('survey', 'manage'))
+  ) {
+    visibleTeachingItems.push({
+      title: 'Survei & Periode',
+      path: '/admin/surveys',
+      icon: ClipboardList,
     })
   }
 

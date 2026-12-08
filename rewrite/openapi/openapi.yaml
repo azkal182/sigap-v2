@@ -2727,6 +2727,133 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/admin/surveys/periods:
+    get:
+      operationId: listSurveyPeriods
+      description: Daftar periode survei beserta jumlah respons dalam cakupan asrama pengguna. Memerlukan survey:manage.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Daftar periode survei.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/SurveyPeriodListResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createSurveyPeriod
+      description: Membuat periode survei baru dengan template JSON. Memerlukan survey:manage dan cakupan penuh (PUTRA & PUTRI).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateSurveyPeriodInput' } } }
+      responses:
+        '201':
+          description: Periode survei dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/SurveyPeriodResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/admin/surveys/periods/{id}/activate:
+    post:
+      operationId: activateSurveyPeriod
+      description: Mengaktifkan satu periode survei secara atomik dan menonaktifkan periode aktif lain. Memerlukan survey:manage dan cakupan penuh.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      responses:
+        '200':
+          description: Periode survei diaktifkan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/SurveyPeriodResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/admin/surveys/periods/{id}/stats:
+    get:
+      operationId: getSurveyPeriodStats
+      description: Statistik survei per field (rata-rata rating dihitung dari responden yang mengisi field terkait) dan daftar komentar dalam cakupan asrama.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Statistik periode survei.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/SurveyPeriodStatsResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/admin/surveys/periods/{id}/comments.csv:
+    get:
+      operationId: exportSurveyCommentsCsv
+      description: Unduhan CSV komentar survei terautentikasi (dengan netralisasi formula CSV dan audit).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Berkas CSV komentar survei.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { text/csv: { schema: { type: string } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/public/surveys/active:
+    get:
+      operationId: getPublicActiveSurvey
+      description: Mengembalikan periode survei yang sedang aktif (tanpa login santri).
+      responses:
+        '200':
+          description: Periode survei aktif atau null bila tidak ada.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/PublicActiveSurveyResponse' } } }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/public/surveys/students/lookup:
+    get:
+      operationId: lookupPublicSurveyStudent
+      description: Mencari santri aktif berdasarkan NIS untuk pengisian survei publik tanpa membocorkan data sensitif.
+      parameters:
+        - { name: nis, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        '200':
+          description: Ringkasan minimum santri dan status pengisian.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/PublicSurveyStudentLookupResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/public/surveys/{id}/responses:
+    post:
+      operationId: submitPublicSurveyResponse
+      description: Mengirim jawaban survei publik untuk periode aktif (maksimal 1 respons per santri per periode).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PublicSurveySubmitInput' } } }
+      responses:
+        '201':
+          description: Respons survei tersimpan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/PublicSurveySubmitResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
     sessionCookie: { type: apiKey, in: cookie, name: sigap_session }
@@ -4795,6 +4922,167 @@ components:
       required: [data, meta]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/StudentLeadershipHistoryItem' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    SurveyPeriod:
+      type: object
+      additionalProperties: false
+      required: [id, name, startsAt, endsAt, isActive, template, responseCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        startsAt: { type: [string, 'null'], format: date-time }
+        endsAt: { type: [string, 'null'], format: date-time }
+        isActive: { type: boolean }
+        template: { type: object }
+        responseCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    CreateSurveyPeriodInput:
+      type: object
+      additionalProperties: false
+      required: [name, template]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        startsAt: { type: [string, 'null'], format: date-time }
+        endsAt: { type: [string, 'null'], format: date-time }
+        template: { type: object }
+    SurveyPeriodListResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/SurveyPeriod' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    SurveyPeriodResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/SurveyPeriod' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    SurveyRatingFieldStat:
+      type: object
+      additionalProperties: false
+      required: [key, label, answeredCount, average, distribution]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        answeredCount: { type: integer, minimum: 0 }
+        average: { type: [number, 'null'] }
+        distribution:
+          type: object
+          required: ['1', '2', '3', '4', '5']
+          properties:
+            '1': { type: integer, minimum: 0 }
+            '2': { type: integer, minimum: 0 }
+            '3': { type: integer, minimum: 0 }
+            '4': { type: integer, minimum: 0 }
+            '5': { type: integer, minimum: 0 }
+    SurveyNpsFieldStat:
+      type: object
+      additionalProperties: false
+      required: [key, label, answeredCount, promoters, passives, detractors, npsScore]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        answeredCount: { type: integer, minimum: 0 }
+        promoters: { type: integer, minimum: 0 }
+        passives: { type: integer, minimum: 0 }
+        detractors: { type: integer, minimum: 0 }
+        npsScore: { type: [integer, 'null'] }
+    SurveyCommentItem:
+      type: object
+      additionalProperties: false
+      required: [responseId, fieldKey, fieldLabel, studentNis, studentName, dormitoryName, text, source, createdAt]
+      properties:
+        responseId: { type: string, format: uuid }
+        fieldKey: { type: string }
+        fieldLabel: { type: string }
+        studentNis: { type: string }
+        studentName: { type: string }
+        dormitoryName: { type: [string, 'null'] }
+        text: { type: string }
+        source: { type: string, enum: [OPERATIONAL, LEGACY] }
+        createdAt: { type: string, format: date-time }
+    SurveyPeriodStats:
+      type: object
+      additionalProperties: false
+      required: [periodId, periodName, totalResponses, overallRatingMean, storedAvgScoreMean, ratingFields, npsFields, comments]
+      properties:
+        periodId: { type: string, format: uuid }
+        periodName: { type: string }
+        totalResponses: { type: integer, minimum: 0 }
+        overallRatingMean: { type: [number, 'null'] }
+        storedAvgScoreMean: { type: [number, 'null'] }
+        ratingFields: { type: array, items: { $ref: '#/components/schemas/SurveyRatingFieldStat' } }
+        npsFields: { type: array, items: { $ref: '#/components/schemas/SurveyNpsFieldStat' } }
+        comments: { type: array, items: { $ref: '#/components/schemas/SurveyCommentItem' } }
+    SurveyPeriodStatsResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/SurveyPeriodStats' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    PublicActiveSurvey:
+      type: object
+      additionalProperties: false
+      required: [id, name, startsAt, endsAt, template]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        startsAt: { type: [string, 'null'], format: date-time }
+        endsAt: { type: [string, 'null'], format: date-time }
+        template: { type: object }
+    PublicActiveSurveyResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          oneOf:
+            - { $ref: '#/components/schemas/PublicActiveSurvey' }
+            - { type: 'null' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    PublicSurveyStudentLookup:
+      type: object
+      additionalProperties: false
+      required: [studentId, nis, name, dormitoryName, alreadySubmitted]
+      properties:
+        studentId: { type: string, format: uuid }
+        nis: { type: string }
+        name: { type: string }
+        dormitoryName: { type: [string, 'null'] }
+        alreadySubmitted: { type: boolean }
+    PublicSurveyStudentLookupResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/PublicSurveyStudentLookup' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    PublicSurveySubmitInput:
+      type: object
+      additionalProperties: false
+      required: [nis, answers]
+      properties:
+        nis: { type: string, minLength: 1, maxLength: 64 }
+        answers: { type: object }
+    PublicSurveySubmitResult:
+      type: object
+      additionalProperties: false
+      required: [id, periodId, avgScore, nps, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        periodId: { type: string, format: uuid }
+        avgScore: { type: [number, 'null'] }
+        nps: { type: [integer, 'null'] }
+        createdAt: { type: string, format: date-time }
+    PublicSurveySubmitResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/PublicSurveySubmitResult' }
         meta: { $ref: '#/components/schemas/Meta' }
   responses:
     InvalidRequest:

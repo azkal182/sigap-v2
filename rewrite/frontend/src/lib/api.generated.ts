@@ -1690,6 +1690,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/surveys/periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar periode survei beserta jumlah respons dalam cakupan asrama pengguna. Memerlukan survey:manage. */
+        get: operations["listSurveyPeriods"];
+        put?: never;
+        /** @description Membuat periode survei baru dengan template JSON. Memerlukan survey:manage dan cakupan penuh (PUTRA & PUTRI). */
+        post: operations["createSurveyPeriod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/surveys/periods/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Mengaktifkan satu periode survei secara atomik dan menonaktifkan periode aktif lain. Memerlukan survey:manage dan cakupan penuh. */
+        post: operations["activateSurveyPeriod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/surveys/periods/{id}/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Statistik survei per field (rata-rata rating dihitung dari responden yang mengisi field terkait) dan daftar komentar dalam cakupan asrama. */
+        get: operations["getSurveyPeriodStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/surveys/periods/{id}/comments.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Unduhan CSV komentar survei terautentikasi (dengan netralisasi formula CSV dan audit). */
+        get: operations["exportSurveyCommentsCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/surveys/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Mengembalikan periode survei yang sedang aktif (tanpa login santri). */
+        get: operations["getPublicActiveSurvey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/surveys/students/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Mencari santri aktif berdasarkan NIS untuk pengisian survei publik tanpa membocorkan data sensitif. */
+        get: operations["lookupPublicSurveyStudent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/surveys/{id}/responses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Mengirim jawaban survei publik untuk periode aktif (maksimal 1 respons per santri per periode). */
+        post: operations["submitPublicSurveyResponse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3306,6 +3426,131 @@ export interface components {
         };
         StudentLeadershipHistoryResponse: {
             data: components["schemas"]["StudentLeadershipHistoryItem"][];
+            meta: components["schemas"]["Meta"];
+        };
+        SurveyPeriod: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            startsAt: string | null;
+            /** Format: date-time */
+            endsAt: string | null;
+            isActive: boolean;
+            template: Record<string, never>;
+            responseCount: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateSurveyPeriodInput: {
+            name: string;
+            /** Format: date-time */
+            startsAt?: string | null;
+            /** Format: date-time */
+            endsAt?: string | null;
+            template: Record<string, never>;
+        };
+        SurveyPeriodListResponse: {
+            data: components["schemas"]["SurveyPeriod"][];
+            meta: components["schemas"]["Meta"];
+        };
+        SurveyPeriodResponse: {
+            data: components["schemas"]["SurveyPeriod"];
+            meta: components["schemas"]["Meta"];
+        };
+        SurveyRatingFieldStat: {
+            key: string;
+            label: string;
+            answeredCount: number;
+            average: number | null;
+            distribution: {
+                1: number;
+                2: number;
+                3: number;
+                4: number;
+                5: number;
+            };
+        };
+        SurveyNpsFieldStat: {
+            key: string;
+            label: string;
+            answeredCount: number;
+            promoters: number;
+            passives: number;
+            detractors: number;
+            npsScore: number | null;
+        };
+        SurveyCommentItem: {
+            /** Format: uuid */
+            responseId: string;
+            fieldKey: string;
+            fieldLabel: string;
+            studentNis: string;
+            studentName: string;
+            dormitoryName: string | null;
+            text: string;
+            /** @enum {string} */
+            source: "OPERATIONAL" | "LEGACY";
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SurveyPeriodStats: {
+            /** Format: uuid */
+            periodId: string;
+            periodName: string;
+            totalResponses: number;
+            overallRatingMean: number | null;
+            storedAvgScoreMean: number | null;
+            ratingFields: components["schemas"]["SurveyRatingFieldStat"][];
+            npsFields: components["schemas"]["SurveyNpsFieldStat"][];
+            comments: components["schemas"]["SurveyCommentItem"][];
+        };
+        SurveyPeriodStatsResponse: {
+            data: components["schemas"]["SurveyPeriodStats"];
+            meta: components["schemas"]["Meta"];
+        };
+        PublicActiveSurvey: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            startsAt: string | null;
+            /** Format: date-time */
+            endsAt: string | null;
+            template: Record<string, never>;
+        };
+        PublicActiveSurveyResponse: {
+            data: components["schemas"]["PublicActiveSurvey"] | null;
+            meta: components["schemas"]["Meta"];
+        };
+        PublicSurveyStudentLookup: {
+            /** Format: uuid */
+            studentId: string;
+            nis: string;
+            name: string;
+            dormitoryName: string | null;
+            alreadySubmitted: boolean;
+        };
+        PublicSurveyStudentLookupResponse: {
+            data: components["schemas"]["PublicSurveyStudentLookup"];
+            meta: components["schemas"]["Meta"];
+        };
+        PublicSurveySubmitInput: {
+            nis: string;
+            answers: Record<string, never>;
+        };
+        PublicSurveySubmitResult: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            periodId: string;
+            avgScore: number | null;
+            nps: number | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PublicSurveySubmitResponse: {
+            data: components["schemas"]["PublicSurveySubmitResult"];
             meta: components["schemas"]["Meta"];
         };
     };
@@ -7493,6 +7738,230 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listSurveyPeriods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar periode survei. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyPeriodListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createSurveyPeriod: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSurveyPeriodInput"];
+            };
+        };
+        responses: {
+            /** @description Periode survei dibuat. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyPeriodResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    activateSurveyPeriod: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Periode survei diaktifkan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyPeriodResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSurveyPeriodStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Statistik periode survei. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyPeriodStatsResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exportSurveyCommentsCsv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Berkas CSV komentar survei. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getPublicActiveSurvey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Periode survei aktif atau null bila tidak ada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicActiveSurveyResponse"];
+                };
+            };
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    lookupPublicSurveyStudent: {
+        parameters: {
+            query: {
+                nis: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ringkasan minimum santri dan status pengisian. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSurveyStudentLookupResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    submitPublicSurveyResponse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicSurveySubmitInput"];
+            };
+        };
+        responses: {
+            /** @description Respons survei tersimpan. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSurveySubmitResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
         };
     };

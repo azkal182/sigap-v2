@@ -11,5 +11,6 @@ pub(crate) mod report;
 pub(crate) mod security;
 pub(crate) mod shadow;
 pub(crate) mod student;
+pub(crate) mod survey;
 pub(crate) mod system;
 pub(crate) mod teaching;

@@ -33,6 +33,7 @@ import { HealthVisitsPage } from '@/features/health'
 import { IntegrationsPage } from '@/features/integrations'
 import { LeadershipPage } from '@/features/leadership'
 import { AcademicReportsPage } from '@/features/reports'
+import { PublicSurveyPage, SurveysAdminPage } from '@/features/surveys'
 import { SecurityGatePage } from '@/features/security'
 import {
   ShadowEventDetailPage,
@@ -65,6 +66,7 @@ export function AppRoutes() {
       <Route element={<GuestRoute />}>
         <Route path="/login" element={<LoginPage />} />
       </Route>
+      <Route path="/survey" element={<PublicSurveyPage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route index element={<DashboardPage />} />
@@ -114,6 +116,7 @@ export function AppRoutes() {
           <Route path="exams" element={<ExamsPage />} />
           <Route path="reports" element={<AcademicReportsPage />} />
           <Route path="leadership" element={<LeadershipPage />} />
+          <Route path="admin/surveys" element={<SurveysAdminPage />} />
           <Route path="admin/integrations" element={<IntegrationsPage />} />
           <Route path="admin/users" element={<UsersPage />} />
           <Route path="admin/users/new" element={<CreateUserPage />} />
