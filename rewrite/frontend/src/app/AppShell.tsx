@@ -26,6 +26,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react'
+import { Suspense } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -705,7 +706,15 @@ export function AppShell() {
           </header>
 
           <div className="mx-auto w-full max-w-6xl flex-1 p-5 sm:p-8">
-            <Outlet />
+            <Suspense
+              fallback={
+                <div className="p-6 text-sm text-muted-foreground">
+                  Memuat halaman...
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
           </div>
         </SidebarInset>
       </SidebarProvider>
