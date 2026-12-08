@@ -96,6 +96,7 @@ async function resolvePreview(
 }
 
 export interface UseAttendancePreviewResult extends PreviewSnapshot {
+  isReloading: boolean
   reload: () => Promise<void>
 }
 
@@ -111,15 +112,22 @@ export function useAttendancePreview(
   const [snapshot, setSnapshot] = useState<PreviewSnapshot>(() =>
     emptySnapshot(active ? 'loading' : 'idle'),
   )
+  const [isReloading, setIsReloading] = useState(false)
 
   if (prevKey !== requestKey) {
     setPrevKey(requestKey)
     setSnapshot(emptySnapshot(active ? 'loading' : 'idle'))
+    setIsReloading(false)
   }
 
   const controllerRef = useRef<AbortController | null>(null)
   const mountedRef = useRef(true)
   const onUnauthenticatedRef = useRef(onUnauthenticated)
+  const hasDataRef = useRef(snapshot.data !== null)
+
+  useEffect(() => {
+    hasDataRef.current = snapshot.data !== null
+  }, [snapshot.data])
 
   useEffect(() => {
     onUnauthenticatedRef.current = onUnauthenticated
@@ -130,9 +138,14 @@ export function useAttendancePreview(
     if (!mountedRef.current || !active) return
     const controller = new AbortController()
     controllerRef.current = controller
-    setSnapshot(emptySnapshot('loading'))
+    if (hasDataRef.current) {
+      setIsReloading(true)
+    } else {
+      setSnapshot(emptySnapshot('loading'))
+    }
     const next = await resolvePreview(scheduleId, date, controller.signal)
     if (!mountedRef.current || controllerRef.current !== controller) return
+    setIsReloading(false)
     if (next === 'unauthenticated') {
       onUnauthenticatedRef.current?.()
       return
@@ -153,6 +166,7 @@ export function useAttendancePreview(
     controllerRef.current = controller
     void resolvePreview(scheduleId, date, controller.signal).then((next) => {
       if (!mountedRef.current || controllerRef.current !== controller) return
+      setIsReloading(false)
       if (next === 'unauthenticated') {
         onUnauthenticatedRef.current?.()
         return
@@ -168,6 +182,7 @@ export function useAttendancePreview(
 
   return {
     ...snapshot,
+    isReloading,
     reload,
   }
 }

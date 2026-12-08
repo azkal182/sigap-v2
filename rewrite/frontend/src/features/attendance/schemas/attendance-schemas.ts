@@ -86,6 +86,95 @@ export function getTodayJakartaDayOfWeek(now: Date = new Date()): number {
   return JAKARTA_WEEKDAY_MAP[shortWeekday] ?? 0
 }
 
+const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000
+const SCHEDULE_TIMESTAMP_REGEX =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?(Z|[+-]\d{2}:?\d{2})?$/
+
+function parseScheduleTimestampMs(
+  raw: string,
+  timeBasis: 'LEGACY_UTC' | 'ASIA_JAKARTA',
+): number | null {
+  const trimmed = raw.trim()
+  const match = SCHEDULE_TIMESTAMP_REGEX.exec(trimmed)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const hour = Number(match[4] ?? '0')
+  const minute = Number(match[5] ?? '0')
+  const second = Number(match[6] ?? '0')
+  const fracRaw = match[7] ?? ''
+  const ms = fracRaw ? Number(fracRaw.slice(0, 3).padEnd(3, '0')) : 0
+  const zone = match[8]
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+  const utcWall = Date.UTC(year, month - 1, day, hour, minute, second, ms)
+  const verify = new Date(utcWall)
+  if (
+    verify.getUTCFullYear() !== year ||
+    verify.getUTCMonth() !== month - 1 ||
+    verify.getUTCDate() !== day
+  ) {
+    return null
+  }
+
+  if (timeBasis === 'LEGACY_UTC') {
+    if (zone && zone !== 'Z') {
+      const parsed = Date.parse(trimmed)
+      return Number.isNaN(parsed) ? null : parsed
+    }
+    return utcWall
+  }
+
+  // ASIA_JAKARTA wall-clock timestamp (UTC+7 without DST)
+  return utcWall - JAKARTA_OFFSET_MS
+}
+
+export interface ScheduleValidityWindow {
+  active: boolean
+  validFrom: string
+  validTo: string | null
+  timeBasis: 'LEGACY_UTC' | 'ASIA_JAKARTA'
+  invalidInterval: boolean
+}
+
+/**
+ * Mirrors backend attendance preview/submit schedule validity rules:
+ * - active === true and !invalidInterval
+ * - validTo === null || validTo > validFrom
+ * - validFrom < (jakartaDate + 1 day at 00:00 WIB)
+ * - validTo === null || validTo >= (jakartaDate at 00:00 WIB)
+ */
+export function isScheduleEffectiveOnJakartaDate(
+  schedule: ScheduleValidityWindow,
+  jakartaDate: string,
+): boolean {
+  if (!schedule.active || schedule.invalidInterval) return false
+  if (!isValidBusinessDate(jakartaDate)) return false
+  const [year, month, day] = jakartaDate.split('-').map(Number)
+  if (!year || !month || !day) return false
+
+  const validFromMs = parseScheduleTimestampMs(
+    schedule.validFrom,
+    schedule.timeBasis,
+  )
+  if (validFromMs === null) return false
+
+  let validToMs: number | null = null
+  if (schedule.validTo !== null) {
+    validToMs = parseScheduleTimestampMs(schedule.validTo, schedule.timeBasis)
+    if (validToMs === null || validToMs <= validFromMs) return false
+  }
+
+  const dayStartMs = Date.UTC(year, month - 1, day) - JAKARTA_OFFSET_MS
+  const nextDayStartMs = dayStartMs + 24 * 60 * 60 * 1000
+
+  return (
+    validFromMs < nextDayStartMs &&
+    (validToMs === null || validToMs >= dayStartMs)
+  )
+}
+
 export function formatJakartaDateLong(dateStr: string): string {
   if (!isValidBusinessDate(dateStr)) return dateStr
   const [y, m, d] = dateStr.split('-').map(Number)

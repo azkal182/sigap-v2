@@ -72,6 +72,7 @@ export function AttendanceTakePage() {
         date={todayDate}
         scheduleContext={scheduleContext}
         status={preview.status}
+        isReloading={preview.isReloading}
         data={preview.data}
         requestId={preview.requestId}
         errorCode={preview.errorCode}

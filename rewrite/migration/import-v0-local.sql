@@ -3,7 +3,7 @@
 BEGIN;
 DO $$ BEGIN
  IF current_database() NOT IN ('sigap_test','sigap_rewrite_dev') THEN RAISE EXCEPTION 'Unexpected target'; END IF;
- IF EXISTS(SELECT 1 FROM identity_users) OR EXISTS(SELECT 1 FROM identity_roles) OR EXISTS(SELECT 1 FROM access_permissions WHERE NOT (resource='audit' AND action='view' AND legacy_id IS NULL)) OR EXISTS(SELECT 1 FROM academic_students) OR EXISTS(SELECT 1 FROM academic_dormitories) OR EXISTS(SELECT 1 FROM academic_tracks) OR EXISTS(SELECT 1 FROM academic_classes) THEN RAISE EXCEPTION 'Target contains application data'; END IF;
+ IF EXISTS(SELECT 1 FROM identity_users) OR EXISTS(SELECT 1 FROM identity_roles) OR EXISTS(SELECT 1 FROM access_permissions WHERE NOT ((resource='audit' AND action='view' AND legacy_id IS NULL) OR (resource='attendance' AND action IN ('view','create','correct','monitor') AND legacy_id IS NULL))) OR EXISTS(SELECT 1 FROM academic_students) OR EXISTS(SELECT 1 FROM academic_dormitories) OR EXISTS(SELECT 1 FROM academic_tracks) OR EXISTS(SELECT 1 FROM academic_classes) THEN RAISE EXCEPTION 'Target contains application data'; END IF;
  IF EXISTS(SELECT 1 FROM legacy_import."Student" s WHERE (s."dormitoryId" IS NOT NULL OR EXISTS (SELECT 1 FROM legacy_import."DormitoryHistory" dh WHERE dh."studentId"=s.id)) AND (s.gender IS NULL OR s.status IS NULL OR s.gender NOT IN ('PUTRA','PUTRI') OR s.status NOT IN ('ACTIVE','INACTIVE','TRANSFERRED','GRADUATED'))) THEN RAISE EXCEPTION 'Student requires reconciliation'; END IF;
 END $$;
 CREATE TABLE local_migration_batches (id uuid PRIMARY KEY,source_sha256 text NOT NULL,scope text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),summary jsonb NOT NULL);
@@ -12,7 +12,11 @@ CREATE TEMP TABLE import_batch AS SELECT gen_random_uuid() id;
 INSERT INTO identity_roles(id,legacy_id,name,legacy_can_edit) SELECT gen_random_uuid(),id,name,"canEdit" FROM legacy_import."Role";
 INSERT INTO identity_users(id,legacy_id,legacy_role_id,role_id,username,display_name,password_hash,must_change_credentials,enabled)
  SELECT gen_random_uuid(),u.id,u."roleId",r.id,u.username,u.name,u.password,u."mustChangeCredentials",false FROM legacy_import."User" u JOIN identity_roles r ON r.legacy_id=u."roleId";
-INSERT INTO access_permissions(id,legacy_id,resource,action,legacy_name,label) SELECT gen_random_uuid(),id,resource,action,name,label FROM legacy_import."Permission";
+INSERT INTO access_permissions(id,legacy_id,resource,action,legacy_name,label)
+ SELECT gen_random_uuid(),id,resource,action,name,label FROM legacy_import."Permission"
+ ON CONFLICT (resource, action) DO UPDATE
+  SET legacy_id=EXCLUDED.legacy_id,legacy_name=EXCLUDED.legacy_name,label=EXCLUDED.label
+  WHERE access_permissions.legacy_id IS NULL;
 INSERT INTO academic_dormitories(id,legacy_id,name,group_scope) SELECT gen_random_uuid(),id,name,gender FROM legacy_import."Dormitory" WHERE gender IN ('PUTRA','PUTRI');
 INSERT INTO academic_tracks(id,legacy_id,name) SELECT gen_random_uuid(),id,name FROM legacy_import."Track";
 INSERT INTO academic_classes(id,legacy_id,name,dormitory_id,track_id)

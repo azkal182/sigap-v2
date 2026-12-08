@@ -44,5 +44,6 @@ export {
   formatJakartaDateLong,
   getTodayJakartaDate,
   getTodayJakartaDayOfWeek,
+  isScheduleEffectiveOnJakartaDate,
   MONITOR_STATE_LABELS,
 } from './schemas/attendance-schemas'

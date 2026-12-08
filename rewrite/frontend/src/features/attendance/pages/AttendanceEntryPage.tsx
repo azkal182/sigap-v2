@@ -38,6 +38,7 @@ import {
   formatJakartaDateLong,
   getTodayJakartaDate,
   getTodayJakartaDayOfWeek,
+  isScheduleEffectiveOnJakartaDate,
   UUID_REGEX,
 } from '../schemas/attendance-schemas'
 
@@ -222,12 +223,16 @@ export function AttendanceEntryPage() {
   const todaySchedules = useMemo(
     () =>
       snapshot.items
-        .filter((item) => item.dayOfWeek === todayDayOfWeek)
+        .filter(
+          (item) =>
+            item.dayOfWeek === todayDayOfWeek &&
+            isScheduleEffectiveOnJakartaDate(item, todayDate),
+        )
         .sort((a, b) => a.slotNumber - b.slotNumber),
-    [snapshot.items, todayDayOfWeek],
+    [snapshot.items, todayDayOfWeek, todayDate],
   )
 
-  const otherDayCount = snapshot.items.length - todaySchedules.length
+  const otherScheduleCount = snapshot.items.length - todaySchedules.length
 
   const handleManualOpen = () => {
     const trimmed = manualScheduleId.trim()
@@ -325,7 +330,7 @@ export function AttendanceEntryPage() {
                   </CardTitle>
                   <CardDescription>
                     {snapshot.status === 'ready'
-                      ? `${todaySchedules.length} jadwal berlaku pada hari ${formatDayOfWeek(todayDayOfWeek)}${otherDayCount > 0 ? ` (${otherDayCount} jadwal aktif lain pada hari berbeda)` : ''}`
+                      ? `${todaySchedules.length} jadwal berlaku hari ini (${formatDayOfWeek(todayDayOfWeek)})${otherScheduleCount > 0 ? ` (${otherScheduleCount} jadwal aktif lain di hari berbeda atau di luar masa berlaku)` : ''}`
                       : 'Memuat daftar jadwal aktif pengajar…'}
                   </CardDescription>
                 </div>
@@ -420,8 +425,8 @@ export function AttendanceEntryPage() {
                       {formatDayOfWeek(todayDayOfWeek)}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {otherDayCount > 0
-                        ? `Terdapat ${otherDayCount} jadwal aktif pada hari lain. Buka menu Jadwal Pelajaran untuk melihat seluruh jadwal.`
+                      {otherScheduleCount > 0
+                        ? `Terdapat ${otherScheduleCount} jadwal aktif lain di hari berbeda atau di luar masa berlaku hari ini. Buka menu Jadwal Pelajaran untuk melihat seluruh jadwal.`
                         : 'Belum ada jadwal aktif yang terhubung ke akun pengajar utama atau pengganti Anda.'}
                     </p>
                   </div>

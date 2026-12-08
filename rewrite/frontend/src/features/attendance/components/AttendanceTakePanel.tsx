@@ -68,6 +68,7 @@ export interface AttendanceTakePanelProps {
   date: string
   scheduleContext?: AttendanceScheduleContext | null
   status: AttendancePreviewStatus
+  isReloading?: boolean
   data: AttendancePreviewData | null
   requestId: string | null
   errorCode: string | null
@@ -84,18 +85,9 @@ interface DraftRowState {
   note: string
 }
 
-function buildInitialDraft(
-  data: AttendancePreviewData | null,
-): Record<string, DraftRowState> {
-  if (!data || data.alreadySubmitted) return {}
-  const map: Record<string, DraftRowState> = {}
-  for (const rec of data.records) {
-    map[rec.studentId] = {
-      status: rec.permitConflict ? null : rec.status,
-      note: '',
-    }
-  }
-  return map
+interface DraftRowOverride {
+  status?: AttendanceStatus
+  note?: string
 }
 
 export function AttendanceTakePanel({
@@ -103,6 +95,7 @@ export function AttendanceTakePanel({
   date,
   scheduleContext,
   status,
+  isReloading = false,
   data,
   requestId,
   errorCode,
@@ -113,12 +106,13 @@ export function AttendanceTakePanel({
   onReload,
   onUnauthenticated,
 }: AttendanceTakePanelProps) {
-  const dataKey = data
-    ? `${data.scheduleId}::${data.date}::${data.alreadySubmitted ? '1' : '0'}::${data.records.map((r) => `${r.studentId}:${r.status ?? ''}:${r.revision ?? ''}:${r.permitConflict ? '1' : '0'}`).join('|')}`
-    : ''
-  const [prevDataKey, setPrevDataKey] = useState(dataKey)
-  const [draft, setDraft] = useState<Record<string, DraftRowState>>(() =>
-    buildInitialDraft(data),
+  const contextKey = `${scheduleId}::${date}`
+  const isAlreadySubmitted = Boolean(data?.alreadySubmitted)
+  const [prevContextKey, setPrevContextKey] = useState(contextKey)
+  const [prevAlreadySubmitted, setPrevAlreadySubmitted] =
+    useState(isAlreadySubmitted)
+  const [overrides, setOverrides] = useState<Record<string, DraftRowOverride>>(
+    {},
   )
   const [validationError, setValidationError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -127,10 +121,20 @@ export function AttendanceTakePanel({
   )
   const [uncertainOutcome, setUncertainOutcome] = useState(false)
 
-  if (prevDataKey !== dataKey) {
-    setPrevDataKey(dataKey)
-    setDraft(buildInitialDraft(data))
+  if (prevContextKey !== contextKey) {
+    setPrevContextKey(contextKey)
+    setPrevAlreadySubmitted(isAlreadySubmitted)
+    setOverrides({})
     setValidationError(null)
+    setFeedback(null)
+    setUncertainOutcome(false)
+  } else if (prevAlreadySubmitted !== isAlreadySubmitted) {
+    setPrevAlreadySubmitted(isAlreadySubmitted)
+    if (isAlreadySubmitted) {
+      setOverrides({})
+      setValidationError(null)
+      setUncertainOutcome(false)
+    }
   }
 
   // Idempotency key is bound strictly to an exact payload fingerprint.
@@ -142,6 +146,10 @@ export function AttendanceTakePanel({
   const mountedRef = useRef(true)
 
   useEffect(() => {
+    idempotencyRef.current = null
+  }, [contextKey, isAlreadySubmitted])
+
+  useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
@@ -150,6 +158,26 @@ export function AttendanceTakePanel({
   }, [])
 
   const records = useMemo(() => data?.records ?? [], [data])
+
+  const draft = useMemo(() => {
+    if (!data || data.alreadySubmitted) {
+      return {} as Record<string, DraftRowState>
+    }
+    const map: Record<string, DraftRowState> = {}
+    for (const rec of data.records) {
+      const override = overrides[rec.studentId]
+      map[rec.studentId] = {
+        status:
+          override?.status !== undefined
+            ? override.status
+            : rec.permitConflict
+              ? null
+              : rec.status,
+        note: override?.note ?? '',
+      }
+    }
+    return map
+  }, [data, overrides])
 
   const summary = useMemo(() => {
     let selected = 0
@@ -179,11 +207,11 @@ export function AttendanceTakePanel({
   const updateRowStatus = (studentId: string, nextStatus: AttendanceStatus) => {
     setValidationError(null)
     setUncertainOutcome(false)
-    setDraft((prev) => ({
+    setOverrides((prev) => ({
       ...prev,
       [studentId]: {
+        ...prev[studentId],
         status: nextStatus,
-        note: prev[studentId]?.note ?? '',
       },
     }))
   }
@@ -191,10 +219,10 @@ export function AttendanceTakePanel({
   const updateRowNote = (studentId: string, nextNote: string) => {
     setValidationError(null)
     setUncertainOutcome(false)
-    setDraft((prev) => ({
+    setOverrides((prev) => ({
       ...prev,
       [studentId]: {
-        status: prev[studentId]?.status ?? null,
+        ...prev[studentId],
         note: nextNote,
       },
     }))
@@ -379,10 +407,14 @@ export function AttendanceTakePanel({
             type="button"
             size="xs"
             variant="outline"
-            disabled={isSubmitting || status === 'loading'}
+            disabled={isSubmitting || status === 'loading' || isReloading}
             onClick={() => void onReload()}
           >
-            <RefreshCw aria-hidden="true" size={12} />
+            <RefreshCw
+              aria-hidden="true"
+              size={12}
+              className={isReloading ? 'animate-spin' : undefined}
+            />
             Periksa Status Terbaru
           </Button>
         </div>
@@ -432,13 +464,17 @@ export function AttendanceTakePanel({
               type="button"
               size="sm"
               variant="outline"
-              disabled={status === 'loading' || isSubmitting}
+              disabled={status === 'loading' || isReloading || isSubmitting}
               onClick={() => void onReload()}
             >
               <RefreshCw
                 aria-hidden="true"
                 size={14}
-                className={status === 'loading' ? 'animate-spin' : undefined}
+                className={
+                  status === 'loading' || isReloading
+                    ? 'animate-spin'
+                    : undefined
+                }
               />
               Muat Ulang
             </Button>
@@ -845,7 +881,7 @@ export function AttendanceTakePanel({
               <Button
                 type="button"
                 size="sm"
-                disabled={isSubmitting || rosterExceedsLimit}
+                disabled={isSubmitting || isReloading || rosterExceedsLimit}
                 onClick={() => void handleSubmit()}
               >
                 {isSubmitting ? (
