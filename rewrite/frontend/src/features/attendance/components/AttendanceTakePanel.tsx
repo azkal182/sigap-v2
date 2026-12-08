@@ -191,7 +191,8 @@ export function AttendanceTakePanel({
       if (rec.permitConflict) conflicts += 1
       if (
         (rec.defaultSource === 'LEGACY_PERMIT' ||
-          rec.defaultSource === 'SECURITY_GATE') &&
+          rec.defaultSource === 'SECURITY_GATE' ||
+          rec.defaultSource === 'HEALTH_VISIT') &&
         !rec.permitConflict
       ) {
         legacyDefaults += 1
@@ -797,14 +798,17 @@ export function AttendanceTakePanel({
                             )}
                             {!rec.permitConflict &&
                               (rec.defaultSource === 'LEGACY_PERMIT' ||
-                                rec.defaultSource === 'SECURITY_GATE') && (
+                                rec.defaultSource === 'SECURITY_GATE' ||
+                                rec.defaultSource === 'HEALTH_VISIT') && (
                                 <Badge
                                   variant="outline"
                                   className="border-sky-500/40 bg-sky-500/10 text-sky-800 dark:text-sky-200"
                                 >
-                                  {rec.defaultSource === 'SECURITY_GATE'
-                                    ? 'Pilihan Awal: Keamanan Keluar'
-                                    : 'Pilihan Awal: Izin Legacy'}
+                                  {rec.defaultSource === 'HEALTH_VISIT'
+                                    ? 'Pilihan Awal: Kunjungan UKS'
+                                    : rec.defaultSource === 'SECURITY_GATE'
+                                      ? 'Pilihan Awal: Keamanan Keluar'
+                                      : 'Pilihan Awal: Izin Legacy'}
                                 </Badge>
                               )}
                             {isMissing && (

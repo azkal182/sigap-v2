@@ -28,6 +28,7 @@ import {
   TeacherAttendancePage,
 } from '@/features/attendance'
 import { AuditEventDetailPage, AuditEventsPage } from '@/features/audit'
+import { HealthVisitsPage } from '@/features/health'
 import { SecurityGatePage } from '@/features/security'
 import {
   ShadowEventDetailPage,
@@ -105,6 +106,7 @@ export function AppRoutes() {
             path="security/gate-passes"
             element={<SecurityGatePage />}
           />
+          <Route path="health/visits" element={<HealthVisitsPage />} />
           <Route path="admin/users" element={<UsersPage />} />
           <Route path="admin/users/new" element={<CreateUserPage />} />
           <Route path="admin/users/:id" element={<UserDetailPage />} />

@@ -1851,6 +1851,91 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/health/visits:
+    get:
+      operationId: listHealthVisits
+      description: Daftar kunjungan UKS santri (termasuk hasil migrasi izin kesehatan legacy) dalam cakupan asrama/kelompok. Memerlukan health.visit:view. Detail keluhan hanya untuk petugas UKS / admin berhak khusus.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: state, in: query, schema: { type: string, enum: [ACTIVE, INPATIENT, RETURNED] } }
+        - { name: source, in: query, schema: { type: string, enum: [OPERATIONAL, LEGACY] } }
+        - { name: dormitoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: studentId, in: query, schema: { type: string, format: uuid } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: Daftar kunjungan UKS terpaginasi.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/HealthVisitListResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createHealthVisit
+      description: Mencatat santri masuk UKS secara aktual beserta keluhan dan status rawat inap. Memerlukan health.visit:record, cakupan asrama santri, Origin dan CSRF. Menolak dengan 409 jika santri sudah tercatat aktif di UKS.
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateHealthVisitRequest' }
+      responses:
+        '201':
+          description: Kunjungan UKS tercatat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/HealthVisitResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/health/visits/{id}/return:
+    post:
+      operationId: recordHealthVisitReturn
+      description: Mencatat waktu kembali santri ke kamar dari UKS secara manual. Memerlukan health.visit:record, cakupan asrama, expectedRevision, Origin dan CSRF.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReturnHealthVisitRequest' }
+      responses:
+        '200':
+          description: Waktu kembali ke kamar tercatat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/HealthVisitResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/health/visits/{id}:
+    patch:
+      operationId: correctHealthVisit
+      description: Mengoreksi waktu masuk/kembali, status inap, keluhan, atau catatan perawatan UKS. Memerlukan health.visit:correct, cakupan asrama, expectedRevision, alasan wajib, Origin dan CSRF. Tidak otomatis mengubah absensi yang sudah tersimpan.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CorrectHealthVisitRequest' }
+      responses:
+        '200':
+          description: Kunjungan UKS berhasil dikoreksi.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/HealthVisitResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/security/gate-passes:
     get:
       operationId: listSecurityGatePasses
@@ -2352,7 +2437,7 @@ components:
                   name: { type: string }
                   status: { type: [string, 'null'], enum: [PRESENT, SICK, PERMIT, ABSENT, null] }
                   revision: { type: [integer, 'null'], minimum: 0 }
-                  defaultSource: { type: [string, 'null'], enum: [LEGACY_PERMIT, SECURITY_GATE, null] }
+                  defaultSource: { type: [string, 'null'], enum: [LEGACY_PERMIT, SECURITY_GATE, HEALTH_VISIT, null] }
                   permitConflict: { type: boolean }
         meta: { $ref: '#/components/schemas/Meta' }
     LegacyAttendanceHistoryListResponse:
@@ -3438,6 +3523,92 @@ components:
         data:
           type: array
           items: { $ref: '#/components/schemas/SecurityGatePass' }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
+    HealthVisit:
+      type: object
+      required:
+        - id
+        - studentId
+        - studentName
+        - studentNis
+        - dormitoryId
+        - dormitoryName
+        - groupScope
+        - arrivedAt
+        - returnedAt
+        - isInpatient
+        - complaint
+        - careNote
+        - source
+        - legacyPermitId
+        - revision
+      properties:
+        id: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        studentName: { type: string }
+        studentNis: { type: string }
+        dormitoryId: { type: string, format: uuid }
+        dormitoryName: { type: string }
+        groupScope: { type: string, enum: [PUTRA, PUTRI] }
+        arrivedAt: { type: string, format: date-time }
+        returnedAt: { type: [string, 'null'], format: date-time }
+        isInpatient: { type: boolean }
+        complaint: { type: string }
+        careNote: { type: [string, 'null'] }
+        source: { type: string, enum: [OPERATIONAL, LEGACY] }
+        legacyPermitId: { type: [string, 'null'] }
+        revision: { type: integer, minimum: 0 }
+    CreateHealthVisitRequest:
+      type: object
+      required: [studentId, complaint]
+      properties:
+        studentId: { type: string, format: uuid }
+        arrivedAt: { type: [string, 'null'], format: date-time }
+        isInpatient: { type: boolean }
+        complaint: { type: string, minLength: 1, maxLength: 1000 }
+        careNote: { type: [string, 'null'], maxLength: 1000 }
+    ReturnHealthVisitRequest:
+      type: object
+      required: [expectedRevision]
+      properties:
+        expectedRevision: { type: integer, minimum: 0 }
+        returnedAt: { type: [string, 'null'], format: date-time }
+    CorrectHealthVisitRequest:
+      type: object
+      required: [expectedRevision, arrivedAt, isInpatient, complaint, reason]
+      properties:
+        expectedRevision: { type: integer, minimum: 0 }
+        arrivedAt: { type: string, format: date-time }
+        returnedAt: { type: [string, 'null'], format: date-time }
+        isInpatient: { type: boolean }
+        complaint: { type: string, minLength: 1, maxLength: 1000 }
+        careNote: { type: [string, 'null'], maxLength: 1000 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    HealthVisitResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/HealthVisit' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    HealthVisitListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/HealthVisit' }
         meta:
           type: object
           required: [requestId, pagination]

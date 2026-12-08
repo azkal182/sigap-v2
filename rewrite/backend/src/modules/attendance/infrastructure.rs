@@ -395,7 +395,11 @@ impl super::application::Repository for PgRepository {
               FROM academic_students s LEFT JOIN LATERAL (
                 SELECT count(DISTINCT combined.status) AS variants,
                        min(combined.status) AS status,
-                       CASE WHEN bool_or(combined.src='SECURITY_GATE') THEN 'SECURITY_GATE' ELSE 'LEGACY_PERMIT' END AS source
+                       CASE
+                         WHEN bool_or(combined.src='HEALTH_VISIT') THEN 'HEALTH_VISIT'
+                         WHEN bool_or(combined.src='SECURITY_GATE') THEN 'SECURITY_GATE'
+                         ELSE 'LEGACY_PERMIT'
+                       END AS source
                 FROM (
                   SELECT x.status, 'LEGACY_PERMIT'::text AS src
                   FROM academic_legacy_permits x WHERE x.student_id=s.id
@@ -408,6 +412,11 @@ impl super::application::Repository for PgRepository {
                   FROM security_gate_passes gp WHERE gp.student_id=s.id
                     AND gp.departed_at < (($3::text::date::timestamp + $5::text::time) AT TIME ZONE 'Asia/Jakarta')
                     AND (gp.returned_at IS NULL OR gp.returned_at > (($3::text::date::timestamp + $4::text::time) AT TIME ZONE 'Asia/Jakarta'))
+                  UNION ALL
+                  SELECT 'SICK'::text AS status, 'HEALTH_VISIT'::text AS src
+                  FROM health_visits hv WHERE hv.student_id=s.id
+                    AND hv.arrived_at < (($3::text::date::timestamp + $5::text::time) AT TIME ZONE 'Asia/Jakarta')
+                    AND (hv.returned_at IS NULL OR hv.returned_at > (($3::text::date::timestamp + $4::text::time) AT TIME ZONE 'Asia/Jakarta'))
                 ) combined
               ) p ON true
               WHERE s.class_id=$1 AND s.status='ACTIVE' AND NOT EXISTS(SELECT 1 FROM academic_migration_excluded_students x WHERE x.student_id=s.id)

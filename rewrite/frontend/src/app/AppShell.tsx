@@ -262,6 +262,16 @@ export function AppShell() {
       icon: ShieldCheck,
     })
   }
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' && access.hasPermission('health.visit', 'view'))
+  ) {
+    visibleSecurityItems.push({
+      title: 'Kunjungan UKS',
+      path: '/health/visits',
+      icon: HeartPulse,
+    })
+  }
 
   const visibleAdminItems: AdminNavItem[] = []
   if (access.status === 'error') {
@@ -453,7 +463,7 @@ export function AppShell() {
 
             {visibleSecurityItems.length > 0 && (
               <SidebarGroup>
-                <SidebarGroupLabel>Keamanan Pondok</SidebarGroupLabel>
+                <SidebarGroupLabel>Keamanan &amp; UKS</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     {visibleSecurityItems.map((item) => {

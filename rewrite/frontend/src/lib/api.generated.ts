@@ -1036,6 +1036,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/health/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar kunjungan UKS santri (termasuk hasil migrasi izin kesehatan legacy) dalam cakupan asrama/kelompok. Memerlukan health.visit:view. Detail keluhan hanya untuk petugas UKS / admin berhak khusus. */
+        get: operations["listHealthVisits"];
+        put?: never;
+        /** @description Mencatat santri masuk UKS secara aktual beserta keluhan dan status rawat inap. Memerlukan health.visit:record, cakupan asrama santri, Origin dan CSRF. Menolak dengan 409 jika santri sudah tercatat aktif di UKS. */
+        post: operations["createHealthVisit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/health/visits/{id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Mencatat waktu kembali santri ke kamar dari UKS secara manual. Memerlukan health.visit:record, cakupan asrama, expectedRevision, Origin dan CSRF. */
+        post: operations["recordHealthVisitReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/health/visits/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Mengoreksi waktu masuk/kembali, status inap, keluhan, atau catatan perawatan UKS. Memerlukan health.visit:correct, cakupan asrama, expectedRevision, alasan wajib, Origin dan CSRF. Tidak otomatis mengubah absensi yang sudah tersimpan. */
+        patch: operations["correctHealthVisit"];
+        trace?: never;
+    };
     "/api/v1/security/gate-passes": {
         parameters: {
             query?: never;
@@ -1412,7 +1464,7 @@ export interface components {
                     status: "PRESENT" | "SICK" | "PERMIT" | "ABSENT" | null;
                     revision: number | null;
                     /** @enum {string|null} */
-                    defaultSource: "LEGACY_PERMIT" | "SECURITY_GATE" | null;
+                    defaultSource: "LEGACY_PERMIT" | "SECURITY_GATE" | "HEALTH_VISIT" | null;
                     permitConflict: boolean;
                 }[];
             };
@@ -2234,6 +2286,72 @@ export interface components {
         };
         SecurityGatePassListResponse: {
             data: components["schemas"]["SecurityGatePass"][];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
+        HealthVisit: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            studentNis: string;
+            /** Format: uuid */
+            dormitoryId: string;
+            dormitoryName: string;
+            /** @enum {string} */
+            groupScope: "PUTRA" | "PUTRI";
+            /** Format: date-time */
+            arrivedAt: string;
+            /** Format: date-time */
+            returnedAt: string | null;
+            isInpatient: boolean;
+            complaint: string;
+            careNote: string | null;
+            /** @enum {string} */
+            source: "OPERATIONAL" | "LEGACY";
+            legacyPermitId: string | null;
+            revision: number;
+        };
+        CreateHealthVisitRequest: {
+            /** Format: uuid */
+            studentId: string;
+            /** Format: date-time */
+            arrivedAt?: string | null;
+            isInpatient?: boolean;
+            complaint: string;
+            careNote?: string | null;
+        };
+        ReturnHealthVisitRequest: {
+            expectedRevision: number;
+            /** Format: date-time */
+            returnedAt?: string | null;
+        };
+        CorrectHealthVisitRequest: {
+            expectedRevision: number;
+            /** Format: date-time */
+            arrivedAt: string;
+            /** Format: date-time */
+            returnedAt?: string | null;
+            isInpatient: boolean;
+            complaint: string;
+            careNote?: string | null;
+            reason: string;
+        };
+        HealthVisitResponse: {
+            data: components["schemas"]["HealthVisit"];
+            meta: components["schemas"]["Meta"];
+        };
+        HealthVisitListResponse: {
+            data: components["schemas"]["HealthVisit"][];
             meta: {
                 /** Format: uuid */
                 requestId: string;
@@ -5021,6 +5139,133 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listHealthVisits: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                state?: "ACTIVE" | "INPATIENT" | "RETURNED";
+                source?: "OPERATIONAL" | "LEGACY";
+                dormitoryId?: string;
+                studentId?: string;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar kunjungan UKS terpaginasi. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthVisitListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createHealthVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHealthVisitRequest"];
+            };
+        };
+        responses: {
+            /** @description Kunjungan UKS tercatat. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthVisitResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    recordHealthVisitReturn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnHealthVisitRequest"];
+            };
+        };
+        responses: {
+            /** @description Waktu kembali ke kamar tercatat. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthVisitResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    correctHealthVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectHealthVisitRequest"];
+            };
+        };
+        responses: {
+            /** @description Kunjungan UKS berhasil dikoreksi. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthVisitResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
         };
     };

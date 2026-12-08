@@ -27,6 +27,22 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route(
+            "/api/v1/health/visits",
+            get(crate::modules::health::transport::list),
+        )
+        .route(
+            "/api/v1/health/visits",
+            axum::routing::post(crate::modules::health::transport::create),
+        )
+        .route(
+            "/api/v1/health/visits/{id}/return",
+            axum::routing::post(crate::modules::health::transport::record_return),
+        )
+        .route(
+            "/api/v1/health/visits/{id}",
+            axum::routing::patch(crate::modules::health::transport::correct),
+        )
+        .route(
             "/api/v1/security/gate-passes",
             get(crate::modules::security::transport::list),
         )

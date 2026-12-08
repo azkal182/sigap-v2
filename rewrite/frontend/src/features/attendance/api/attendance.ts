@@ -145,7 +145,8 @@ function parsePreviewRecord(
     !(
       raw.defaultSource === null ||
       raw.defaultSource === 'LEGACY_PERMIT' ||
-      raw.defaultSource === 'SECURITY_GATE'
+      raw.defaultSource === 'SECURITY_GATE' ||
+      raw.defaultSource === 'HEALTH_VISIT'
     ) ||
     typeof raw.permitConflict !== 'boolean'
   ) {
