@@ -103,3 +103,17 @@ Absensi baru hanya dapat diisi untuk hari ini menurut waktu Asia/Jakarta. Riwaya
 ### Waktu izin legacy V1 (5 Desember 2026)
 
 Tanggal mulai dan akhir izin legacy tanpa zona ditafsirkan UTC untuk menentukan pilihan awal absensi. Pertahankan nilai sumber dan jangan menafsirkan akhir izin sebagai bukti kepulangan fisik atau kunjungan UKS. Alasan izin tidak ditampilkan kepada pengajar.
+
+### Kehadiran pengajar, pengganti, dan akses darurat V2 (8 Desember 2026)
+
+1. **Koreksi kehadiran pengajar:** petugas berwenang (dengan permission `attendance:correct` dan cakupan asrama/kelompok jadwal) boleh mengoreksi status kehadiran pengajar — baik sesi operasional baru maupun arsip legacy — dengan alasan wajib, optimistic locking (`expectedRevision`), dan audit atomik.
+2. **Akses darurat bila utama & pengganti berhalangan:** akun lain yang berwenang (pemegang `attendance:correct` dalam cakupan asrama/kelompok jadwal, bersama `attendance:view` untuk preview dan `attendance:create` untuk submit) boleh membuka preview dan mengisi absensi kelas meskipun bukan pengajar utama maupun pengganti 1:1. Kasus ini dicatat eksplisit sebagai `AUTHORIZED_OVERRIDE`, pengajar utama tetap tercatat `ABSENT`, dan kunci pengisi pertama tetap mencegah pengiriman ganda.
+3. **Hak baca kehadiran pengajar:** pengajar dapat melihat riwayat kehadirannya sendiri dalam cakupannya; petugas akademik dan admin berwenang dapat melihat seluruh kehadiran pengajar dalam cakupan asrama dan kelompoknya.
+4. **Arsip kehadiran pengajar legacy:** ditampilkan bersama catatan baru dengan penanda sumber `LEGACY` dan keterangan bahwa default `ABSENT` legacy bukan bukti konfirmasi ketidakhadiran; dapat dikoreksi petugas berwenang sambil mempertahankan `sourceStatus` asli dan audit.
+
+### Keamanan keluar–kembali V3 (8 Desember 2026)
+
+1. **Pemetaan ke slot absensi V1:** santri yang tercatat sedang di luar (belum kembali saat slot berlangsung) atau periode keluar–kembali aktualnya bersinggungan dengan jam slot pelajaran WIB hari itu otomatis mendapat pilihan awal `PERMIT` (`defaultSource = SECURITY_GATE`) pada pratinjau absensi. Bila berkonflik dengan status izin lain, `permitConflict = true` dan status dikosongkan. Pengajar tetap dapat mengubah pilihan sebelum menyimpan; koreksi waktu keamanan tidak otomatis mengubah absensi yang sudah tersimpan.
+2. **Rencana kembali & keterlambatan:** petugas keamanan dapat mencatat `expectedReturnAt` (opsional); santri yang belum kembali dan melewati `expectedReturnAt` ditandai terlambat (`isOverdue = true`) pada daftar pemantauan keamanan.
+3. **Kewenangan & koreksi:** memakai permission terpisah (`security.gate:view`, `security.gate:record`, `security.gate:correct`) dalam cakupan asrama/kelompok santri. Koreksi waktu keluar/kembali/rencana kembali memerlukan `security.gate:correct`, `expectedRevision`, alasan wajib, dan audit atomik.
+4. **Penyatuan izin keamanan legacy ke `security_gate_passes`:** seluruh izin legacy yang dibuat akun ber-role `KEAMANAN` (179 baris pada snapshot pratinjau) dipindahkan langsung ke `security_gate_passes` dengan penanda `source = 'LEGACY'` dan `legacy_permit_id` serta dibersihkan dari `academic_legacy_permits` agar tidak terduplikasi maupun terhitung ganda pada pratinjau absensi V1: baris open-ended (`end_at IS NULL`) menjadi `OUT`; baris dengan `end_at` di masa depan menjadi `OUT` dengan `expected_return_at = end_at`; baris dengan `end_at` sudah lewat menjadi `RETURNED` (`departed_at = start_at`, `returned_at = end_at`). Tab dan endpoint arsip terpisah tidak dipertahankan.

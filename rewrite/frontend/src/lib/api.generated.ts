@@ -1036,6 +1036,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/security/gate-passes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar catatan keluar-kembali keamanan santri (termasuk hasil migrasi izin keamanan legacy) dalam cakupan asrama/kelompok. Memerlukan security.gate:view. */
+        get: operations["listSecurityGatePasses"];
+        put?: never;
+        /** @description Mencatat santri keluar pondok secara aktual. Memerlukan security.gate:record, cakupan asrama santri, Origin dan CSRF. Menolak dengan 409 jika santri sudah tercatat di luar. */
+        post: operations["recordSecurityDeparture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/security/gate-passes/{id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Mencatat waktu kembali aktual santri. Memerlukan security.gate:record, cakupan asrama, expectedRevision, Origin dan CSRF. */
+        post: operations["recordSecurityReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/security/gate-passes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Mengoreksi waktu keluar/kembali/rencana kembali catatan keamanan. Memerlukan security.gate:correct, cakupan asrama, expectedRevision, alasan wajib, Origin dan CSRF. Tidak otomatis mengubah absensi yang sudah tersimpan. */
+        patch: operations["correctSecurityGatePass"];
+        trace?: never;
+    };
+    "/api/v1/attendance/teachers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar kehadiran pengajar operasional (CURRENT) dan arsip legacy (LEGACY) dalam cakupan asrama/kelompok. Pengajar melihat riwayat dirinya sendiri; petugas/admin berwenang melihat seluruh pengajar dalam cakupan asramanya. */
+        get: operations["listTeacherAttendance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/teachers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Koreksi status kehadiran pengajar (operasional maupun arsip legacy) oleh petugas berwenang dengan attendance:correct, cakupan asrama, expectedRevision, alasan wajib, Origin dan CSRF. */
+        patch: operations["correctTeacherAttendance"];
+        trace?: never;
+    };
     "/api/v1/admin/shadow/summary": {
         parameters: {
             query?: never;
@@ -1326,7 +1412,7 @@ export interface components {
                     status: "PRESENT" | "SICK" | "PERMIT" | "ABSENT" | null;
                     revision: number | null;
                     /** @enum {string|null} */
-                    defaultSource: "LEGACY_PERMIT" | null;
+                    defaultSource: "LEGACY_PERMIT" | "SECURITY_GATE" | null;
                     permitConflict: boolean;
                 }[];
             };
@@ -2035,6 +2121,119 @@ export interface components {
         };
         ShadowEventListResponse: {
             data: components["schemas"]["ShadowEvent"][];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
+        TeacherAttendanceRecord: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            teacherId: string;
+            teacherName: string;
+            /** Format: uuid */
+            scheduleId: string;
+            /** Format: uuid */
+            classId: string;
+            className: string;
+            /** Format: uuid */
+            dormitoryId: string;
+            dormitoryName: string;
+            subjectName: string;
+            slotNumber: number;
+            dateKey: string;
+            /** @enum {string} */
+            status: "PRESENT" | "SICK" | "PERMIT" | "ABSENT";
+            /** @enum {string|null} */
+            sourceStatus: "PRESENT" | "SICK" | "PERMIT" | "ABSENT" | null;
+            /** @enum {string} */
+            source: "CURRENT" | "LEGACY";
+            /** @enum {string|null} */
+            roleInSession: "PRIMARY" | "SUBSTITUTE" | "OVERRIDE" | null;
+            /** @enum {string|null} */
+            filledByMode: "PRIMARY" | "SUBSTITUTE" | "AUTHORIZED_OVERRIDE" | null;
+            revision: number;
+            legacyAbsentDisclaimer: boolean;
+        };
+        TeacherAttendanceListResponse: {
+            data: components["schemas"]["TeacherAttendanceRecord"][];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
+        SecurityGatePass: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            studentNis: string;
+            /** Format: uuid */
+            dormitoryId: string;
+            dormitoryName: string;
+            /** @enum {string} */
+            groupScope: "PUTRA" | "PUTRI";
+            /** Format: date-time */
+            departedAt: string;
+            /** Format: date-time */
+            expectedReturnAt: string | null;
+            /** Format: date-time */
+            returnedAt: string | null;
+            isOverdue: boolean;
+            destination: string;
+            note: string | null;
+            /** @enum {string} */
+            source: "OPERATIONAL" | "LEGACY";
+            legacyPermitId: string | null;
+            revision: number;
+        };
+        RecordSecurityDepartureRequest: {
+            /** Format: uuid */
+            studentId: string;
+            /** Format: date-time */
+            departedAt?: string | null;
+            /** Format: date-time */
+            expectedReturnAt?: string | null;
+            destination: string;
+            note?: string | null;
+        };
+        RecordSecurityReturnRequest: {
+            expectedRevision: number;
+            /** Format: date-time */
+            returnedAt?: string | null;
+        };
+        CorrectSecurityGatePassRequest: {
+            expectedRevision: number;
+            /** Format: date-time */
+            departedAt: string;
+            /** Format: date-time */
+            expectedReturnAt?: string | null;
+            /** Format: date-time */
+            returnedAt?: string | null;
+            destination: string;
+            note?: string | null;
+            reason: string;
+        };
+        SecurityGatePassResponse: {
+            data: components["schemas"]["SecurityGatePass"];
+            meta: components["schemas"]["Meta"];
+        };
+        SecurityGatePassListResponse: {
+            data: components["schemas"]["SecurityGatePass"][];
             meta: {
                 /** Format: uuid */
                 requestId: string;
@@ -4822,6 +5021,228 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listSecurityGatePasses: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                state?: "OUT" | "RETURNED" | "OVERDUE";
+                source?: "OPERATIONAL" | "LEGACY";
+                dormitoryId?: string;
+                studentId?: string;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar catatan keamanan keluar-kembali terpaginasi. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityGatePassListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    recordSecurityDeparture: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSecurityDepartureRequest"];
+            };
+        };
+        responses: {
+            /** @description Catatan keluar tersimpan. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityGatePassResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    recordSecurityReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSecurityReturnRequest"];
+            };
+        };
+        responses: {
+            /** @description Waktu kembali aktual tersimpan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityGatePassResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    correctSecurityGatePass: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectSecurityGatePassRequest"];
+            };
+        };
+        responses: {
+            /** @description Koreksi catatan keamanan tersimpan secara atomik beserta audit. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityGatePassResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listTeacherAttendance: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                teacherId?: string;
+                dormitoryId?: string;
+                status?: "PRESENT" | "SICK" | "PERMIT" | "ABSENT";
+                source?: "CURRENT" | "LEGACY";
+                /** @description Tanggal awal inklusif (YYYY-MM-DD). */
+                from?: string;
+                /** @description Tanggal akhir inklusif (YYYY-MM-DD). */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar kehadiran pengajar terpaginasi. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherAttendanceListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    correctTeacherAttendance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedRevision: number;
+                    /** @enum {string} */
+                    status: "PRESENT" | "SICK" | "PERMIT" | "ABSENT";
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Status kehadiran pengajar diperbarui secara atomik beserta audit. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @constant */
+                            updated: true;
+                        };
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
         };
     };

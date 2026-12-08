@@ -25,8 +25,10 @@ import {
   AttendanceEntryPage,
   AttendanceMonitorPage,
   AttendanceTakePage,
+  TeacherAttendancePage,
 } from '@/features/attendance'
 import { AuditEventDetailPage, AuditEventsPage } from '@/features/audit'
+import { SecurityGatePage } from '@/features/security'
 import {
   ShadowEventDetailPage,
   ShadowMonitoringPage,
@@ -94,6 +96,14 @@ export function AppRoutes() {
           <Route
             path="attendance/monitor"
             element={<AttendanceMonitorPage />}
+          />
+          <Route
+            path="attendance/teachers"
+            element={<TeacherAttendancePage />}
+          />
+          <Route
+            path="security/gate-passes"
+            element={<SecurityGatePage />}
           />
           <Route path="admin/users" element={<UsersPage />} />
           <Route path="admin/users/new" element={<CreateUserPage />} />

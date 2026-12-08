@@ -44,6 +44,19 @@ export type StudentAttendanceHistoryQuery = NonNullable<
   operations['listStudentAttendanceHistory']['parameters']['query']
 >
 
+export type TeacherAttendanceRecord =
+  components['schemas']['TeacherAttendanceRecord']
+export type TeacherAttendanceListQuery = NonNullable<
+  operations['listTeacherAttendance']['parameters']['query']
+>
+export type CorrectTeacherAttendanceRequest =
+  operations['correctTeacherAttendance']['requestBody']['content']['application/json']
+export interface PaginatedTeacherAttendance {
+  items: TeacherAttendanceRecord[]
+  pagination: ApiPaginationMeta
+  requestId: string
+}
+
 export interface PaginatedCorrectionRecords {
   items: AttendanceCorrectionRecord[]
   pagination: ApiPaginationMeta
@@ -129,7 +142,11 @@ function parsePreviewRecord(
     !isNonEmptyString(raw.name) ||
     !isNullableStatus(raw.status) ||
     !isNullableNonNegativeInt(raw.revision) ||
-    !(raw.defaultSource === null || raw.defaultSource === 'LEGACY_PERMIT') ||
+    !(
+      raw.defaultSource === null ||
+      raw.defaultSource === 'LEGACY_PERMIT' ||
+      raw.defaultSource === 'SECURITY_GATE'
+    ) ||
     typeof raw.permitConflict !== 'boolean'
   ) {
     throw new ApiClientError({
@@ -437,5 +454,136 @@ export async function fetchStudentAttendanceHistory(
     ),
     pagination: envelope.meta.pagination,
     requestId: envelope.meta.requestId,
+  }
+}
+
+function parseTeacherAttendanceRecord(
+  raw: unknown,
+  requestId: string,
+): TeacherAttendanceRecord {
+  if (
+    !isObject(raw) ||
+    typeof raw.id !== 'string' ||
+    typeof raw.teacherId !== 'string' ||
+    typeof raw.teacherName !== 'string' ||
+    typeof raw.scheduleId !== 'string' ||
+    typeof raw.classId !== 'string' ||
+    typeof raw.className !== 'string' ||
+    typeof raw.dormitoryId !== 'string' ||
+    typeof raw.dormitoryName !== 'string' ||
+    typeof raw.subjectName !== 'string' ||
+    typeof raw.slotNumber !== 'number' ||
+    typeof raw.dateKey !== 'string' ||
+    typeof raw.status !== 'string' ||
+    !VALID_STATUSES.has(raw.status as AttendanceStatus) ||
+    !(
+      raw.sourceStatus === null ||
+      (typeof raw.sourceStatus === 'string' &&
+        VALID_STATUSES.has(raw.sourceStatus as AttendanceStatus))
+    ) ||
+    (raw.source !== 'CURRENT' && raw.source !== 'LEGACY') ||
+    !(
+      raw.roleInSession === null ||
+      raw.roleInSession === 'PRIMARY' ||
+      raw.roleInSession === 'SUBSTITUTE' ||
+      raw.roleInSession === 'OVERRIDE'
+    ) ||
+    !(
+      raw.filledByMode === null ||
+      raw.filledByMode === 'PRIMARY' ||
+      raw.filledByMode === 'SUBSTITUTE' ||
+      raw.filledByMode === 'AUTHORIZED_OVERRIDE'
+    ) ||
+    typeof raw.revision !== 'number' ||
+    typeof raw.legacyAbsentDisclaimer !== 'boolean'
+  ) {
+    throw new ApiClientError({
+      status: 200,
+      code: 'INVALID_RESPONSE',
+      message: 'Format data kehadiran pengajar dari server tidak valid.',
+      requestId,
+    })
+  }
+  return {
+    id: raw.id,
+    teacherId: raw.teacherId,
+    teacherName: raw.teacherName,
+    scheduleId: raw.scheduleId,
+    classId: raw.classId,
+    className: raw.className,
+    dormitoryId: raw.dormitoryId,
+    dormitoryName: raw.dormitoryName,
+    subjectName: raw.subjectName,
+    slotNumber: raw.slotNumber,
+    dateKey: raw.dateKey,
+    status: raw.status as AttendanceStatus,
+    sourceStatus: raw.sourceStatus as AttendanceStatus | null,
+    source: raw.source,
+    roleInSession: raw.roleInSession,
+    filledByMode: raw.filledByMode,
+    revision: raw.revision,
+    legacyAbsentDisclaimer: raw.legacyAbsentDisclaimer,
+  }
+}
+
+export async function fetchTeacherAttendanceList(
+  query: TeacherAttendanceListQuery = {},
+  signal?: AbortSignal,
+): Promise<PaginatedTeacherAttendance> {
+  const params = new URLSearchParams()
+  if (query.page !== undefined) params.set('page', String(query.page))
+  if (query.limit !== undefined) params.set('limit', String(query.limit))
+  if (query.teacherId) params.set('teacherId', query.teacherId)
+  if (query.dormitoryId) params.set('dormitoryId', query.dormitoryId)
+  if (query.status) params.set('status', query.status)
+  if (query.source) params.set('source', query.source)
+  if (query.from) params.set('from', query.from)
+  if (query.to) params.set('to', query.to)
+  const qs = params.toString()
+  const path = qs
+    ? `/api/v1/attendance/teachers?${qs}`
+    : '/api/v1/attendance/teachers'
+  const envelope = await apiRequest<unknown>(path, { signal })
+  if (!Array.isArray(envelope.data) || !envelope.meta.pagination) {
+    throw new ApiClientError({
+      status: 200,
+      code: 'INVALID_RESPONSE',
+      message: 'Format daftar kehadiran pengajar atau pagination tidak valid.',
+      requestId: envelope.meta.requestId,
+    })
+  }
+  return {
+    items: envelope.data.map((item) =>
+      parseTeacherAttendanceRecord(item, envelope.meta.requestId),
+    ),
+    pagination: envelope.meta.pagination,
+    requestId: envelope.meta.requestId,
+  }
+}
+
+export async function correctTeacherAttendance(
+  recordId: string,
+  payload: CorrectTeacherAttendanceRequest,
+  signal?: AbortSignal,
+): Promise<ApiSuccessEnvelope<{ updated: true }>> {
+  const envelope = await apiRequest<unknown>(
+    `/api/v1/attendance/teachers/${encodeURIComponent(recordId)}`,
+    {
+      method: 'PATCH',
+      body: payload,
+      signal,
+    },
+  )
+  if (!isObject(envelope.data) || envelope.data.updated !== true) {
+    throw new ApiClientError({
+      status: 200,
+      code: 'INVALID_RESPONSE',
+      message: 'Format respons koreksi kehadiran pengajar tidak valid.',
+      requestId: envelope.meta.requestId,
+    })
+  }
+  return {
+    data: { updated: true },
+    meta: { requestId: envelope.meta.requestId },
   }
 }

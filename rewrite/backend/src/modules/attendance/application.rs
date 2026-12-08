@@ -22,6 +22,53 @@ pub struct CorrectionListQuery {
     pub page: Option<i64>,
     pub limit: Option<i64>,
 }
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TeacherAttendanceQuery {
+    pub page: Option<i64>,
+    pub limit: Option<i64>,
+    pub teacher_id: Option<Uuid>,
+    pub dormitory_id: Option<Uuid>,
+    pub status: Option<String>,
+    pub source: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+}
+impl TeacherAttendanceQuery {
+    pub fn validate(&self) -> Option<(i64, i64, i64)> {
+        if self
+            .status
+            .as_deref()
+            .is_some_and(|v| AttendanceStatus::parse(v).is_none())
+        {
+            return None;
+        }
+        if self
+            .source
+            .as_deref()
+            .is_some_and(|v| !matches!(v, "CURRENT" | "LEGACY"))
+        {
+            return None;
+        }
+        if self
+            .from
+            .as_deref()
+            .is_some_and(|v| !crate::modules::student::valid_business_date(v))
+            || self
+                .to
+                .as_deref()
+                .is_some_and(|v| !crate::modules::student::valid_business_date(v))
+            || matches!((&self.from, &self.to), (Some(a), Some(b)) if a > b)
+        {
+            return None;
+        }
+        MonitorQuery {
+            page: self.page,
+            limit: self.limit,
+        }
+        .validate()
+    }
+}
 impl CorrectionListQuery {
     pub fn validate(&self) -> Option<(i64, i64, i64)> {
         if !crate::modules::student::valid_business_date(&self.date) {
@@ -145,6 +192,33 @@ pub trait Repository {
         context: Context<'_>,
         input: &SubmitInput,
     ) -> Result<SubmitOutcome, SubmitFailure>;
+    async fn teacher_list(
+        &self,
+        actor: Uuid,
+        request: Uuid,
+        query: &TeacherAttendanceQuery,
+        limit: i64,
+        offset: i64,
+    ) -> Result<(Vec<serde_json::Value>, i64), SubmitFailure>;
+    async fn teacher_correct(
+        &self,
+        context: Context<'_>,
+        record: Uuid,
+        input: &CorrectionInput,
+    ) -> Result<(), SubmitFailure>;
+}
+pub async fn teacher_correct(
+    repo: &impl Repository,
+    context: Context<'_>,
+    record: Uuid,
+    input: &CorrectionInput,
+) -> Result<(), SubmitFailure> {
+    if !input.valid() {
+        repo.invalid(context.actor, context.request, "attendance.teacher_correct")
+            .await?;
+        return Err(SubmitFailure::Invalid);
+    }
+    repo.teacher_correct(context, record, input).await
 }
 pub async fn correct(
     repo: &impl Repository,
@@ -217,5 +291,37 @@ mod tests {
             note: None,
         });
         assert!(!value.valid());
+    }
+
+    #[test]
+    fn validates_teacher_attendance_query_filters() {
+        assert!(
+            TeacherAttendanceQuery {
+                status: Some("ABSENT".into()),
+                source: Some("LEGACY".into()),
+                from: Some("2026-12-01".into()),
+                to: Some("2026-12-08".into()),
+                ..Default::default()
+            }
+            .validate()
+            .is_some()
+        );
+        assert!(
+            TeacherAttendanceQuery {
+                source: Some("INVALID".into()),
+                ..Default::default()
+            }
+            .validate()
+            .is_none()
+        );
+        assert!(
+            TeacherAttendanceQuery {
+                from: Some("2026-12-08".into()),
+                to: Some("2026-12-01".into()),
+                ..Default::default()
+            }
+            .validate()
+            .is_none()
+        );
     }
 }

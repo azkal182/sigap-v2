@@ -1,9 +1,11 @@
 export {
   correctAttendanceRecord,
+  correctTeacherAttendance,
   fetchAttendanceMonitor,
   fetchAttendancePreview,
   fetchCorrectionRecords,
   fetchStudentAttendanceHistory,
+  fetchTeacherAttendanceList,
   submitAttendance,
 } from './api/attendance'
 export type {
@@ -18,13 +20,17 @@ export type {
   AttendancePreviewRecord,
   AttendanceStatus,
   CorrectAttendanceRequest,
+  CorrectTeacherAttendanceRequest,
   PaginatedAttendanceMonitor,
   PaginatedCorrectionRecords,
   PaginatedStudentAttendanceHistory,
+  PaginatedTeacherAttendance,
   StudentAttendanceHistoryItem,
   StudentAttendanceHistoryQuery,
   SubmitAttendanceRecordInput,
   SubmitAttendanceRequest,
+  TeacherAttendanceListQuery,
+  TeacherAttendanceRecord,
 } from './api/attendance'
 export {
   AttendanceMonitorStateBadge,
@@ -37,6 +43,7 @@ export { AttendanceCorrectionsPage } from './pages/AttendanceCorrectionsPage'
 export { AttendanceEntryPage } from './pages/AttendanceEntryPage'
 export { AttendanceMonitorPage } from './pages/AttendanceMonitorPage'
 export { AttendanceTakePage } from './pages/AttendanceTakePage'
+export { TeacherAttendancePage } from './pages/TeacherAttendancePage'
 export {
   ATTENDANCE_STATUS_LABELS,
   ATTENDANCE_STATUS_OPTIONS,

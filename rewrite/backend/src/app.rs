@@ -27,6 +27,22 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route(
+            "/api/v1/security/gate-passes",
+            get(crate::modules::security::transport::list),
+        )
+        .route(
+            "/api/v1/security/gate-passes",
+            axum::routing::post(crate::modules::security::transport::depart),
+        )
+        .route(
+            "/api/v1/security/gate-passes/{id}/return",
+            axum::routing::post(crate::modules::security::transport::record_return),
+        )
+        .route(
+            "/api/v1/security/gate-passes/{id}",
+            axum::routing::patch(crate::modules::security::transport::correct),
+        )
+        .route(
             "/api/v1/admin/shadow/summary",
             get(crate::modules::shadow::transport::summary),
         )
@@ -41,6 +57,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/admin/shadow/events/{id}/retry",
             axum::routing::post(crate::modules::shadow::transport::retry_event),
+        )
+        .route(
+            "/api/v1/attendance/teachers",
+            get(crate::modules::attendance::transport::teacher_list),
+        )
+        .route(
+            "/api/v1/attendance/teachers/{id}",
+            axum::routing::patch(crate::modules::attendance::transport::teacher_correct),
         )
         .route(
             "/api/v1/attendance/correction-records",

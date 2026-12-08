@@ -49,6 +49,8 @@ jobs:
       - run: bash ../scripts/check-v1-shadow.sh
       - run: docker pull postgres:16
       - run: bash ../scripts/check-v1s.sh
+      - run: bash ../scripts/check-v2.sh
+      - run: bash ../scripts/check-v3.sh
       - run: bash ../scripts/check-compose-f0.sh
   frontend:
     runs-on: ubuntu-latest

@@ -189,7 +189,11 @@ export function AttendanceTakePanel({
       if (current) selected += 1
       else unselected += 1
       if (rec.permitConflict) conflicts += 1
-      if (rec.defaultSource === 'LEGACY_PERMIT' && !rec.permitConflict) {
+      if (
+        (rec.defaultSource === 'LEGACY_PERMIT' ||
+          rec.defaultSource === 'SECURITY_GATE') &&
+        !rec.permitConflict
+      ) {
         legacyDefaults += 1
       }
     }
@@ -792,12 +796,15 @@ export function AttendanceTakePanel({
                               </Badge>
                             )}
                             {!rec.permitConflict &&
-                              rec.defaultSource === 'LEGACY_PERMIT' && (
+                              (rec.defaultSource === 'LEGACY_PERMIT' ||
+                                rec.defaultSource === 'SECURITY_GATE') && (
                                 <Badge
                                   variant="outline"
                                   className="border-sky-500/40 bg-sky-500/10 text-sky-800 dark:text-sky-200"
                                 >
-                                  Pilihan Awal: Izin Legacy
+                                  {rec.defaultSource === 'SECURITY_GATE'
+                                    ? 'Pilihan Awal: Keamanan Keluar'
+                                    : 'Pilihan Awal: Izin Legacy'}
                                 </Badge>
                               )}
                             {isMissing && (

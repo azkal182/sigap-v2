@@ -17,6 +17,7 @@ import {
   School,
   Shield,
   ShieldCheck,
+  UserCheck,
   UserCog,
   UserPlus,
   Users,
@@ -68,11 +69,6 @@ interface AdminNavItem {
 }
 
 const UPCOMING_MODULE_ITEMS = [
-  {
-    title: 'Keamanan Pondok',
-    slice: 'V3',
-    icon: ShieldCheck,
-  },
   {
     title: 'Unit Kesehatan (UKS)',
     slice: 'V4',
@@ -235,6 +231,35 @@ export function AppShell() {
       title: 'Monitoring Absensi',
       path: '/attendance/monitor',
       icon: Eye,
+    })
+  }
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' &&
+      (access.hasPermission('attendance', 'view') ||
+        access.hasPermission('attendance', 'monitor') ||
+        access.hasPermission('attendance', 'correct') ||
+        access.hasPermission('teacher', 'view') ||
+        access.hasPermission('dormitory.teacher', 'view') ||
+        access.hasPermission('dormitory.schedule', 'view') ||
+        access.hasPermission('teacher.schedule', 'view')))
+  ) {
+    visibleAttendanceItems.push({
+      title: 'Kehadiran Pengajar',
+      path: '/attendance/teachers',
+      icon: UserCheck,
+    })
+  }
+
+  const visibleSecurityItems: OperationalNavItem[] = []
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' && access.hasPermission('security.gate', 'view'))
+  ) {
+    visibleSecurityItems.push({
+      title: 'Keamanan Keluar–Kembali',
+      path: '/security/gate-passes',
+      icon: ShieldCheck,
     })
   }
 
@@ -408,6 +433,34 @@ export function AppShell() {
                             location.pathname.startsWith('/attendance/take/')
                           : location.pathname === item.path ||
                             location.pathname.startsWith(`${item.path}/`)
+                      return (
+                        <SidebarMenuItem key={item.path}>
+                          <SidebarMenuButton
+                            isActive={isActive}
+                            tooltip={item.title}
+                            render={<Link to={item.path} />}
+                          >
+                            <Icon aria-hidden="true" />
+                            <span>{item.title}</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            )}
+
+            {visibleSecurityItems.length > 0 && (
+              <SidebarGroup>
+                <SidebarGroupLabel>Keamanan Pondok</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {visibleSecurityItems.map((item) => {
+                      const Icon = item.icon
+                      const isActive =
+                        location.pathname === item.path ||
+                        location.pathname.startsWith(`${item.path}/`)
                       return (
                         <SidebarMenuItem key={item.path}>
                           <SidebarMenuButton
