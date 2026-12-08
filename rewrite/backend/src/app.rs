@@ -27,6 +27,22 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route(
+            "/api/v1/admin/shadow/summary",
+            get(crate::modules::shadow::transport::summary),
+        )
+        .route(
+            "/api/v1/admin/shadow/events",
+            get(crate::modules::shadow::transport::list_events),
+        )
+        .route(
+            "/api/v1/admin/shadow/events/{id}",
+            get(crate::modules::shadow::transport::event_detail),
+        )
+        .route(
+            "/api/v1/admin/shadow/events/{id}/retry",
+            axum::routing::post(crate::modules::shadow::transport::retry_event),
+        )
+        .route(
             "/api/v1/attendance/correction-records",
             get(crate::modules::attendance::transport::correction_list),
         )

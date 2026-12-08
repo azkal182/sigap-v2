@@ -28,6 +28,10 @@ import {
 } from '@/features/attendance'
 import { AuditEventDetailPage, AuditEventsPage } from '@/features/audit'
 import {
+  ShadowEventDetailPage,
+  ShadowMonitoringPage,
+} from '@/features/shadow'
+import {
   AuthSessionProvider,
   DashboardPage,
   GuestRoute,
@@ -101,6 +105,11 @@ export function AppRoutes() {
           <Route
             path="admin/audit-events/:id"
             element={<AuditEventDetailPage />}
+          />
+          <Route path="admin/shadow" element={<ShadowMonitoringPage />} />
+          <Route
+            path="admin/shadow/events/:id"
+            element={<ShadowEventDetailPage />}
           />
           <Route
             path="account/security"

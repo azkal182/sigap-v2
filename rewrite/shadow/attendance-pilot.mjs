@@ -48,3 +48,24 @@ export async function replayVerifiedEvent(sourceEvent,{verify,submit,read}){
  try { actual=await read(event.scheduleId,event.date) } catch { return {outcome:'RETRYABLE_UNKNOWN'} }
  return compareEffects(event.actualEffects,actual)
 }
+
+/**
+ * Maps a pilot replay outcome to sanitized V1s shadow_executions metadata.
+ * Never treats a retryable/uncomparable outcome as MATCH, and never includes
+ * raw payloads, student identities, credentials, or UKS complaints.
+ */
+export function toShadowExecutionMetadata(result) {
+ if (!result || typeof result !== 'object') {
+  return { status: 'FAILED', comparisonStatus: 'UNCOMPARED', errorCode: 'UNKNOWN_OUTCOME', comparedCount: 0, mismatchCount: 0 }
+ }
+ if (result.outcome === 'MATCH') {
+  return { status: 'SUCCEEDED', comparisonStatus: 'MATCH', errorCode: null, comparedCount: result.compared ?? 0, mismatchCount: 0 }
+ }
+ if (result.outcome === 'MISMATCH') {
+  return { status: 'SUCCEEDED', comparisonStatus: 'MISMATCH', errorCode: null, comparedCount: result.compared ?? 0, mismatchCount: result.mismatches ?? 0 }
+ }
+ if (result.outcome === 'RETRYABLE_UNKNOWN') {
+  return { status: 'FAILED', comparisonStatus: 'UNCOMPARED', errorCode: 'RETRYABLE_DEPENDENCY_ERROR', comparedCount: 0, mismatchCount: 0 }
+ }
+ return { status: 'FAILED', comparisonStatus: 'UNCOMPARED', errorCode: 'UNCOMPARABLE_EVENT', comparedCount: 0, mismatchCount: 0 }
+}

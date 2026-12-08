@@ -1036,6 +1036,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/shadow/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Memerlukan shadow:monitor, kedua kelompok PUTRA/PUTRI dan seluruh asrama terdaftar. Menyajikan ringkasan eksekusi, lag, cakupan per domain dan perbandingan hasil tanpa PII atau keluhan UKS. */
+        get: operations["getShadowSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/shadow/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar event eksekusi shadow dengan filter domain, status, hasil perbandingan, jenis event dan rentang tanggal Asia/Jakarta. Memerlukan shadow:monitor dan cakupan penuh. */
+        get: operations["listShadowEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/shadow/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Detail satu event eksekusi shadow berdasarkan ID tanpa payload mentah, kredensial atau keluhan UKS. Memerlukan shadow:monitor dan cakupan penuh. */
+        get: operations["getShadowEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/shadow/events/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Menjadwalkan ulang event shadow berstatus FAILED kembali ke PENDING pada antrean terisolasi. Memerlukan shadow:monitor, cakupan penuh, Origin dan CSRF; menolak status selain FAILED dengan 409. */
+        post: operations["retryShadowEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1887,6 +1955,96 @@ export interface components {
                 reauthenticationRequired: true;
             };
             meta: components["schemas"]["Meta"];
+        };
+        /** @enum {string} */
+        ShadowExecutionStatus: "PENDING" | "PROCESSING" | "SUCCEEDED" | "FAILED";
+        /** @enum {string} */
+        ShadowComparisonStatus: "MATCH" | "MISMATCH" | "UNCOMPARED" | "INTENTIONAL_DIFF";
+        /** @enum {string} */
+        ShadowCoverageState: "CAPTURED" | "PARTIAL" | "NOT_CAPTURED";
+        ShadowEvent: {
+            /** Format: uuid */
+            id: string;
+            domain: string;
+            eventType: string;
+            sourceSnapshotId: string;
+            sourceVersion: string;
+            status: components["schemas"]["ShadowExecutionStatus"];
+            comparisonStatus: components["schemas"]["ShadowComparisonStatus"];
+            attempts: number;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: date-time */
+            processedAt: string | null;
+            /** Format: date-time */
+            nextRetryAt: string | null;
+            errorCode: string | null;
+            errorSummary: string | null;
+            comparedCount: number;
+            mismatchCount: number;
+            workerId: string | null;
+        };
+        ShadowDomainSummary: {
+            domain: string;
+            coverageState: components["schemas"]["ShadowCoverageState"];
+            sourceSnapshotId: string | null;
+            /** Format: date-time */
+            lastProcessedAt: string | null;
+            notes: string;
+            totalEvents: number;
+            pending: number;
+            processing: number;
+            succeeded: number;
+            failed: number;
+            matched: number;
+            mismatched: number;
+            uncompared: number;
+            intentionalDiff: number;
+        };
+        ShadowSummaryData: {
+            totals: {
+                total: number;
+                pending: number;
+                processing: number;
+                succeeded: number;
+                failed: number;
+            };
+            comparisons: {
+                matched: number;
+                mismatched: number;
+                uncompared: number;
+                intentionalDiff: number;
+            };
+            /** Format: date-time */
+            oldestPendingAt: string | null;
+            oldestPendingAgeSeconds: number | null;
+            /** Format: date-time */
+            lastProcessedAt: string | null;
+            latestSourceSnapshotId: string | null;
+            domains: components["schemas"]["ShadowDomainSummary"][];
+        };
+        ShadowSummaryResponse: {
+            data: components["schemas"]["ShadowSummaryData"];
+            meta: components["schemas"]["Meta"];
+        };
+        ShadowEventResponse: {
+            data: components["schemas"]["ShadowEvent"];
+            meta: components["schemas"]["Meta"];
+        };
+        ShadowEventListResponse: {
+            data: components["schemas"]["ShadowEvent"][];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
         };
     };
     responses: {
@@ -4664,6 +4822,127 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getShadowSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ringkasan monitoring shadow. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShadowSummaryResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listShadowEvents: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                domain?: string;
+                status?: components["schemas"]["ShadowExecutionStatus"];
+                comparisonStatus?: components["schemas"]["ShadowComparisonStatus"];
+                eventType?: string;
+                /** @description Tanggal awal inklusif Asia/Jakarta (YYYY-MM-DD). */
+                from?: string;
+                /** @description Tanggal akhir inklusif Asia/Jakarta (YYYY-MM-DD). */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar event shadow terpaginasi tanpa PII atau payload mentah. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShadowEventListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getShadowEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detail event eksekusi shadow. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShadowEventResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    retryShadowEvent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Event shadow dijadwalkan ulang ke PENDING. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShadowEventResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
         };
     };

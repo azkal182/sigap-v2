@@ -11,6 +11,7 @@ import {
   GraduationCap,
   HeartPulse,
   KeyRound,
+  Layers,
   LayoutDashboard,
   LogOut,
   School,
@@ -255,6 +256,11 @@ export function AppShell() {
         path: '/admin/audit-events',
         icon: Activity,
       },
+      {
+        title: 'Monitoring Shadow',
+        path: '/admin/shadow',
+        icon: Layers,
+      },
     )
   } else if (access.status === 'ready') {
     if (access.hasPermission('user', 'view')) {
@@ -288,6 +294,18 @@ export function AppShell() {
         title: 'Audit Aktivitas',
         path: '/admin/audit-events',
         icon: Activity,
+      })
+    }
+
+    if (
+      access.hasPermission('shadow', 'monitor') &&
+      access.groupScopes.includes('PUTRA') &&
+      access.groupScopes.includes('PUTRI')
+    ) {
+      visibleAdminItems.push({
+        title: 'Monitoring Shadow',
+        path: '/admin/shadow',
+        icon: Layers,
       })
     }
   }
