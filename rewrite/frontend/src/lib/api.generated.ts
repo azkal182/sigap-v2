@@ -1036,6 +1036,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exam-registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar pendaftaran dan hasil ujian SKS santri dalam cakupan asrama/kelompok. Memerlukan academic.registration-test:view. */
+        get: operations["listExamRegistrations"];
+        put?: never;
+        /** @description Mendaftarkan santri aktif pada ujian SKS. Memerlukan academic.registration-test:create, cakupan asrama santri, Origin dan CSRF. Menolak duplikasi pada tanggal WIB sama dengan 409. */
+        post: operations["createExamRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exam-registrations/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Membatalkan pendaftaran ujian berstatus PENDING menjadi CANCELLED. Memerlukan academic.registration-test:update, expectedRevision, Origin dan CSRF. */
+        post: operations["cancelExamRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exam-registrations/{id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Menginput nilai ujian awal (memerlukan academic.registration-test:update, mulai attemptNumber=1 untuk ujian baru) atau mengoreksi nilai tersimpan (memerlukan permission khusus academic.registration-test:correct, wajib alasan koreksi, hitung ulang passed terhadap passingGradeSnapshot awal, expectedRevision, Origin dan CSRF). */
+        put: operations["upsertExamResult"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{id}/academic-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Ringkasan progres SKS santri pada fan aktif (hanya passed=true dihitung tercapai, deduplikasi per SKS logis) beserta riwayat ujian terbaru. Memerlukan student:view atau academic.registration-test:view dalam cakupan asrama santri. */
+        get: operations["getStudentAcademicProgress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/visits": {
         parameters: {
             query?: never;
@@ -2362,6 +2431,119 @@ export interface components {
                     totalPages: number;
                 };
             };
+        };
+        ExamResultSummary: {
+            /** Format: uuid */
+            id: string;
+            score: number;
+            passingGradeSnapshot: number;
+            passed: boolean;
+            attemptNumber: number;
+            revision: number;
+            /** Format: date-time */
+            gradedAt: string;
+        };
+        ExamRegistration: {
+            /** Format: uuid */
+            id: string;
+            legacyId: string | null;
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            studentNis: string;
+            /** Format: uuid */
+            dormitoryId: string;
+            dormitoryName: string;
+            /** @enum {string} */
+            groupScope: "PUTRA" | "PUTRI";
+            /** Format: uuid */
+            sksVersionId: string;
+            sksName: string;
+            sksKey: string | null;
+            /** Format: uuid */
+            trackId: string | null;
+            trackName: string | null;
+            passingGrade: number;
+            /** Format: date-time */
+            scheduledAt: string | null;
+            /** Format: date */
+            scheduledDate: string | null;
+            /** @enum {string} */
+            status: "PENDING" | "COMPLETED" | "CANCELLED";
+            /** @enum {string} */
+            source: "OPERATIONAL" | "LEGACY";
+            revision: number;
+            /** Format: date-time */
+            createdAt: string;
+            result: components["schemas"]["ExamResultSummary"] | null;
+        };
+        CreateExamRegistrationRequest: {
+            /** Format: uuid */
+            studentId: string;
+            /** Format: uuid */
+            sksVersionId: string;
+            /** Format: date-time */
+            scheduledAt?: string | null;
+        };
+        CancelExamRegistrationRequest: {
+            expectedRevision: number;
+        };
+        UpsertExamResultRequest: {
+            score: number;
+            expectedRevision: number;
+            reason?: string | null;
+        };
+        ExamRegistrationResponse: {
+            data: components["schemas"]["ExamRegistration"];
+            meta: components["schemas"]["Meta"];
+        };
+        ExamRegistrationListResponse: {
+            data: components["schemas"]["ExamRegistration"][];
+            meta: {
+                /** Format: uuid */
+                requestId: string;
+                pagination: {
+                    page: number;
+                    limit: number;
+                    total: number;
+                    totalPages: number;
+                };
+            };
+        };
+        StudentTrackSksProgressItem: {
+            /** Format: uuid */
+            sksVersionId: string;
+            sksKey: string | null;
+            sksName: string;
+            passingGrade: number;
+            passed: boolean;
+            bestScore: number | null;
+            latestScore: number | null;
+            attemptCount: number;
+            latestAttemptNumber: number | null;
+            hasPendingRegistration: boolean;
+        };
+        StudentAcademicProgress: {
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            studentNis: string;
+            /** @enum {string} */
+            groupScope: "PUTRA" | "PUTRI";
+            dormitoryName: string | null;
+            className: string | null;
+            /** Format: uuid */
+            trackId: string | null;
+            trackName: string | null;
+            totalTrackSks: number;
+            passedTrackSks: number;
+            completionPercent: number;
+            trackItems: components["schemas"]["StudentTrackSksProgressItem"][];
+            recentRegistrations: components["schemas"]["ExamRegistration"][];
+        };
+        StudentAcademicProgressResponse: {
+            data: components["schemas"]["StudentAcademicProgress"];
+            meta: components["schemas"]["Meta"];
         };
     };
     responses: {
@@ -5139,6 +5321,163 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listExamRegistrations: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                status?: "PENDING" | "COMPLETED" | "CANCELLED";
+                source?: "OPERATIONAL" | "LEGACY";
+                dormitoryId?: string;
+                studentId?: string;
+                sksVersionId?: string;
+                date?: string;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar pendaftaran ujian terpaginasi. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamRegistrationListResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createExamRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExamRegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Pendaftaran ujian dibuat. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamRegistrationResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    cancelExamRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelExamRegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Pendaftaran dibatalkan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamRegistrationResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    upsertExamResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertExamResultRequest"];
+            };
+        };
+        responses: {
+            /** @description Hasil ujian tersimpan atau terkoreksi. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamRegistrationResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getStudentAcademicProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Progres SKS dan riwayat ujian santri. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentAcademicProgressResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["Unavailable"];
         };
     };

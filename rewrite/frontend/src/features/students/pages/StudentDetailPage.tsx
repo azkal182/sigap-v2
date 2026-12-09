@@ -6,6 +6,7 @@ import {
   useStudentAttendanceHistory,
 } from '@/features/attendance'
 import { useAuthSession } from '@/features/auth'
+import { StudentAcademicProgressPanel } from '@/features/exams'
 import { StudentActionsPanel } from '../components/StudentActionsPanel'
 import { StudentDetailPanel } from '../components/StudentDetailPanel'
 import type { StudentMutationFeedback } from '../components/StudentFeedbackAlert'
@@ -136,6 +137,8 @@ export function StudentDetailPage() {
           onRetry={attendanceHistory.retry}
         />
       )}
+
+      {detailReady && id && <StudentAcademicProgressPanel studentId={id} />}
     </div>
   )
 }

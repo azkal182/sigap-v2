@@ -1851,6 +1851,110 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/exam-registrations:
+    get:
+      operationId: listExamRegistrations
+      description: Daftar pendaftaran dan hasil ujian SKS santri dalam cakupan asrama/kelompok. Memerlukan academic.registration-test:view.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: status, in: query, schema: { type: string, enum: [PENDING, COMPLETED, CANCELLED] } }
+        - { name: source, in: query, schema: { type: string, enum: [OPERATIONAL, LEGACY] } }
+        - { name: dormitoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: studentId, in: query, schema: { type: string, format: uuid } }
+        - { name: sksVersionId, in: query, schema: { type: string, format: uuid } }
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: Daftar pendaftaran ujian terpaginasi.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ExamRegistrationListResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createExamRegistration
+      description: Mendaftarkan santri aktif pada ujian SKS. Memerlukan academic.registration-test:create, cakupan asrama santri, Origin dan CSRF. Menolak duplikasi pada tanggal WIB sama dengan 409.
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateExamRegistrationRequest' }
+      responses:
+        '201':
+          description: Pendaftaran ujian dibuat.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ExamRegistrationResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/exam-registrations/{id}/cancel:
+    post:
+      operationId: cancelExamRegistration
+      description: Membatalkan pendaftaran ujian berstatus PENDING menjadi CANCELLED. Memerlukan academic.registration-test:update, expectedRevision, Origin dan CSRF.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelExamRegistrationRequest' }
+      responses:
+        '200':
+          description: Pendaftaran dibatalkan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ExamRegistrationResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/exam-registrations/{id}/result:
+    put:
+      operationId: upsertExamResult
+      description: Menginput nilai ujian awal (memerlukan academic.registration-test:update, mulai attemptNumber=1 untuk ujian baru) atau mengoreksi nilai tersimpan (memerlukan permission khusus academic.registration-test:correct, wajib alasan koreksi, hitung ulang passed terhadap passingGradeSnapshot awal, expectedRevision, Origin dan CSRF).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpsertExamResultRequest' }
+      responses:
+        '200':
+          description: Hasil ujian tersimpan atau terkoreksi.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/ExamRegistrationResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/students/{id}/academic-progress:
+    get:
+      operationId: getStudentAcademicProgress
+      description: Ringkasan progres SKS santri pada fan aktif (hanya passed=true dihitung tercapai, deduplikasi per SKS logis) beserta riwayat ujian terbaru. Memerlukan student:view atau academic.registration-test:view dalam cakupan asrama santri.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Progres SKS dan riwayat ujian santri.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/StudentAcademicProgressResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/health/visits:
     get:
       operationId: listHealthVisits
@@ -3622,6 +3726,175 @@ components:
                 limit: { type: integer, minimum: 1, maximum: 100 }
                 total: { type: integer, minimum: 0 }
                 totalPages: { type: integer, minimum: 0 }
+    ExamResultSummary:
+      type: object
+      required: [id, score, passingGradeSnapshot, passed, attemptNumber, revision, gradedAt]
+      properties:
+        id: { type: string, format: uuid }
+        score: { type: number, minimum: 0, maximum: 100 }
+        passingGradeSnapshot: { type: integer, minimum: 0, maximum: 100 }
+        passed: { type: boolean }
+        attemptNumber: { type: integer, minimum: 1 }
+        revision: { type: integer, minimum: 0 }
+        gradedAt: { type: string, format: date-time }
+    ExamRegistration:
+      type: object
+      required:
+        - id
+        - legacyId
+        - studentId
+        - studentName
+        - studentNis
+        - dormitoryId
+        - dormitoryName
+        - groupScope
+        - sksVersionId
+        - sksName
+        - sksKey
+        - trackId
+        - trackName
+        - passingGrade
+        - scheduledAt
+        - scheduledDate
+        - status
+        - source
+        - revision
+        - createdAt
+        - result
+      properties:
+        id: { type: string, format: uuid }
+        legacyId: { type: [string, 'null'] }
+        studentId: { type: string, format: uuid }
+        studentName: { type: string }
+        studentNis: { type: string }
+        dormitoryId: { type: string, format: uuid }
+        dormitoryName: { type: string }
+        groupScope: { type: string, enum: [PUTRA, PUTRI] }
+        sksVersionId: { type: string, format: uuid }
+        sksName: { type: string }
+        sksKey: { type: [string, 'null'] }
+        trackId: { type: [string, 'null'], format: uuid }
+        trackName: { type: [string, 'null'] }
+        passingGrade: { type: integer, minimum: 0 }
+        scheduledAt: { type: [string, 'null'], format: date-time }
+        scheduledDate: { type: [string, 'null'], format: date }
+        status: { type: string, enum: [PENDING, COMPLETED, CANCELLED] }
+        source: { type: string, enum: [OPERATIONAL, LEGACY] }
+        revision: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        result:
+          oneOf:
+            - { $ref: '#/components/schemas/ExamResultSummary' }
+            - { type: 'null' }
+    CreateExamRegistrationRequest:
+      type: object
+      required: [studentId, sksVersionId]
+      properties:
+        studentId: { type: string, format: uuid }
+        sksVersionId: { type: string, format: uuid }
+        scheduledAt: { type: [string, 'null'], format: date-time }
+    CancelExamRegistrationRequest:
+      type: object
+      required: [expectedRevision]
+      properties:
+        expectedRevision: { type: integer, minimum: 0 }
+    UpsertExamResultRequest:
+      type: object
+      required: [score, expectedRevision]
+      properties:
+        score: { type: number, minimum: 0, maximum: 100 }
+        expectedRevision: { type: integer, minimum: 0 }
+        reason: { type: [string, 'null'], maxLength: 1000 }
+    ExamRegistrationResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/ExamRegistration' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    ExamRegistrationListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/ExamRegistration' }
+        meta:
+          type: object
+          required: [requestId, pagination]
+          properties:
+            requestId: { type: string, format: uuid }
+            pagination:
+              type: object
+              required: [page, limit, total, totalPages]
+              properties:
+                page: { type: integer, minimum: 1 }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                total: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
+    StudentTrackSksProgressItem:
+      type: object
+      required:
+        - sksVersionId
+        - sksKey
+        - sksName
+        - passingGrade
+        - passed
+        - bestScore
+        - latestScore
+        - attemptCount
+        - latestAttemptNumber
+        - hasPendingRegistration
+      properties:
+        sksVersionId: { type: string, format: uuid }
+        sksKey: { type: [string, 'null'] }
+        sksName: { type: string }
+        passingGrade: { type: integer, minimum: 0 }
+        passed: { type: boolean }
+        bestScore: { type: [number, 'null'] }
+        latestScore: { type: [number, 'null'] }
+        attemptCount: { type: integer, minimum: 0 }
+        latestAttemptNumber: { type: [integer, 'null'] }
+        hasPendingRegistration: { type: boolean }
+    StudentAcademicProgress:
+      type: object
+      required:
+        - studentId
+        - studentName
+        - studentNis
+        - groupScope
+        - dormitoryName
+        - className
+        - trackId
+        - trackName
+        - totalTrackSks
+        - passedTrackSks
+        - completionPercent
+        - trackItems
+        - recentRegistrations
+      properties:
+        studentId: { type: string, format: uuid }
+        studentName: { type: string }
+        studentNis: { type: string }
+        groupScope: { type: string, enum: [PUTRA, PUTRI] }
+        dormitoryName: { type: [string, 'null'] }
+        className: { type: [string, 'null'] }
+        trackId: { type: [string, 'null'], format: uuid }
+        trackName: { type: [string, 'null'] }
+        totalTrackSks: { type: integer, minimum: 0 }
+        passedTrackSks: { type: integer, minimum: 0 }
+        completionPercent: { type: number, minimum: 0, maximum: 100 }
+        trackItems:
+          type: array
+          items: { $ref: '#/components/schemas/StudentTrackSksProgressItem' }
+        recentRegistrations:
+          type: array
+          items: { $ref: '#/components/schemas/ExamRegistration' }
+    StudentAcademicProgressResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/StudentAcademicProgress' }
+        meta: { $ref: '#/components/schemas/Meta' }
   responses:
     InvalidRequest:
       description: Request tidak valid.

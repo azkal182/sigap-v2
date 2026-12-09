@@ -27,6 +27,26 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route(
+            "/api/v1/exam-registrations",
+            get(crate::modules::exam::transport::list),
+        )
+        .route(
+            "/api/v1/exam-registrations",
+            axum::routing::post(crate::modules::exam::transport::create),
+        )
+        .route(
+            "/api/v1/exam-registrations/{id}/cancel",
+            axum::routing::post(crate::modules::exam::transport::cancel),
+        )
+        .route(
+            "/api/v1/exam-registrations/{id}/result",
+            axum::routing::put(crate::modules::exam::transport::upsert_result),
+        )
+        .route(
+            "/api/v1/students/{id}/academic-progress",
+            get(crate::modules::exam::transport::student_progress),
+        )
+        .route(
             "/api/v1/health/visits",
             get(crate::modules::health::transport::list),
         )

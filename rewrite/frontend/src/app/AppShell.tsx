@@ -2,6 +2,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeftRight,
+  Award,
   BookOpenCheck,
   CalendarDays,
   ClipboardCheck,
@@ -199,6 +200,18 @@ export function AppShell() {
       title: 'Rekonsiliasi Jadwal',
       path: '/teaching/schedules/reconciliation',
       icon: AlertTriangle,
+    })
+  }
+
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' &&
+      access.hasPermission('academic.registration-test', 'view'))
+  ) {
+    visibleTeachingItems.push({
+      title: 'Ujian & Progres SKS',
+      path: '/exams',
+      icon: Award,
     })
   }
 
