@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, ClipboardList, Download, ExternalLink, Plus } from 'lucide-react'
+import { CheckCircle2, ClipboardList, Download, ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { useMyAccess } from '@/features/access'
 import { ApiClientError } from '@/lib/api-client'
@@ -16,6 +16,13 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   Table,
   TableBody,
   TableCell,
@@ -29,40 +36,45 @@ import {
   getSurveyPeriodStats,
   listSurveyPeriods,
   surveyCommentsCsvUrl,
+  type SurveyFieldDef,
   type SurveyPeriod,
   type SurveyPeriodStats,
 } from '../api/surveys'
 
-const DEFAULT_TEMPLATE = {
-  version: 1,
-  title: 'Survei Evaluasi Pembelajaran',
-  fields: [
-    {
-      key: 'kualitas_pengajaran',
-      label: 'Kualitas Pengajaran & Materi',
-      type: 'rating_5',
-      required: true,
-    },
-    {
-      key: 'kenyamanan_kelas',
-      label: 'Kenyamanan Lingkungan Belajar',
-      type: 'rating_5',
+const DEFAULT_FIELDS: SurveyFieldDef[] = [
+  {
+    key: 'kualitas_pengajaran',
+    label: 'Kualitas Pengajaran & Materi',
+    type: 'rating_5',
+    required: true,
+    comment: {
+      enabled: true,
+      key: 'kualitas_pengajaran_note',
+      label: 'Komentar / Alasan Penilaian',
       required: false,
     },
-    {
-      key: 'rekomendasi_nps',
-      label: 'Seberapa besar Anda merekomendasikan program ini? (0-10)',
-      type: 'nps_11',
-      required: false,
-    },
-    {
-      key: 'saran_masukan',
-      label: 'Saran & Masukan',
-      type: 'text_long',
-      required: false,
-    },
-  ],
-}
+  },
+  {
+    key: 'kenyamanan_kelas',
+    label: 'Kenyamanan Lingkungan Belajar',
+    type: 'rating_5',
+    required: false,
+  },
+  {
+    key: 'rekomendasi_nps',
+    label: 'Seberapa besar Anda merekomendasikan program ini? (0-10)',
+    type: 'nps_11',
+    required: false,
+  },
+  {
+    key: 'saran_masukan',
+    label: 'Saran & Masukan',
+    type: 'text_long',
+    required: false,
+  },
+]
+
+const DEFAULT_TEMPLATE_TITLE = 'Survei Evaluasi Pembelajaran'
 
 function errMsg(err: unknown): string {
   if (err instanceof ApiClientError) return err.message
@@ -87,7 +99,11 @@ export function SurveysAdminPage() {
 
   // New period form
   const [name, setName] = useState('')
-  const [title, setTitle] = useState(DEFAULT_TEMPLATE.title)
+  const [title, setTitle] = useState(DEFAULT_TEMPLATE_TITLE)
+  const [fields, setFields] = useState<SurveyFieldDef[]>(DEFAULT_FIELDS)
+  const [newFieldLabel, setNewFieldLabel] = useState('')
+  const [newFieldType, setNewFieldType] = useState<'rating_5' | 'nps_11' | 'text_long'>('rating_5')
+  const [newFieldWithComment, setNewFieldWithComment] = useState(true)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -130,15 +146,52 @@ export function SurveysAdminPage() {
     }
   }, [selectedId, reloadTick])
 
+  function handleAddField() {
+    const label = newFieldLabel.trim()
+    if (!label) return
+    const slug = label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 40)
+    const key = `${slug || 'pertanyaan'}_${fields.length + 1}`
+    const next: SurveyFieldDef = {
+      key,
+      label,
+      type: newFieldType,
+      required: false,
+      ...(newFieldType === 'rating_5' && newFieldWithComment
+        ? {
+            comment: {
+              enabled: true,
+              key: `${key}_note`,
+              label: 'Komentar / Alasan Penilaian',
+              required: false,
+            },
+          }
+        : {}),
+    }
+    setFields((prev) => [...prev, next])
+    setNewFieldLabel('')
+  }
+
   async function handleCreatePeriod() {
     setError(null)
     setNotice(null)
+    if (fields.length === 0) {
+      setError('Minimal harus ada 1 pertanyaan pada template survei.')
+      return
+    }
     try {
       const created = await createSurveyPeriod({
         name: name.trim(),
         startsAt: null,
         endsAt: null,
-        template: { ...DEFAULT_TEMPLATE, title: title.trim() || DEFAULT_TEMPLATE.title },
+        template: {
+          version: 1,
+          title: title.trim() || DEFAULT_TEMPLATE_TITLE,
+          fields,
+        },
       })
       setName('')
       setSelectedId(created.id)
@@ -221,11 +274,86 @@ export function SurveysAdminPage() {
                 onChange={(e) => setTitle(e.target.value)}
               />
             </div>
+            <div className="space-y-2 md:col-span-2">
+              <Label>Daftar Pertanyaan Template ({fields.length})</Label>
+              <div className="space-y-2 rounded-lg border p-3">
+                {fields.map((f, idx) => (
+                  <div
+                    key={f.key}
+                    className="flex items-center justify-between gap-2 text-sm"
+                  >
+                    <div>
+                      <span className="font-medium">{f.label}</span>{' '}
+                      <Badge variant="outline">{f.type}</Badge>
+                      {f.comment?.enabled && (
+                        <Badge variant="secondary" className="ml-1">
+                          + Komentar
+                        </Badge>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setFields((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                ))}
+                <div className="grid gap-2 pt-2 border-t md:grid-cols-4">
+                  <Input
+                    value={newFieldLabel}
+                    onChange={(e) => setNewFieldLabel(e.target.value)}
+                    placeholder="Tambah pertanyaan baru..."
+                    className="md:col-span-2"
+                  />
+                  <Select
+                    value={newFieldType}
+                    onValueChange={(v) =>
+                      setNewFieldType(
+                        (v as 'rating_5' | 'nps_11' | 'text_long') ?? 'rating_5',
+                      )
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="rating_5">Rating 1–5</SelectItem>
+                      <SelectItem value="nps_11">NPS 0–10</SelectItem>
+                      <SelectItem value="text_long">Teks Panjang</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleAddField}
+                    disabled={!newFieldLabel.trim()}
+                  >
+                    <Plus className="mr-1 size-4" />
+                    Tambah Field
+                  </Button>
+                </div>
+                {newFieldType === 'rating_5' && (
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={newFieldWithComment}
+                      onChange={(e) => setNewFieldWithComment(e.target.checked)}
+                    />
+                    Sertakan kolom komentar pada field rating ini
+                  </label>
+                )}
+              </div>
+            </div>
             <div className="md:col-span-2">
               <Button
                 type="button"
                 onClick={() => void handleCreatePeriod()}
-                disabled={!name.trim()}
+                disabled={!name.trim() || fields.length === 0}
               >
                 <Plus className="mr-2 size-4" />
                 Buat Periode Survei

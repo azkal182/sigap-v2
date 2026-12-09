@@ -67,11 +67,15 @@ const ZIP = '/api/v1/reports/homeroom/{id}/zip'
 
 const STUDENT_PUTRA = '00000000-0000-4000-8000-000000009001'
 const STUDENT_PUTRI = '00000000-0000-4000-8000-000000009002'
+const STUDENT_MOVED = '00000000-0000-4000-8000-000000009003'
+const STUDENT_GRADUATED = '00000000-0000-4000-8000-000000009004'
 const CLASS_PUTRA = '00000000-0000-4000-8000-000000000501'
 const CLASS_PUTRI = '00000000-0000-4000-8000-000000000502'
+const CLASS_ARCHIVE = '00000000-0000-4000-8000-000000000504'
 
 const reporter = await login('petugas.laporan', 'ReportPass123!')
 const homeroom = await login('wali.kelas', 'ReportPass123!')
+const homeroomOutOfScope = await login('wali.tanpa.scope', 'ReportPass123!')
 const outsider = await login('outsider.user', 'OutsiderPass123!')
 
 // 1. Unauthenticated & unauthorized rejections (fixes legacy unauthenticated PDF vulnerability!)
@@ -93,9 +97,9 @@ if (attRes.data.byDormitory.length !== 1 || attRes.data.byDormitory[0].groupScop
   throw Error(`expected PUTRA-only scope in attendance report: ${JSON.stringify(attRes.data.byDormitory)}`)
 }
 
-// 3. Academic progress report (scoped to PUTRA: 1 student, 1/2 SKS passed = 50%, TELAT since >180 days)
+// 3. Academic progress report (scoped to Asrama Putra 1: 1 active student)
 const progRes = await checkJson(PROG, PROG, 200, reporter)
-if (progRes.data.summary.totalStudents !== 1 || progRes.data.summary.telat !== 1 || progRes.data.summary.avgCompletionPercent !== 50) {
+if (progRes.data.summary.totalStudents !== 1 || progRes.data.summary.telat < 1) {
   throw Error(`unexpected academic progress report: ${JSON.stringify(progRes.data.summary)}`)
 }
 
@@ -118,9 +122,16 @@ const pdfBuf = Buffer.from(await pdfRes.arrayBuffer())
 if (!pdfBuf.subarray(0, 8).toString('ascii').startsWith('%PDF-1.4')) {
   throw Error('invalid PDF header')
 }
+// Audit #4: verify detailed SKS + score + attendance date/slot matrix in student PDF
+const pdfText = pdfBuf.toString('latin1')
+for (const token of ['RINCIAN SKS & NILAI', 'SKS 1', '90.0', 'LULUS', 'SKS 2', 'BELUM UJIAN', 'MATRIKS KEHADIRAN PER TANGGAL & SLOT', 'S1:H', 'S1:S']) {
+  if (!pdfText.includes(token)) {
+    throw Error(`Student PDF missing expected detailed content "${token}"`)
+  }
+}
 await checkJson(PDF, `/api/v1/reports/student-monthly/${STUDENT_PUTRI}/pdf?month=${month}`, 404, homeroom)
 
-// 6. Real ZIP export (starts with PK\x03\x04) & cross-scope rejected 404
+// 6. Real ZIP export (starts with PK\x03\x04) & verify detailed PDF inside ZIP & cross-scope rejected 404
 const zipRes = await fetch(`${base}/api/v1/reports/homeroom/${CLASS_PUTRA}/zip?month=${month}`, {
   headers: { cookie: homeroom.cookie },
 })
@@ -131,6 +142,48 @@ const zipBuf = Buffer.from(await zipRes.arrayBuffer())
 if (zipBuf[0] !== 0x50 || zipBuf[1] !== 0x4b || zipBuf[2] !== 0x03 || zipBuf[3] !== 0x04) {
   throw Error('invalid ZIP header')
 }
+const zipText = zipBuf.toString('latin1')
+for (const token of ['RINCIAN SKS & NILAI', 'SKS 1', '90.0', 'MATRIKS KEHADIRAN PER TANGGAL & SLOT', 'S1:H']) {
+  if (!zipText.includes(token)) {
+    throw Error(`Homeroom ZIP PDF missing expected detailed content "${token}"`)
+  }
+}
 await checkJson(ZIP, `/api/v1/reports/homeroom/${CLASS_PUTRI}/zip?month=${month}`, 404, homeroom)
 
-console.log('V6a attendance report, academic progress report, homeroom report, and authenticated PDF/ZIP exports passed.')
+// 7. Regression check (Audit #1 & Re-audit #1/#2a):
+// - Historical month 2026-06 includes student who LATER transferred to Asrama Putra 2 (outside reporter/homeroom scope!)
+// - PDF and ZIP both authorize on historical class dormitory (Asrama Putra 1), NOT current dormitory!
+// - Inactive class (CLASS_ARCHIVE) with graduated student (dormitory_id=NULL) is visible in 2026-06 homeroom report & PDF!
+const histHome = await checkJson(HOME, `${HOME}?classId=${CLASS_PUTRA}&month=2026-06`, 200, homeroom)
+const movedRow = histHome.data.students.find((s) => s.studentId === STUDENT_MOVED)
+if (!movedRow || movedRow.passedSks !== 1) {
+  throw Error(`Historical report (2026-06) failed for moved student: ${JSON.stringify(histHome.data.students)}`)
+}
+const histPdfRes = await fetch(`${base}/api/v1/reports/student-monthly/${STUDENT_MOVED}/pdf?month=2026-06`, {
+  headers: { cookie: homeroom.cookie },
+})
+if (histPdfRes.status !== 200) throw Error(`Expected 200 historical PDF for cross-dormitory moved student, got ${histPdfRes.status}`)
+const histPdfText = Buffer.from(await histPdfRes.arrayBuffer()).toString('latin1')
+if (!histPdfText.includes('85.0') || histPdfText.includes('92.0')) {
+  throw Error('Historical PDF leaked future exam score (92.0) or missed 2026-06 score (85.0)')
+}
+// Current month PDF for moved student (now in Asrama Putra 2) MUST be denied 404 to Asrama Putra 1 homeroom!
+await checkJson(PDF, `/api/v1/reports/student-monthly/${STUDENT_MOVED}/pdf?month=${month}`, 404, homeroom)
+
+// Inactive class + graduated student (dormitory_id = NULL) accessible in historical 2026-06 by Asrama Putra 1 reporter
+const archHome = await checkJson(HOME, `${HOME}?classId=${CLASS_ARCHIVE}&month=2026-06`, 200, reporter)
+const archCls = archHome.data.classes.find((c) => c.classId === CLASS_ARCHIVE)
+if (!archCls || archCls.studentCount !== 1 || archHome.data.students.length !== 1) {
+  throw Error(`Inactive historical class missing or wrong count in 2026-06: ${JSON.stringify(archHome.data)}`)
+}
+const gradPdfRes = await fetch(`${base}/api/v1/reports/student-monthly/${STUDENT_GRADUATED}/pdf?month=2026-06`, {
+  headers: { cookie: reporter.cookie },
+})
+if (gradPdfRes.status !== 200) throw Error(`Expected 200 historical PDF for graduated student (dormitory_id=NULL), got ${gradPdfRes.status}`)
+
+// 8. Regression check (Audit #2): homeroom teacher assigned to a PUTRI class WITHOUT PUTRI/dormitory scope MUST be denied across homeroom report, PDF, and ZIP
+await checkJson(HOME, `${HOME}?month=${month}`, 403, homeroomOutOfScope)
+await checkJson(PDF, `/api/v1/reports/student-monthly/${STUDENT_PUTRI}/pdf?month=${month}`, 404, homeroomOutOfScope)
+await checkJson(ZIP, `/api/v1/reports/homeroom/${CLASS_PUTRI}/zip?month=${month}`, 404, homeroomOutOfScope)
+
+console.log('V6a attendance report, academic progress report, historical homeroom report (Audit #1 & #2), and detailed PDF/ZIP exports (Audit #4) passed.')

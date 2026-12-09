@@ -21,6 +21,7 @@ export interface SurveyFieldDef {
     key?: string
     label?: string
     required?: boolean
+    showWhenRatingLTE?: number
   }
 }
 

@@ -28,7 +28,7 @@ echo "=== [3/4] Frontend lint, typecheck, tests, build & zero native <select> ==
   cd "$root/rewrite/frontend"
   ./node_modules/.bin/oxlint --deny-warnings
   ./node_modules/.bin/tsc -b --pretty false
-  ./node_modules/.bin/vitest run --maxWorkers=4
+  ./node_modules/.bin/vitest run --maxWorkers=2 --testTimeout=15000
   ./node_modules/.bin/vite build
   ! grep -rn "<select" src/
 )

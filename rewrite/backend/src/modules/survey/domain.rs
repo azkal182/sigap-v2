@@ -53,8 +53,10 @@ pub fn validate_template(tpl: &Value) -> Result<(), &'static str> {
         if !keys.insert(key.to_string()) {
             return Err("Key field survei tidak boleh duplikat.");
         }
-        if !matches!(ftype, "rating_5" | "nps_11" | "text_long" | "file") {
-            return Err("Tipe field survei harus rating_5, nps_11, text_long, atau file.");
+        if !matches!(ftype, "rating_5" | "nps_11" | "text_long") {
+            return Err(
+                "Tipe field survei harus rating_5, nps_11, atau text_long (lampiran file dikecualikan).",
+            );
         }
     }
     Ok(())
@@ -111,12 +113,16 @@ pub fn validate_and_score_answers(
                         .get("required")
                         .and_then(Value::as_bool)
                         .unwrap_or(false);
+                    let triggered = comment
+                        .get("showWhenRatingLTE")
+                        .and_then(Value::as_i64)
+                        .is_none_or(|lte| n <= lte);
                     let cval = ans_obj
                         .get(ckey)
                         .and_then(Value::as_str)
                         .map(str::trim)
                         .unwrap_or("");
-                    if creq && cval.is_empty() {
+                    if creq && triggered && cval.is_empty() {
                         return Err("Komentar wajib diisi untuk pertanyaan rating terkait.");
                     }
                     if cval.len() > 2000 {
@@ -398,5 +404,36 @@ mod tests {
         assert_eq!(stats["ratingFields"][0]["average"], 5.0);
         assert_eq!(stats["npsFields"][0]["npsScore"], 100);
         assert_eq!(csv_cell("=HYPERLINK(1)"), "'=HYPERLINK(1)");
+
+        // Conditional comment (showWhenRatingLTE + required=true):
+        // rating <= 3 MUST require comment; rating > 3 MUST succeed without comment.
+        let cond_tpl = json!({
+            "version": 1,
+            "title": "Survei Bersyarat",
+            "fields": [
+                {
+                    "key": "q1",
+                    "label": "Kualitas",
+                    "type": "rating_5",
+                    "required": true,
+                    "comment": {
+                        "enabled": true,
+                        "key": "q1_note",
+                        "label": "Alasan",
+                        "required": true,
+                        "showWhenRatingLTE": 3
+                    }
+                }
+            ]
+        });
+        assert!(validate_and_score_answers(&cond_tpl, &json!({ "q1": 5 })).is_ok());
+        assert!(validate_and_score_answers(&cond_tpl, &json!({ "q1": 3 })).is_err());
+        assert!(
+            validate_and_score_answers(
+                &cond_tpl,
+                &json!({ "q1": 3, "q1_note": "Perlu perbaikan" })
+            )
+            .is_ok()
+        );
     }
 }

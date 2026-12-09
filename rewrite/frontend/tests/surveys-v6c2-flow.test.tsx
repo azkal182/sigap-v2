@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/app/App'
@@ -30,6 +30,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup()
   vi.restoreAllMocks()
 })
 
@@ -69,6 +70,12 @@ describe('App V6c-2 surveys admin and public respondent flows', () => {
                   label: 'Kualitas Pengajaran',
                   type: 'rating_5',
                   required: true,
+                  comment: {
+                    enabled: true,
+                    key: 'q1_note',
+                    label: 'Alasan Penilaian',
+                    required: true,
+                  },
                 },
               ],
             },
@@ -121,6 +128,10 @@ describe('App V6c-2 surveys admin and public respondent flows', () => {
     expect(await screen.findByText(/Santri Publik/i)).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: '5' }))
+    await user.type(
+      screen.getByLabelText(/Alasan Penilaian/i),
+      'Sangat jelas dan rapi',
+    )
     await user.click(
       screen.getByRole('button', { name: /Kirim Jawaban Survei/i }),
     )
@@ -224,7 +235,9 @@ describe('App V6c-2 surveys admin and public respondent flows', () => {
       await screen.findByRole('heading', { name: /Survei & Periode/i }),
     ).toBeTruthy()
     expect(await screen.findByText(/Kualitas Pengajaran/i)).toBeTruthy()
-    const csvLink = screen.getByRole('link', { name: /Unduh Komentar CSV/i })
+    const csvLink = await screen.findByRole('link', {
+      name: /Unduh Komentar CSV/i,
+    })
     expect(csvLink.getAttribute('href')).toContain(
       `/api/v1/admin/surveys/periods/${PERIOD_ID}/comments.csv`,
     )

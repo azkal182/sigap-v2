@@ -186,22 +186,52 @@ export function PublicSurveyPage() {
                       )}
                     </Label>
                     {f.type === 'rating_5' && (
-                      <div className="flex flex-wrap gap-2">
-                        {[1, 2, 3, 4, 5].map((n) => (
-                          <Button
-                            key={n}
-                            type="button"
-                            size="sm"
-                            variant={
-                              answers[f.key] === n ? 'default' : 'outline'
-                            }
-                            onClick={() =>
-                              setAnswers((prev) => ({ ...prev, [f.key]: n }))
-                            }
-                          >
-                            {n}
-                          </Button>
-                        ))}
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap gap-2">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <Button
+                              key={n}
+                              type="button"
+                              size="sm"
+                              variant={
+                                answers[f.key] === n ? 'default' : 'outline'
+                              }
+                              onClick={() =>
+                                setAnswers((prev) => ({ ...prev, [f.key]: n }))
+                              }
+                            >
+                              {n}
+                            </Button>
+                          ))}
+                        </div>
+                        {f.comment?.enabled &&
+                          f.comment.key &&
+                          (f.comment.showWhenRatingLTE === undefined ||
+                            (typeof answers[f.key] === 'number' &&
+                              (answers[f.key] as number) <=
+                                f.comment.showWhenRatingLTE)) && (
+                            <div className="space-y-1.5 pl-2 border-l-2 border-muted">
+                              <Label htmlFor={`survey-comment-${f.comment.key}`}>
+                                {f.comment.label ?? 'Komentar / Alasan Penilaian'}{' '}
+                                {f.comment.required && (
+                                  <span className="text-destructive">*</span>
+                                )}
+                              </Label>
+                              <Input
+                                id={`survey-comment-${f.comment.key}`}
+                                value={String(answers[f.comment.key] ?? '')}
+                                onChange={(e) => {
+                                  const commentKey = f.comment?.key
+                                  if (!commentKey) return
+                                  setAnswers((prev) => ({
+                                    ...prev,
+                                    [commentKey]: e.target.value,
+                                  }))
+                                }}
+                                placeholder="Tulis komentar atau alasan penilaian..."
+                              />
+                            </div>
+                          )}
                       </div>
                     )}
                     {f.type === 'nps_11' && (

@@ -19,7 +19,7 @@ Dokumen ini menjadi panduan operasional terjadwal untuk memindahkan SIGAP Akadem
    - **Cakupan kelompok (`PUTRA`/`PUTRI`) & asrama** ditetapkan eksplisit untuk setiap akun operasional aktif (ingat: migrasi tidak mengaktifkan akun legacy secara otomatis dan tidak menebak kelompok dari asrama).
    - **Izin khusus** (`attendance:correct`, `security.gate:*`, `health.visit:*`, `academic.registration-test:correct`, `audit:view`, `shadow:monitor`, `integration:manage`, `survey:manage`) ditetapkan hanya ke role/akun yang berwenang.
    - **Konsumen API integrasi:** Terbitkan API Client / Bearer Token baru di `/admin/integrations` dan pastikan aplikasi konsumen berpindah dari endpoint v1 legacy.
-   - **Gateway Telegram/WhatsApp (opsional):** Selama belum dikonfigurasi, sistem berjalan aman dalam mode `DRY_RUN`; konfigurasikan kredensial gateway dan daftar penerima produksi hanya setelah disetujui.
+   - **Gateway Telegram/WhatsApp (pasca-cutover):** Sesuai keputusan pengguna 9 Desember 2026, distribusi laporan tetap berjalan dalam mode simulasi aman (`DRY_RUN`) selama cutover; implementasi gateway eksternal nyata ditunda pasca-cutover.
 
 ## 3. Prosedur Cutover Terjadwal (Jendela Downtime)
 

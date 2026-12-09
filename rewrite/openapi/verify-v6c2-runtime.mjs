@@ -95,7 +95,16 @@ const partialCreate = await req('POST', '/api/v1/admin/surveys/periods', {
 })
 assert(partialCreate.status === 403, `Expected 403 partial create, got ${partialCreate.status}`)
 
-// 4. Full admin creates & activates survey period
+// 4. Reject excluded 'file' field type (Audit #5b), then full admin creates & activates survey period
+const badFileTpl = await req('POST', '/api/v1/admin/surveys/periods', {
+  session: fullAdmin,
+  body: {
+    name: 'Periode File Ditolak',
+    template: { version: 1, title: 'File', fields: [{ key: 'f1', label: 'KK', type: 'file' }] },
+  },
+})
+assert(badFileTpl.status === 400, `Expected 400 excluded file field, got ${badFileTpl.status}`)
+
 const p1 = await req('POST', '/api/v1/admin/surveys/periods', {
   session: fullAdmin,
   body: { name: 'Survei 2026 Ganjil', template: tpl },
