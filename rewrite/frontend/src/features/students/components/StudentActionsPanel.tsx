@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ApiClientError } from '@/lib/api-client'
 import {
   assignStudentPlacement,
@@ -501,43 +502,31 @@ export function StudentActionsPanel({
 
           {/* Action selector buttons when multiple actions apply */}
           {canPlaceInitially && canExit && (
-            <div
-              role="tablist"
-              aria-label="Pilih tindakan status santri"
-              className="flex flex-wrap gap-2"
-            >
-              <Button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'placement'}
-                size="sm"
-                variant={activeTab === 'placement' ? 'default' : 'outline'}
-                disabled={isMutating}
-                onClick={() => {
-                  setActiveTab('placement')
+            <Tabs
+              value={activeTab}
+              onValueChange={(next) => {
+                const nextTab = next as 'placement' | 'exit'
+                setActiveTab(nextTab)
+                if (nextTab === 'placement') {
                   setConfirmExitValues(null)
-                  setFeedback(null)
-                }}
+                }
+                setFeedback(null)
+              }}
+            >
+              <TabsList
+                aria-label="Pilih tindakan status santri"
+                className="h-auto flex-wrap"
               >
-                <GraduationCap aria-hidden="true" size={14} />
-                Penempatan Awal
-              </Button>
-              <Button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'exit'}
-                size="sm"
-                variant={activeTab === 'exit' ? 'default' : 'outline'}
-                disabled={isMutating}
-                onClick={() => {
-                  setActiveTab('exit')
-                  setFeedback(null)
-                }}
-              >
-                <LogOut aria-hidden="true" size={14} />
-                Catat Keluar / Lulus
-              </Button>
-            </div>
+                <TabsTrigger value="placement" disabled={isMutating}>
+                  <GraduationCap aria-hidden="true" className="size-3.5" />
+                  Penempatan Awal
+                </TabsTrigger>
+                <TabsTrigger value="exit" disabled={isMutating}>
+                  <LogOut aria-hidden="true" className="size-3.5" />
+                  Catat Keluar / Lulus
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           )}
 
           {student.status === 'ACTIVE' && student.class !== null && (

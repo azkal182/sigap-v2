@@ -23,6 +23,7 @@ import { Link } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Card,
   CardAction,
@@ -41,6 +42,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Table,
   TableBody,
@@ -514,28 +516,29 @@ export function EnrollmentBatchPanel({
           </div>
         </CardHeader>
         <CardContent className="space-y-3 pt-4">
-          <div
-            role="tablist"
-            aria-label="Mode perpindahan santri"
-            className="flex flex-wrap gap-2"
+          <Tabs
+            value={mode}
+            onValueChange={(next) =>
+              handleModeChange(next as EnrollmentBatchMode)
+            }
           >
-            {(
-              ['transfer', 'promote', 'move-dormitory'] as EnrollmentBatchMode[]
-            ).map((opt) => (
-              <Button
-                key={opt}
-                type="button"
-                role="tab"
-                aria-selected={mode === opt}
-                size="sm"
-                variant={mode === opt ? 'default' : 'outline'}
-                disabled={isSubmitting}
-                onClick={() => handleModeChange(opt)}
-              >
-                {ENROLLMENT_MODE_LABELS[opt]}
-              </Button>
-            ))}
-          </div>
+            <TabsList
+              aria-label="Mode perpindahan santri"
+              className="h-auto flex-wrap"
+            >
+              {(
+                [
+                  'transfer',
+                  'promote',
+                  'move-dormitory',
+                ] as EnrollmentBatchMode[]
+              ).map((opt) => (
+                <TabsTrigger key={opt} value={opt} disabled={isSubmitting}>
+                  {ENROLLMENT_MODE_LABELS[opt]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
           <p className="text-xs text-muted-foreground">
             {ENROLLMENT_MODE_DESCRIPTIONS[mode]}
           </p>
@@ -750,13 +753,11 @@ export function EnrollmentBatchPanel({
                         className={checked ? 'bg-primary/5' : undefined}
                       >
                         <TableCell>
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             aria-label={`Pilih ${student.name}`}
                             checked={checked}
                             disabled={isSubmitting}
-                            onChange={() => toggleStudent(student)}
-                            className="size-4 accent-primary"
+                            onCheckedChange={() => toggleStudent(student)}
                           />
                         </TableCell>
                         <TableCell>

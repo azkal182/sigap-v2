@@ -20,6 +20,7 @@ import { Link } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Card,
   CardAction,
@@ -581,27 +582,29 @@ export function TeacherListPanel({
                 ) : (
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {manageableDormitories.map((dorm) => (
-                      <label
+                      <div
                         key={dorm.id}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs hover:bg-muted/40"
+                        className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs hover:bg-muted/40"
                       >
-                        <input
-                          type="checkbox"
+                        <Checkbox
+                          id={`teacher-create-dorm-${dorm.id}`}
                           checked={selectedCreateDormIds.includes(dorm.id)}
                           disabled={isCreating}
-                          onChange={() => toggleCreateDorm(dorm.id)}
-                          className="size-4 accent-primary"
+                          onCheckedChange={() => toggleCreateDorm(dorm.id)}
                         />
-                        <span className="truncate font-medium">
+                        <label
+                          htmlFor={`teacher-create-dorm-${dorm.id}`}
+                          className="cursor-pointer truncate font-medium"
+                        >
                           {dorm.name}
-                        </span>
+                        </label>
                         <Badge
                           variant="outline"
                           className="ml-auto h-4 px-1 text-[10px]"
                         >
                           {dorm.groupScope}
                         </Badge>
-                      </label>
+                      </div>
                     ))}
                   </div>
                 )}

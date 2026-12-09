@@ -8,6 +8,7 @@ import {
 import { useMemo, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import type { AccessPermission } from '../api/access'
 import { formatPermissionKey } from '../schemas/access-schemas'
@@ -248,25 +249,28 @@ export function GroupedPermissionChecklist({
                       )
                       const checked = selectedSet.has(perm.id)
                       return (
-                        <label
+                        <div
                           key={perm.id}
-                          className={`flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-xs transition-colors ${
+                          className={`flex items-center gap-2 rounded-md border px-2.5 py-2 text-xs transition-colors ${
                             checked
                               ? 'border-primary/40 bg-primary/5 text-foreground'
                               : 'border-border/70 bg-background/70 text-foreground hover:bg-muted/45'
                           } ${!isInteractive ? 'cursor-default opacity-80' : ''}`}
                         >
-                          <input
-                            type="checkbox"
-                            className="size-4 shrink-0 accent-primary"
+                          <Checkbox
+                            id={`perm-check-${perm.id}`}
+                            className="shrink-0"
                             checked={checked}
-                            onChange={() => onTogglePermission(perm.id)}
+                            onCheckedChange={() => onTogglePermission(perm.id)}
                             disabled={!isInteractive}
                           />
-                          <span className="truncate font-mono font-medium">
+                          <label
+                            htmlFor={`perm-check-${perm.id}`}
+                            className={`truncate font-mono font-medium ${isInteractive ? 'cursor-pointer' : 'cursor-default'}`}
+                          >
                             {key}
-                          </span>
-                        </label>
+                          </label>
+                        </div>
                       )
                     })}
                   </div>

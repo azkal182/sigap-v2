@@ -7,6 +7,7 @@ import {
   Routes,
 } from 'react-router'
 import { Toaster } from '@/components/ui/sonner'
+import { AppThemeProvider } from '@/lib/theme'
 import { MyAccessProvider } from '@/features/access'
 import {
   AccountSecurityPage,
@@ -294,12 +295,14 @@ export function AppRoutes() {
 
 export function App({ initialEntries }: { initialEntries?: string[] }) {
   const content = (
-    <AuthSessionProvider>
-      <MyAccessProvider>
-        <AppRoutes />
-        <Toaster />
-      </MyAccessProvider>
-    </AuthSessionProvider>
+    <AppThemeProvider>
+      <AuthSessionProvider>
+        <MyAccessProvider>
+          <AppRoutes />
+          <Toaster />
+        </MyAccessProvider>
+      </AuthSessionProvider>
+    </AppThemeProvider>
   )
 
   if (initialEntries) {

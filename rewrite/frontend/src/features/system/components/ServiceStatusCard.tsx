@@ -17,8 +17,68 @@ import {
 } from '@/components/ui/card'
 import { useServiceReadiness } from '../hooks/use-service-readiness'
 
-export function ServiceStatusCard() {
+export interface ServiceStatusCardProps {
+  compact?: boolean
+}
+
+export function ServiceStatusCard({ compact = false }: ServiceStatusCardProps) {
   const { status, message, requestId, errorCode, retry } = useServiceReadiness()
+
+  const dotClass =
+    status === 'ready'
+      ? 'bg-emerald-600'
+      : status === 'unavailable'
+        ? 'bg-destructive'
+        : 'animate-pulse bg-amber-500'
+
+  if (compact) {
+    return (
+      <section
+        aria-label="Status layanan"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/40 px-3.5 py-2 text-xs text-muted-foreground"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            aria-hidden="true"
+            className={`inline-block size-2 shrink-0 rounded-full ${dotClass}`}
+          />
+          <span
+            role="status"
+            aria-live="polite"
+            className="truncate font-medium text-foreground/90"
+          >
+            {message}
+          </span>
+          {errorCode && (
+            <span className="rounded bg-destructive/10 px-1.5 py-0.5 font-mono text-[10px] text-destructive">
+              {errorCode}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {requestId && (
+            <span
+              className="hidden max-w-44 truncate font-mono text-[11px] sm:inline"
+              title={requestId}
+            >
+              ID permintaan: {requestId}
+            </span>
+          )}
+          {status === 'unavailable' && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => void retry()}
+            >
+              <RefreshCw aria-hidden="true" className="size-3" />
+              Coba lagi
+            </Button>
+          )}
+        </div>
+      </section>
+    )
+  }
 
   const StatusIcon =
     status === 'ready'
@@ -43,7 +103,7 @@ export function ServiceStatusCard() {
 
   const iconTone =
     status === 'ready'
-      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30 dark:text-emerald-300'
       : status === 'unavailable'
         ? 'bg-destructive/10 text-destructive border-destructive/20'
         : 'bg-muted text-muted-foreground border-border'

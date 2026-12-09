@@ -15,6 +15,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -345,14 +346,21 @@ export function SurveysAdminPage() {
                   </Button>
                 </div>
                 {newFieldType === 'rating_5' && (
-                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <input
-                      type="checkbox"
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Checkbox
+                      id="survey-new-field-comment"
                       checked={newFieldWithComment}
-                      onChange={(e) => setNewFieldWithComment(e.target.checked)}
+                      onCheckedChange={(checked) =>
+                        setNewFieldWithComment(Boolean(checked))
+                      }
                     />
-                    Sertakan kolom komentar pada field rating ini
-                  </label>
+                    <label
+                      htmlFor="survey-new-field-comment"
+                      className="cursor-pointer"
+                    >
+                      Sertakan kolom komentar pada field rating ini
+                    </label>
+                  </div>
                 )}
               </div>
             </div>

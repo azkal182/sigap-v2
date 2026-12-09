@@ -43,6 +43,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuthSession } from '@/features/auth'
 import { ApiClientError } from '@/lib/api-client'
 import {
@@ -284,50 +285,29 @@ export function IntegrationsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="tablist">
-          <Button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'clients'}
-            size="sm"
-            variant={tab === 'clients' ? 'default' : 'outline'}
-            onClick={() => {
-              setLoading(true)
-              setTab('clients')
-            }}
-          >
-            <KeyRound aria-hidden="true" size={14} />
-            API Client
-          </Button>
-          <Button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'distribution'}
-            size="sm"
-            variant={tab === 'distribution' ? 'default' : 'outline'}
-            onClick={() => {
-              setLoading(true)
-              setTab('distribution')
-            }}
-          >
-            <Send aria-hidden="true" size={14} />
-            Distribusi Laporan
-          </Button>
-          <Button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'exports'}
-            size="sm"
-            variant={tab === 'exports' ? 'default' : 'outline'}
-            onClick={() => {
-              setLoading(false)
-              setTab('exports')
-            }}
-          >
-            <FileSpreadsheet aria-hidden="true" size={14} />
-            Ekspor CSV
-          </Button>
-        </div>
+        <Tabs
+          value={tab}
+          onValueChange={(next) => {
+            const nextTab = next as typeof tab
+            setLoading(nextTab !== 'exports')
+            setTab(nextTab)
+          }}
+        >
+          <TabsList className="h-auto flex-wrap">
+            <TabsTrigger value="clients">
+              <KeyRound aria-hidden="true" className="size-3.5" />
+              API Client
+            </TabsTrigger>
+            <TabsTrigger value="distribution">
+              <Send aria-hidden="true" className="size-3.5" />
+              Distribusi Laporan
+            </TabsTrigger>
+            <TabsTrigger value="exports">
+              <FileSpreadsheet aria-hidden="true" className="size-3.5" />
+              Ekspor CSV
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
       {error && (

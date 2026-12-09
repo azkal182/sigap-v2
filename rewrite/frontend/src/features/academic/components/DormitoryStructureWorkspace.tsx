@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { StudentGroupBadge } from '@/features/students'
 import { ApiClientError } from '@/lib/api-client'
 import {
@@ -1208,48 +1209,34 @@ export function DormitoryStructureWorkspace({
                   )}
 
                   {/* Sub-tabs: Classes / Subjects / SKS */}
-                  <div
-                    role="tablist"
-                    aria-label="Detail struktur fan"
-                    className="flex flex-wrap gap-2 border-b border-border/60 pb-3"
-                  >
-                    <Button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeSubTab === 'classes'}
-                      size="sm"
-                      variant={
-                        activeSubTab === 'classes' ? 'default' : 'outline'
+                  <div className="border-b border-border/60 pb-3">
+                    <Tabs
+                      value={activeSubTab}
+                      onValueChange={(next) =>
+                        onSelectSubTab(next as 'classes' | 'subjects' | 'sks')
                       }
-                      onClick={() => onSelectSubTab('classes')}
                     >
-                      <GraduationCap aria-hidden="true" size={14} />
-                      Kelas ({selectedTrack.classes.length})
-                    </Button>
-                    <Button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeSubTab === 'subjects'}
-                      size="sm"
-                      variant={
-                        activeSubTab === 'subjects' ? 'default' : 'outline'
-                      }
-                      onClick={() => onSelectSubTab('subjects')}
-                    >
-                      <BookOpen aria-hidden="true" size={14} />
-                      Mata Pelajaran ({selectedTrack.subjects.length})
-                    </Button>
-                    <Button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeSubTab === 'sks'}
-                      size="sm"
-                      variant={activeSubTab === 'sks' ? 'default' : 'outline'}
-                      onClick={() => onSelectSubTab('sks')}
-                    >
-                      <Layers aria-hidden="true" size={14} />
-                      SKS &amp; Versi ({selectedTrack.sks.length})
-                    </Button>
+                      <TabsList
+                        aria-label="Detail struktur fan"
+                        className="h-auto flex-wrap"
+                      >
+                        <TabsTrigger value="classes">
+                          <GraduationCap
+                            aria-hidden="true"
+                            className="size-3.5"
+                          />
+                          Kelas ({selectedTrack.classes.length})
+                        </TabsTrigger>
+                        <TabsTrigger value="subjects">
+                          <BookOpen aria-hidden="true" className="size-3.5" />
+                          Mata Pelajaran ({selectedTrack.subjects.length})
+                        </TabsTrigger>
+                        <TabsTrigger value="sks">
+                          <Layers aria-hidden="true" className="size-3.5" />
+                          SKS &amp; Versi ({selectedTrack.sks.length})
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
                   </div>
 
                   {activeSubTab === 'classes' && (

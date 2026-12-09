@@ -38,6 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuthSession } from '@/features/auth'
 import { ApiClientError } from '@/lib/api-client'
 import {
@@ -198,50 +199,28 @@ export function AcademicReportsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="tablist">
-          <Button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'attendance'}
-            size="sm"
-            variant={tab === 'attendance' ? 'default' : 'outline'}
-            onClick={() => {
-              setLoading(true)
-              setTab('attendance')
-            }}
-          >
-            <BarChart3 aria-hidden="true" size={14} />
-            Kehadiran
-          </Button>
-          <Button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'progress'}
-            size="sm"
-            variant={tab === 'progress' ? 'default' : 'outline'}
-            onClick={() => {
-              setLoading(true)
-              setTab('progress')
-            }}
-          >
-            <Target aria-hidden="true" size={14} />
-            Target &amp; SKS
-          </Button>
-          <Button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'homeroom'}
-            size="sm"
-            variant={tab === 'homeroom' ? 'default' : 'outline'}
-            onClick={() => {
-              setLoading(true)
-              setTab('homeroom')
-            }}
-          >
-            <Users aria-hidden="true" size={14} />
-            Wali Kelas &amp; Rapor
-          </Button>
-        </div>
+        <Tabs
+          value={tab}
+          onValueChange={(next) => {
+            setLoading(true)
+            setTab(next as typeof tab)
+          }}
+        >
+          <TabsList className="h-auto flex-wrap">
+            <TabsTrigger value="attendance">
+              <BarChart3 aria-hidden="true" className="size-3.5" />
+              Kehadiran
+            </TabsTrigger>
+            <TabsTrigger value="progress">
+              <Target aria-hidden="true" className="size-3.5" />
+              Target &amp; SKS
+            </TabsTrigger>
+            <TabsTrigger value="homeroom">
+              <Users aria-hidden="true" className="size-3.5" />
+              Wali Kelas &amp; Rapor
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
       {error && (

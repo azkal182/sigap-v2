@@ -27,6 +27,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -176,6 +177,7 @@ export function UserDetailPanels({
     register: registerPassword,
     handleSubmit: handlePasswordSubmit,
     reset: resetPasswordForm,
+    setValue: setPasswordValue,
     control: passwordControl,
     formState: { errors: passwordErrors },
   } = useForm<ResetUserPasswordFormValues>({
@@ -189,6 +191,9 @@ export function UserDetailPanels({
 
   const watchedNewPassword =
     useWatch({ control: passwordControl, name: 'newPassword' }) ?? ''
+  const watchedConfirmSessionRevocation = Boolean(
+    useWatch({ control: passwordControl, name: 'confirmSessionRevocation' }),
+  )
 
   const permissionLookup = useMemo(() => {
     const map = new Map<string, AccessPermission>()
@@ -697,21 +702,24 @@ export function UserDetailPanels({
 
             {usernameChanged && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-                <label className="flex cursor-pointer items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 accent-primary"
+                <div className="flex items-start gap-2">
+                  <Checkbox
+                    id="user-detail-confirm-username-revocation"
+                    className="mt-0.5"
                     checked={confirmUsernameRevocation}
-                    onChange={(e) =>
-                      setConfirmUsernameRevocation(e.target.checked)
+                    onCheckedChange={(checked) =>
+                      setConfirmUsernameRevocation(Boolean(checked))
                     }
                     disabled={anyMutationRunning}
                   />
-                  <span>
+                  <label
+                    htmlFor="user-detail-confirm-username-revocation"
+                    className="cursor-pointer"
+                  >
                     Saya memahami perubahan <strong>username</strong> akan
                     segera mencabut seluruh sesi aktif akun ini.
-                  </span>
-                </label>
+                  </label>
+                </div>
               </div>
             )}
 
@@ -938,18 +946,28 @@ export function UserDetailPanels({
             </div>
 
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-              <label className="flex cursor-pointer items-start gap-2">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 accent-primary"
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="user-detail-confirm-password-revocation"
+                  className="mt-0.5"
+                  checked={watchedConfirmSessionRevocation}
+                  onCheckedChange={(checked) =>
+                    setPasswordValue(
+                      'confirmSessionRevocation',
+                      Boolean(checked),
+                      { shouldValidate: true },
+                    )
+                  }
                   disabled={anyMutationRunning || !canEditUser}
-                  {...registerPassword('confirmSessionRevocation')}
                 />
-                <span>
+                <label
+                  htmlFor="user-detail-confirm-password-revocation"
+                  className="cursor-pointer"
+                >
                   Saya memahami bahwa reset password ini akan segera mencabut
                   seluruh sesi aktif milik <strong>@{userDetail.username}</strong>.
-                </span>
-              </label>
+                </label>
+              </div>
               {passwordErrors.confirmSessionRevocation?.message && (
                 <p className="mt-1.5 font-medium text-destructive">
                   {passwordErrors.confirmSessionRevocation.message}
@@ -1247,19 +1265,23 @@ export function UserDetailPanels({
               </legend>
               <div className="flex flex-wrap gap-3">
                 {availableGroupOptions.map((group) => (
-                  <label
+                  <div
                     key={group}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40"
+                    className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40"
                   >
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-primary"
+                    <Checkbox
+                      id={`user-detail-group-${group}`}
                       checked={selectedGroups.includes(group)}
-                      onChange={() => toggleGroup(group)}
+                      onCheckedChange={() => toggleGroup(group)}
                       disabled={anyMutationRunning || isSelf || !canEditUser}
                     />
-                    <span>{GROUP_SCOPE_LABELS[group]}</span>
-                  </label>
+                    <label
+                      htmlFor={`user-detail-group-${group}`}
+                      className="cursor-pointer"
+                    >
+                      {GROUP_SCOPE_LABELS[group]}
+                    </label>
+                  </div>
                 ))}
               </div>
             </fieldset>
@@ -1269,12 +1291,14 @@ export function UserDetailPanels({
                 Mode Cakupan Asrama
               </legend>
               <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5">
-                <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 rounded border-input accent-primary"
+                <div className="flex items-start gap-2.5 text-sm">
+                  <Checkbox
+                    id="user-detail-all-dormitories"
+                    className="mt-0.5"
                     checked={selectedAllDormitories}
-                    onChange={(e) => toggleAllDormitories(e.target.checked)}
+                    onCheckedChange={(checked) =>
+                      toggleAllDormitories(Boolean(checked))
+                    }
                     disabled={
                       anyMutationRunning ||
                       isSelf ||
@@ -1282,7 +1306,10 @@ export function UserDetailPanels({
                       !actorAllDormitories
                     }
                   />
-                  <span>
+                  <label
+                    htmlFor="user-detail-all-dormitories"
+                    className="cursor-pointer"
+                  >
                     <span className="font-medium text-foreground">
                       Mode semua asrama (otomatis mencakup asrama baru)
                     </span>
@@ -1291,8 +1318,8 @@ export function UserDetailPanels({
                         ? 'Mewajibkan kedua kelompok (Putra dan Putri) dan menyelesaikan seluruh catatan tinjauan target. Bukan permission wildcard atau hak khusus UKS.'
                         : 'Hanya admin bermode cakupan penuh yang dapat memberikan atau mengubah mode semua asrama.'}
                     </span>
-                  </span>
-                </label>
+                  </label>
+                </div>
               </div>
             </fieldset>
 
@@ -1327,26 +1354,30 @@ export function UserDetailPanels({
               ) : (
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {matchingDormitories.map((dorm) => (
-                    <label
+                    <div
                       key={dorm.id}
-                      className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40"
                     >
                       <span className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-primary"
+                        <Checkbox
+                          id={`user-detail-dorm-${dorm.id}`}
                           checked={selectedDirectDormitories.includes(dorm.id)}
-                          onChange={() => toggleDirectDormitory(dorm.id)}
+                          onCheckedChange={() => toggleDirectDormitory(dorm.id)}
                           disabled={
                             anyMutationRunning || isSelf || !canEditUser
                           }
                         />
-                        <span className="font-medium">{dorm.name}</span>
+                        <label
+                          htmlFor={`user-detail-dorm-${dorm.id}`}
+                          className="cursor-pointer font-medium"
+                        >
+                          {dorm.name}
+                        </label>
                       </span>
                       <Badge variant="outline" className="text-[10px]">
                         {GROUP_SCOPE_LABELS[dorm.groupScope]}
                       </Badge>
-                    </label>
+                    </div>
                   ))}
                 </div>
               )}
@@ -1364,22 +1395,25 @@ export function UserDetailPanels({
 
             {!isSelf && canEditUser && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-                <label className="flex cursor-pointer items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 accent-primary"
+                <div className="flex items-start gap-2">
+                  <Checkbox
+                    id="user-detail-confirm-access-revocation"
+                    className="mt-0.5"
                     checked={confirmAccessRevocation}
-                    onChange={(e) =>
-                      setConfirmAccessRevocation(e.target.checked)
+                    onCheckedChange={(checked) =>
+                      setConfirmAccessRevocation(Boolean(checked))
                     }
                     disabled={anyMutationRunning}
                   />
-                  <span>
+                  <label
+                    htmlFor="user-detail-confirm-access-revocation"
+                    className="cursor-pointer"
+                  >
                     Saya memahami penyimpanan ini mengganti seluruh role,
                     kelompok, asrama langsung, dan override akun serta{' '}
                     <strong>mencabut seluruh sesi aktif akun sasaran</strong>.
-                  </span>
-                </label>
+                  </label>
+                </div>
               </div>
             )}
 

@@ -20,6 +20,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -465,14 +466,19 @@ export function CreateUserForm({
           </div>
 
           <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5 sm:col-span-2">
-            <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 rounded border-input accent-primary"
+            <div className="flex items-start gap-2.5 text-sm">
+              <Checkbox
+                id="create-user-enabled"
+                className="mt-0.5"
+                checked={Boolean(enabledValue)}
+                onCheckedChange={(checked) =>
+                  setValue('enabled', Boolean(checked), {
+                    shouldValidate: true,
+                  })
+                }
                 disabled={isSubmitting}
-                {...register('enabled')}
               />
-              <span>
+              <label htmlFor="create-user-enabled" className="cursor-pointer">
                 <span className="font-medium text-foreground">
                   Aktifkan akun segera setelah dibuat
                 </span>
@@ -481,8 +487,8 @@ export function CreateUserForm({
                     ? 'Akun akan langsung berstatus Aktif dan dapat login dengan kredensial di atas.'
                     : 'Bawaan aman: akun dibuat Nonaktif dan belum bisa login sampai diaktifkan secara eksplisit.'}
                 </span>
-              </span>
-            </label>
+              </label>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -503,19 +509,23 @@ export function CreateUserForm({
             </legend>
             <div className="flex flex-wrap gap-3">
               {availableGroupOptions.map((group) => (
-                <label
+                <div
                   key={group}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40"
+                  className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40"
                 >
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-primary"
+                  <Checkbox
+                    id={`create-user-group-${group}`}
                     checked={selectedGroups.includes(group)}
-                    onChange={() => toggleGroup(group)}
+                    onCheckedChange={() => toggleGroup(group)}
                     disabled={isSubmitting}
                   />
-                  <span>{GROUP_SCOPE_LABELS[group]}</span>
-                </label>
+                  <label
+                    htmlFor={`create-user-group-${group}`}
+                    className="cursor-pointer"
+                  >
+                    {GROUP_SCOPE_LABELS[group]}
+                  </label>
+                </div>
               ))}
             </div>
           </fieldset>
@@ -525,15 +535,20 @@ export function CreateUserForm({
               Mode Cakupan Asrama
             </legend>
             <div className="rounded-xl border border-border/80 bg-muted/25 p-3.5">
-              <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 rounded border-input accent-primary"
+              <div className="flex items-start gap-2.5 text-sm">
+                <Checkbox
+                  id="create-user-all-dormitories"
+                  className="mt-0.5"
                   checked={selectedAllDormitories}
-                  onChange={(e) => toggleAllDormitories(e.target.checked)}
+                  onCheckedChange={(checked) =>
+                    toggleAllDormitories(Boolean(checked))
+                  }
                   disabled={isSubmitting || !actorAllDormitories}
                 />
-                <span>
+                <label
+                  htmlFor="create-user-all-dormitories"
+                  className="cursor-pointer"
+                >
                   <span className="font-medium text-foreground">
                     Mode semua asrama (otomatis mencakup asrama baru)
                   </span>
@@ -542,8 +557,8 @@ export function CreateUserForm({
                       ? 'Mewajibkan kedua kelompok (Putra dan Putri). Bukan permission wildcard dan tidak memberikan hak khusus UKS.'
                       : 'Hanya admin dengan mode cakupan penuh yang dapat memberikan mode semua asrama.'}
                   </span>
-                </span>
-              </label>
+                </label>
+              </div>
               {errors.allDormitories?.message && (
                 <p className="mt-2 text-xs font-medium text-destructive">
                   {errors.allDormitories.message}
@@ -579,24 +594,28 @@ export function CreateUserForm({
             ) : (
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {matchingDormitories.map((dorm) => (
-                  <label
+                  <div
                     key={dorm.id}
-                    className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-muted/40"
                   >
                     <span className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-primary"
+                      <Checkbox
+                        id={`create-user-dorm-${dorm.id}`}
                         checked={selectedDormitories.includes(dorm.id)}
-                        onChange={() => toggleDormitory(dorm.id)}
+                        onCheckedChange={() => toggleDormitory(dorm.id)}
                         disabled={isSubmitting}
                       />
-                      <span className="font-medium">{dorm.name}</span>
+                      <label
+                        htmlFor={`create-user-dorm-${dorm.id}`}
+                        className="cursor-pointer font-medium"
+                      >
+                        {dorm.name}
+                      </label>
                     </span>
                     <Badge variant="outline" className="text-[10px]">
                       {GROUP_SCOPE_LABELS[dorm.groupScope]}
                     </Badge>
-                  </label>
+                  </div>
                 ))}
               </div>
             )}

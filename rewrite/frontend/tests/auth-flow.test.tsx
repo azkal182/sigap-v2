@@ -204,12 +204,9 @@ describe('App A0 authentication, React Router, Sidebar, and RHF+Zod flow', () =>
       )
     })
 
-    // 4. Successful login transitions to ProtectedRoute AppShell with Sidebar & SessionWorkspace
+    // 4. Successful login via Enter key transitions to ProtectedRoute AppShell with Sidebar & SessionWorkspace
     await user.clear(passwordInput)
-    await user.type(passwordInput, 'correct-password')
-    await user.click(
-      within(loginSection).getByRole('button', { name: /masuk/i }),
-    )
+    await user.type(passwordInput, 'correct-password{Enter}')
 
     const sessionSection = await screen.findByRole('region', {
       name: /sesi pengguna aktif/i,
@@ -217,8 +214,10 @@ describe('App A0 authentication, React Router, Sidebar, and RHF+Zod flow', () =>
     expect(within(sessionSection).getByText('Ustadz Ahmad')).toBeTruthy()
     expect(within(sessionSection).getByText('ahmad')).toBeTruthy()
     expect(within(sessionSection).getByText('PENGAJAR')).toBeTruthy()
-    expect(screen.getByText('Utama')).toBeTruthy()
-    expect(screen.getByRole('link', { name: /beranda/i })).toBeTruthy()
+    expect(screen.getAllByText('Utama').length).toBeGreaterThanOrEqual(1)
+    expect(
+      screen.getAllByRole('link', { name: /beranda/i }).length,
+    ).toBeGreaterThanOrEqual(1)
     expect(
       screen.getByRole('link', { name: /keamanan & password/i }),
     ).toBeTruthy()
@@ -520,6 +519,9 @@ describe('App A0 authentication, React Router, Sidebar, and RHF+Zod flow', () =>
       name: /keluar dari sesi/i,
     })
     await user.click(sidebarLogoutButton)
+    await user.click(
+      await screen.findByRole('button', { name: /ya, keluar/i }),
+    )
 
     await waitFor(() => {
       expect(within(sessionSection).getByRole('alert').textContent).toContain(

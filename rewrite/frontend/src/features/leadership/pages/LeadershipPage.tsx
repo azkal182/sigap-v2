@@ -31,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   createLeadershipAssignment,
   createLeadershipGroup,
@@ -269,37 +270,21 @@ export function LeadershipPage() {
         </Alert>
       )}
 
-      <div role="tablist" className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'assignments'}
-          variant={tab === 'assignments' ? 'default' : 'outline'}
-          onClick={() => setTab('assignments')}
-        >
-          <Users className="mr-2 size-4" />
-          Daftar Pengurus
-        </Button>
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'groups'}
-          variant={tab === 'groups' ? 'default' : 'outline'}
-          onClick={() => setTab('groups')}
-        >
-          <Crown className="mr-2 size-4" />
-          Bidang Kepengurusan ({groups.length})
-        </Button>
-        <Button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'terms'}
-          variant={tab === 'terms' ? 'default' : 'outline'}
-          onClick={() => setTab('terms')}
-        >
-          Periode Kepengurusan ({terms.length})
-        </Button>
-      </div>
+      <Tabs value={tab} onValueChange={(next) => setTab(next as typeof tab)}>
+        <TabsList className="h-auto flex-wrap">
+          <TabsTrigger value="assignments">
+            <Users aria-hidden="true" className="size-3.5" />
+            Daftar Pengurus
+          </TabsTrigger>
+          <TabsTrigger value="groups">
+            <Crown aria-hidden="true" className="size-3.5" />
+            Bidang Kepengurusan ({groups.length})
+          </TabsTrigger>
+          <TabsTrigger value="terms">
+            Periode Kepengurusan ({terms.length})
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {tab === 'assignments' && (
         <div className="space-y-4">

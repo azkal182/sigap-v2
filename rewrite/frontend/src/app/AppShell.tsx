@@ -7,6 +7,7 @@ import {
   BookOpenCheck,
   CalendarDays,
   CalendarX2,
+  ChevronDown,
   ClipboardCheck,
   ClipboardList,
   Clock,
@@ -19,19 +20,39 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
+  Moon,
   Plug,
   School,
   Shield,
   ShieldCheck,
+  Sun,
   UserCheck,
   UserCog,
   UserPlus,
   Users,
 } from 'lucide-react'
-import { Suspense } from 'react'
-import { Link, Outlet, useLocation } from 'react-router'
+import { Suspense, useState } from 'react'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router'
+import { ConfirmDialog } from '@/components/shared'
+import { useAppTheme } from '@/lib/theme-context'
 import { Badge } from '@/components/ui/badge'
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
 import {
   Sidebar,
@@ -83,6 +104,62 @@ function defaultIsActive(path: string, pathname: string): boolean {
   return pathname === path || pathname.startsWith(`${path}/`)
 }
 
+function formatRoleLabel(roleName?: string | null): string {
+  if (!roleName) return 'Operasional'
+  if (roleName.startsWith('LOCAL_PREVIEW_')) return 'Admin Pratinjau'
+  switch (roleName) {
+    case 'ADMIN':
+      return 'Admin'
+    case 'PENGAJAR':
+      return 'Pengajar'
+    case 'KEAMANAN':
+      return 'Keamanan'
+    case 'KESEHATAN':
+      return 'UKS / Kesehatan'
+    case 'ACADEMIC':
+      return 'Akademik'
+    case 'OPERATOR_DORM':
+      return 'Operator Asrama'
+    case 'OPERATOR_PUSAT':
+      return 'Operator Pusat'
+    case 'TIMDIS_DORM':
+      return 'Tim Disiplin'
+    case 'KEPDAR':
+      return 'Kepala Daerah'
+    default:
+      return roleName
+  }
+}
+
+function resolveActiveTrail(
+  pathname: string,
+  navGroups: NavGroupSection[],
+): { groupLabel: string; pageTitle: string } {
+  if (pathname === '/account/security') {
+    return { groupLabel: 'Akun', pageTitle: 'Keamanan & Password' }
+  }
+  if (pathname.startsWith('/attendance/take/')) {
+    return { groupLabel: 'Absensi & Kehadiran', pageTitle: 'Pengisian Absensi' }
+  }
+  if (pathname === '/students/new') {
+    return { groupLabel: 'Akademik', pageTitle: 'Tambah Santri' }
+  }
+  if (pathname.startsWith('/students/')) {
+    return { groupLabel: 'Akademik', pageTitle: 'Detail Santri' }
+  }
+  for (const group of navGroups) {
+    for (const item of group.items) {
+      const matched = item.isActive
+        ? item.isActive(pathname)
+        : defaultIsActive(item.path, pathname)
+      if (matched) {
+        return { groupLabel: group.label, pageTitle: item.title }
+      }
+    }
+  }
+  return { groupLabel: 'SIGAP', pageTitle: 'Portal Operasional' }
+}
+
 export function AppShell() {
   const {
     user,
@@ -92,6 +169,9 @@ export function AppShell() {
   } = useAuthSession()
   const access = useMyAccess()
   const location = useLocation()
+  const navigate = useNavigate()
+  const { theme, toggleTheme } = useAppTheme()
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false)
 
   const canFallbackOnError = access.status === 'error'
   const isReady = access.status === 'ready'
@@ -456,15 +536,15 @@ export function AppShell() {
   return (
     <TooltipProvider>
       <SidebarProvider>
-        <Sidebar collapsible="icon">
-          <SidebarHeader className="border-b border-sidebar-border p-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+        <Sidebar variant="inset" collapsible="icon">
+          <SidebarHeader className="p-3">
+            <div className="flex items-center gap-2.5 rounded-lg bg-sidebar-accent/70 px-2.5 py-2">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground shadow-xs">
                 <School aria-hidden="true" size={17} />
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
                 <span className="truncate font-semibold">SIGAP Akademik</span>
-                <span className="truncate text-xs text-muted-foreground">
+                <span className="truncate text-xs text-sidebar-foreground/70">
                   Portal Operasional
                 </span>
               </div>
@@ -521,7 +601,7 @@ export function AppShell() {
                   <div className="flex min-w-0 items-center gap-2.5">
                     <div
                       aria-hidden="true"
-                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-xs font-semibold text-primary"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground"
                     >
                       {initials}
                     </div>
@@ -529,8 +609,8 @@ export function AppShell() {
                       <p className="truncate text-xs font-semibold">
                         {user.name}
                       </p>
-                      <p className="truncate font-mono text-[11px] text-muted-foreground">
-                        {user.role ? user.role.name : user.username}
+                      <p className="truncate text-[11px] text-sidebar-foreground/70">
+                        {formatRoleLabel(user.role?.name)}
                       </p>
                     </div>
                   </div>
@@ -540,7 +620,7 @@ export function AppShell() {
                     variant="ghost"
                     aria-label="Keluar dari sesi"
                     title="Keluar dari sesi"
-                    onClick={() => void logout()}
+                    onClick={() => setConfirmLogoutOpen(true)}
                     disabled={isSubmittingLogout || isSubmittingPassword}
                     className="group-data-[collapsible=icon]:hidden"
                   >
@@ -555,51 +635,172 @@ export function AppShell() {
         </Sidebar>
 
         <SidebarInset>
-          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-card/95 px-4 backdrop-blur-xs sm:px-6">
-            <div className="flex items-center gap-2.5">
-              <SidebarTrigger className="-ml-1" />
-              <Separator orientation="vertical" className="mr-1 h-4" />
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold">SIGAP</span>
-                <Badge variant="secondary" className="text-[11px]">
-                  {user?.role ? user.role.name : 'Operasional'}
-                </Badge>
-              </div>
-            </div>
+          {(() => {
+            const trail = resolveActiveTrail(location.pathname, navGroups)
+            const isDark = theme === 'dark'
+            const roleLabel = formatRoleLabel(user?.role?.name)
 
-            {user && (
-              <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
-                {access.status === 'ready' &&
-                  (access.groupScopes.length > 0 || access.allDormitories) && (
-                    <div className="hidden items-center gap-1 md:flex">
-                      {access.groupScopes.map((scope) => (
-                        <Badge
-                          key={scope}
-                          variant="outline"
-                          className="h-5 px-1.5 text-[10px]"
+            return (
+              <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background/95 px-4 backdrop-blur-xs sm:px-6 md:rounded-t-xl">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <SidebarTrigger className="-ml-1 shrink-0" />
+                  <Separator orientation="vertical" className="mr-0.5 h-4" />
+                  <Breadcrumb className="min-w-0">
+                    <BreadcrumbList className="flex-nowrap">
+                      <BreadcrumbItem className="hidden sm:inline-flex">
+                        <span className="truncate text-xs text-muted-foreground">
+                          {trail.groupLabel}
+                        </span>
+                      </BreadcrumbItem>
+                      <BreadcrumbSeparator className="hidden sm:inline-flex" />
+                      <BreadcrumbItem className="min-w-0">
+                        <BreadcrumbPage className="truncate text-sm font-semibold">
+                          {trail.pageTitle}
+                        </BreadcrumbPage>
+                      </BreadcrumbItem>
+                    </BreadcrumbList>
+                  </Breadcrumb>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  {user &&
+                    access.status === 'ready' &&
+                    (access.groupScopes.length > 0 ||
+                      access.allDormitories) && (
+                      <div className="hidden items-center gap-1 lg:flex">
+                        {access.groupScopes.map((scope) => (
+                          <Badge
+                            key={scope}
+                            variant="outline"
+                            className="h-5 px-2 text-[10px]"
+                          >
+                            {scope === 'PUTRA' ? 'Putra' : 'Putri'}
+                          </Badge>
+                        ))}
+                        {access.allDormitories && (
+                          <Badge
+                            variant="secondary"
+                            className="h-5 px-2 text-[10px]"
+                          >
+                            Semua Asrama
+                          </Badge>
+                        )}
+                      </div>
+                    )}
+
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={
+                      isDark ? 'Ubah ke mode terang' : 'Ubah ke mode gelap'
+                    }
+                    title={isDark ? 'Mode terang' : 'Mode gelap'}
+                    onClick={toggleTheme}
+                  >
+                    {isDark ? (
+                      <Sun aria-hidden="true" className="size-4" />
+                    ) : (
+                      <Moon aria-hidden="true" className="size-4" />
+                    )}
+                  </Button>
+
+                  {user && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        aria-label="Menu akun pengguna"
+                        className="inline-flex h-9 items-center gap-2 rounded-full border border-border/80 bg-background py-1 pr-2.5 pl-1 text-left transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground"
                         >
-                          {scope === 'PUTRA' ? 'Putra' : 'Putri'}
-                        </Badge>
-                      ))}
-                      {access.allDormitories && (
-                        <Badge
-                          variant="secondary"
-                          className="h-5 px-1.5 text-[10px]"
+                          {initials}
+                        </span>
+                        <span className="hidden max-w-36 flex-col leading-tight sm:flex">
+                          <span className="truncate text-xs font-semibold text-foreground">
+                            {user.name}
+                          </span>
+                          <span className="truncate text-[10px] text-muted-foreground">
+                            {roleLabel}
+                          </span>
+                        </span>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className="hidden size-3.5 text-muted-foreground sm:block"
+                        />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-60">
+                        <DropdownMenuGroup>
+                          <DropdownMenuLabel className="space-y-1 py-2">
+                            <p className="truncate text-sm font-semibold text-foreground">
+                              {user.name}
+                            </p>
+                            <p className="truncate font-mono text-[11px] font-normal text-muted-foreground">
+                              @{user.username} · {roleLabel}
+                            </p>
+                            {access.status === 'ready' &&
+                              (access.groupScopes.length > 0 ||
+                                access.allDormitories) && (
+                                <div className="flex flex-wrap gap-1 pt-1">
+                                  {access.groupScopes.map((scope) => (
+                                    <Badge
+                                      key={scope}
+                                      variant="outline"
+                                      className="h-5 px-1.5 text-[10px]"
+                                    >
+                                      {scope === 'PUTRA' ? 'Putra' : 'Putri'}
+                                    </Badge>
+                                  ))}
+                                  {access.allDormitories && (
+                                    <Badge
+                                      variant="secondary"
+                                      className="h-5 px-1.5 text-[10px]"
+                                    >
+                                      Semua Asrama
+                                    </Badge>
+                                  )}
+                                </div>
+                              )}
+                          </DropdownMenuLabel>
+                        </DropdownMenuGroup>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => void navigate('/account/security')}
                         >
-                          Semua Asrama
-                        </Badge>
-                      )}
-                    </div>
+                          <KeyRound aria-hidden="true" />
+                          <span>Keamanan &amp; Password</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          disabled={isSubmittingLogout || isSubmittingPassword}
+                          onClick={() => setConfirmLogoutOpen(true)}
+                        >
+                          <LogOut aria-hidden="true" />
+                          <span>Keluar dari Sesi</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   )}
-                <span className="hidden sm:inline">
-                  Masuk sebagai{' '}
-                  <strong className="font-mono text-foreground">
-                    {user.username}
-                  </strong>
-                </span>
-              </div>
-            )}
-          </header>
+                </div>
+              </header>
+            )
+          })()}
+
+          <ConfirmDialog
+            open={confirmLogoutOpen}
+            onOpenChange={setConfirmLogoutOpen}
+            title="Keluar dari Sesi?"
+            description="Sesi kerja Anda akan diakhiri dan Anda perlu masuk kembali untuk mengakses SIGAP."
+            confirmLabel="Ya, Keluar"
+            variant="destructive"
+            isPending={isSubmittingLogout}
+            onConfirm={async () => {
+              setConfirmLogoutOpen(false)
+              await logout()
+            }}
+          />
 
           <div className="mx-auto w-full max-w-6xl flex-1 p-5 sm:p-8">
             <Suspense

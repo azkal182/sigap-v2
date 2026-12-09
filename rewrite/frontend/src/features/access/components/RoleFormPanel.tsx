@@ -14,6 +14,7 @@ import { Link } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Card,
   CardContent,
@@ -367,22 +368,27 @@ export function RoleFormPanel({
 
             {isEdit && !readOnly && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-                <label className="flex cursor-pointer items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 accent-primary"
+                <div className="flex items-start gap-2">
+                  <Checkbox
+                    id="role-form-confirm-revocation"
+                    className="mt-0.5"
                     checked={confirmRoleRevocation}
-                    onChange={(e) => setConfirmRoleRevocation(e.target.checked)}
+                    onCheckedChange={(checked) =>
+                      setConfirmRoleRevocation(Boolean(checked))
+                    }
                     disabled={anyBusy}
                   />
-                  <span>
+                  <label
+                    htmlFor="role-form-confirm-revocation"
+                    className="cursor-pointer"
+                  >
                     Saya memahami perubahan pada role ini akan segera{' '}
                     <strong>
                       mencabut sesi seluruh akun yang menggunakan role ini
                     </strong>
                     .
-                  </span>
-                </label>
+                  </label>
+                </div>
               </div>
             )}
           </CardContent>

@@ -409,7 +409,7 @@ describe('App V0a account and role administration flows', () => {
     await user.type(nameInput, 'Ustadz Baru')
     await user.type(screen.getByLabelText(/^username$/i), 'ustadz-baru')
     await user.type(screen.getByLabelText(/password awal/i), 'rahasia-uji-123')
-    await user.click(screen.getByLabelText(/^putra$/i))
+    await user.click(screen.getByRole('checkbox', { name: /^putra$/i }))
 
     // First submit returns 409 CONFLICT
     await user.click(screen.getByRole('button', { name: /simpan akun baru/i }))
@@ -464,7 +464,9 @@ describe('App V0a account and role administration flows', () => {
       'password-reset-99',
     )
     await user.click(
-      screen.getByLabelText(/reset password ini akan segera mencabut/i),
+      screen.getByRole('checkbox', {
+        name: /reset password ini akan segera mencabut/i,
+      }),
     )
     await user.click(
       screen.getByRole('button', { name: /tetapkan password baru/i }),
@@ -477,9 +479,11 @@ describe('App V0a account and role administration flows', () => {
     })
 
     // Update access (add PUTRI group + confirm session revocation)
-    await user.click(screen.getByLabelText(/^putri$/i))
+    await user.click(screen.getByRole('checkbox', { name: /^putri$/i }))
     await user.click(
-      screen.getByLabelText(/mengganti seluruh role, kelompok/i),
+      screen.getByRole('checkbox', {
+        name: /mengganti seluruh role, kelompok/i,
+      }),
     )
     await user.click(
       screen.getByRole('button', { name: /simpan perubahan akses/i }),
@@ -638,7 +642,7 @@ describe('App V0a account and role administration flows', () => {
     const roleNameInput = await screen.findByLabelText(/nama role/i)
     expect(screen.queryByText(/cakupan asrama role/i)).toBeNull()
     await user.type(roleNameInput, 'KOORDINATOR_PUTRA')
-    await user.click(screen.getByLabelText('student:view'))
+    await user.click(screen.getByRole('checkbox', { name: 'student:view' }))
     await user.click(screen.getByRole('button', { name: /buat role baru/i }))
 
     await waitFor(() => {
@@ -655,7 +659,9 @@ describe('App V0a account and role administration flows', () => {
     await user.clear(editNameInput)
     await user.type(editNameInput, 'KOORDINATOR_PUTRA_V2')
     await user.click(
-      screen.getByLabelText(/mencabut sesi seluruh akun yang menggunakan role/i),
+      screen.getByRole('checkbox', {
+        name: /mencabut sesi seluruh akun yang menggunakan role/i,
+      }),
     )
     await user.click(
       screen.getByRole('button', { name: /simpan perubahan role/i }),
@@ -1016,7 +1022,7 @@ describe('App V0a account and role administration flows', () => {
         screen.getByRole('button', { name: /simpan perubahan role/i }),
       ).toBeTruthy()
     })
-    expect(screen.getByLabelText('student:view')).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'student:view' })).toBeTruthy()
 
     unmount()
 
@@ -1365,8 +1371,10 @@ describe('App V0a account and role administration flows', () => {
     await user.type(nameInput, 'Admin Cabang')
     await user.type(screen.getByLabelText(/^username$/i), 'admin-cabang')
     await user.type(screen.getByLabelText(/password awal/i), 'rahasia-full-99')
-    await user.click(screen.getByLabelText(/^putra$/i))
-    await user.click(screen.getByLabelText(/mode semua asrama/i))
+    await user.click(screen.getByRole('checkbox', { name: /^putra$/i }))
+    await user.click(
+      screen.getByRole('checkbox', { name: /mode semua asrama/i }),
+    )
     await user.click(screen.getByRole('button', { name: /simpan akun baru/i }))
 
     await waitFor(() => {
@@ -1378,7 +1386,7 @@ describe('App V0a account and role administration flows', () => {
     })
     expect(createBodies.length).toBe(0)
 
-    await user.click(screen.getByLabelText(/^putri$/i))
+    await user.click(screen.getByRole('checkbox', { name: /^putri$/i }))
     await user.click(screen.getByRole('button', { name: /simpan akun baru/i }))
     await waitFor(() => {
       expect(screen.getByText('Akun Baru Berhasil Dibuat')).toBeTruthy()
@@ -1405,12 +1413,14 @@ describe('App V0a account and role administration flows', () => {
     ).toBeNull()
 
     // Enable Putri group -> select review dormitory -> save explicit assignment
-    await user.click(screen.getByLabelText(/^putri$/i))
+    await user.click(screen.getByRole('checkbox', { name: /^putri$/i }))
     await user.click(
       screen.getByRole('button', { name: /pilih untuk ditetapkan/i }),
     )
     await user.click(
-      screen.getByLabelText(/mengganti seluruh role, kelompok/i),
+      screen.getByRole('checkbox', {
+        name: /mengganti seluruh role, kelompok/i,
+      }),
     )
     await user.click(
       screen.getByRole('button', { name: /simpan perubahan akses/i }),
@@ -1431,9 +1441,13 @@ describe('App V0a account and role administration flows', () => {
     })
 
     // Upgrade target to allDormitories: true explicitly
-    await user.click(screen.getByLabelText(/mode semua asrama/i))
     await user.click(
-      screen.getByLabelText(/mengganti seluruh role, kelompok/i),
+      screen.getByRole('checkbox', { name: /mode semua asrama/i }),
+    )
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: /mengganti seluruh role, kelompok/i,
+      }),
     )
     await user.click(
       screen.getByRole('button', { name: /simpan perubahan akses/i }),
@@ -1456,7 +1470,9 @@ describe('App V0a account and role administration flows', () => {
     })
     expect(screen.queryByText('Semua Asrama')).toBeNull()
     expect(
-      screen.getByLabelText(/mode semua asrama/i).hasAttribute('disabled'),
+      screen
+        .getByRole('checkbox', { name: /mode semua asrama/i })
+        .getAttribute('aria-disabled') === 'true',
     ).toBe(true)
   })
 
