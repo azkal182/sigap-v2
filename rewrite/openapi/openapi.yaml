@@ -1851,6 +1851,184 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/admin/integrations/clients:
+    get:
+      operationId: listIntegrationClients
+      description: Daftar API Client integrasi eksternal (tanpa token mentah). Memerlukan integration:manage dan cakupan penuh (PUTRA + PUTRI + semua asrama).
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Daftar API Client.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/IntegrationClientListResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createIntegrationClient
+      description: Membuat API Client baru dengan token Bearer acak ber-hash SHA-256 (token mentah hanya dikembalikan sekali). Memerlukan integration:manage, cakupan penuh, Origin, dan CSRF.
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateIntegrationClientRequest' } } }
+      responses:
+        '201':
+          description: API Client dibuat beserta token satu kali.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreatedIntegrationClientResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/admin/integrations/clients/{id}/revoke:
+    post:
+      operationId: revokeIntegrationClient
+      description: Mencabut API Client secara permanen. Memerlukan integration:manage, cakupan penuh, Origin, dan CSRF.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: API Client dicabut.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/IntegrationClientResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/integrations/students/by-nis/{nis}:
+    get:
+      operationId: lookupIntegrationStudentByNis
+      description: Lookup santri untuk konsumen integrasi eksternal berdasarkan NIS memakai Authorization Bearer token. Terisolasi cakupan kelompok & scope token; tidak pernah mengirim keluhan UKS.
+      security: [{ metricsBearer: [] }]
+      parameters:
+        - { name: nis, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Data santri sesuai scope token.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/IntegrationStudentLookupResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/integrations/students/by-member-id/{memberId}:
+    get:
+      operationId: lookupIntegrationStudentByMemberId
+      description: Lookup santri untuk konsumen integrasi eksternal berdasarkan ID Anggota memakai Authorization Bearer token. Terisolasi cakupan kelompok & scope token; tidak pernah mengirim keluhan UKS.
+      security: [{ metricsBearer: [] }]
+      parameters:
+        - { name: memberId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Data santri sesuai scope token.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/IntegrationStudentLookupResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/admin/integrations/recipients:
+    get:
+      operationId: listIntegrationRecipients
+      description: Daftar penerima distribusi laporan Telegram/WhatsApp (tujuan disamarkan). Memerlukan integration:manage dan cakupan penuh.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Daftar penerima laporan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/IntegrationRecipientListResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createIntegrationRecipient
+      description: Menambahkan penerima distribusi laporan Telegram/WhatsApp. Memerlukan integration:manage, cakupan penuh, Origin, dan CSRF.
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateIntegrationRecipientRequest' } } }
+      responses:
+        '201':
+          description: Penerima ditambahkan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/IntegrationRecipientResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/admin/integrations/recipients/{id}:
+    patch:
+      operationId: toggleIntegrationRecipient
+      description: Mengaktifkan/menonaktifkan penerima distribusi laporan. Memerlukan integration:manage, cakupan penuh, Origin, dan CSRF.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [active], properties: { active: { type: boolean } } } } }
+      responses:
+        '200':
+          description: Status penerima diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/IntegrationRecipientResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/admin/integrations/deliveries:
+    get:
+      operationId: listIntegrationDeliveries
+      description: Riwayat pengiriman/simulasi distribusi laporan Telegram & WhatsApp. Memerlukan integration:manage dan cakupan penuh.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Daftar riwayat pengiriman.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/IntegrationDeliveryListResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/admin/integrations/deliveries/dispatch:
+    post:
+      operationId: dispatchIntegrationReport
+      description: Memicu pengiriman laporan (mode DRY_RUN simulasi aman secara default saat gateway belum aktif). Memerlukan integration:manage, cakupan penuh, Origin, dan CSRF.
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DispatchIntegrationReportRequest' } } }
+      responses:
+        '200':
+          description: Hasil eksekusi simulasi/pengiriman.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/DispatchIntegrationReportResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/exports/students.csv:
+    get:
+      operationId: exportStudentsCsv
+      description: Unduhan CSV santri aktif dalam cakupan asrama (dengan sanitasi formula CSV dan audit). Memerlukan student:view.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Berkas CSV santri aktif.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { text/csv: { schema: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/exports/classes.csv:
+    get:
+      operationId: exportClassesCsv
+      description: Unduhan CSV kelas aktif beserta wali kelas dan jumlah santri dalam cakupan asrama (dengan sanitasi formula CSV dan audit). Memerlukan dormitory:view atau student:view.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Berkas CSV kelas aktif.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { text/csv: { schema: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/reports/attendance:
     get:
       operationId: getAttendanceReport
@@ -4125,6 +4303,152 @@ components:
                   totalTrackSks: { type: integer, minimum: 0 }
                   completionPercent: { type: number, minimum: 0, maximum: 100 }
                   targetStatus: { type: string, enum: [AMAN, WASPADA, TELAT] }
+        meta: { $ref: '#/components/schemas/Meta' }
+    IntegrationClient:
+      type: object
+      required: [id, name, tokenPrefix, groupScopes, scopes, enabled, revokedAt, lastUsedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        tokenPrefix: { type: string }
+        groupScopes: { type: array, items: { type: string, enum: [PUTRA, PUTRI] } }
+        scopes: { type: array, items: { type: string, enum: ['students:read', 'attendance:read', 'progress:read', 'permits:read'] } }
+        enabled: { type: boolean }
+        revokedAt: { type: [string, 'null'], format: date-time }
+        lastUsedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    CreateIntegrationClientRequest:
+      type: object
+      required: [name, groupScopes, scopes]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        groupScopes: { type: array, minItems: 1, items: { type: string, enum: [PUTRA, PUTRI] } }
+        scopes: { type: array, minItems: 1, items: { type: string, enum: ['students:read', 'attendance:read', 'progress:read', 'permits:read'] } }
+    IntegrationClientListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/IntegrationClient' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    IntegrationClientResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/IntegrationClient' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    CreatedIntegrationClientResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [client, token]
+          properties:
+            client: { $ref: '#/components/schemas/IntegrationClient' }
+            token: { type: string }
+        meta: { $ref: '#/components/schemas/Meta' }
+    IntegrationStudentLookupResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [id, nis, memberId, name, groupScope, status, dormitoryName, className, trackName, attendanceSummary, sksProgress, activeStatus]
+          properties:
+            id: { type: string, format: uuid }
+            nis: { type: string }
+            memberId: { type: [string, 'null'] }
+            name: { type: string }
+            groupScope: { type: string, enum: [PUTRA, PUTRI] }
+            status: { type: string }
+            dormitoryName: { type: [string, 'null'] }
+            className: { type: [string, 'null'] }
+            trackName: { type: [string, 'null'] }
+            attendanceSummary:
+              type: [object, 'null']
+              properties:
+                present: { type: integer }
+                sick: { type: integer }
+                permit: { type: integer }
+                absent: { type: integer }
+            sksProgress:
+              type: [object, 'null']
+              properties:
+                passedSks: { type: integer }
+                totalTrackSks: { type: integer }
+            activeStatus:
+              type: [object, 'null']
+              properties:
+                isOutOfDormitory: { type: boolean }
+                isInHealthUnit: { type: boolean }
+        meta: { $ref: '#/components/schemas/Meta' }
+    IntegrationRecipient:
+      type: object
+      required: [id, name, channel, maskedDestination, groupScope, active, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        channel: { type: string, enum: [TELEGRAM, WHATSAPP] }
+        maskedDestination: { type: string }
+        groupScope: { type: string, enum: [PUTRA, PUTRI, ALL] }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    CreateIntegrationRecipientRequest:
+      type: object
+      required: [name, channel, destination, groupScope]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        channel: { type: string, enum: [TELEGRAM, WHATSAPP] }
+        destination: { type: string, minLength: 1, maxLength: 120 }
+        groupScope: { type: string, enum: [PUTRA, PUTRI, ALL] }
+    IntegrationRecipientListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/IntegrationRecipient' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    IntegrationRecipientResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/IntegrationRecipient' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    IntegrationDeliveryLog:
+      type: object
+      required: [id, recipientId, recipientName, reportType, channel, mode, status, summary, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        recipientId: { type: string, format: uuid }
+        recipientName: { type: string }
+        reportType: { type: string, enum: [DAILY_ATTENDANCE, MONTHLY_ACADEMIC] }
+        channel: { type: string, enum: [TELEGRAM, WHATSAPP] }
+        mode: { type: string, enum: [DRY_RUN, LIVE] }
+        status: { type: string, enum: [SIMULATED, SENT, FAILED] }
+        summary: { type: string }
+        createdAt: { type: string, format: date-time }
+    IntegrationDeliveryListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/IntegrationDeliveryLog' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    DispatchIntegrationReportRequest:
+      type: object
+      required: [reportType]
+      properties:
+        reportType: { type: string, enum: [DAILY_ATTENDANCE, MONTHLY_ACADEMIC] }
+        channel: { type: [string, 'null'], enum: [TELEGRAM, WHATSAPP, null] }
+    DispatchIntegrationReportResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [mode, reportType, dispatchedCount]
+          properties:
+            mode: { type: string, enum: [DRY_RUN, LIVE] }
+            reportType: { type: string, enum: [DAILY_ATTENDANCE, MONTHLY_ACADEMIC] }
+            dispatchedCount: { type: integer, minimum: 0 }
         meta: { $ref: '#/components/schemas/Meta' }
   responses:
     InvalidRequest:

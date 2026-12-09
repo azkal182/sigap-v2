@@ -324,6 +324,11 @@ export function AppShell() {
         path: '/admin/shadow',
         icon: Layers,
       },
+      {
+        title: 'Integrasi & Distribusi',
+        path: '/admin/integrations',
+        icon: KeyRound,
+      },
     )
   } else if (access.status === 'ready') {
     if (access.hasPermission('user', 'view')) {
@@ -369,6 +374,19 @@ export function AppShell() {
         title: 'Monitoring Shadow',
         path: '/admin/shadow',
         icon: Layers,
+      })
+    }
+
+    if (
+      access.hasPermission('integration', 'manage') &&
+      access.allDormitories &&
+      access.groupScopes.includes('PUTRA') &&
+      access.groupScopes.includes('PUTRI')
+    ) {
+      visibleAdminItems.push({
+        title: 'Integrasi & Distribusi',
+        path: '/admin/integrations',
+        icon: KeyRound,
       })
     }
   }

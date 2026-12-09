@@ -27,6 +27,54 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route(
+            "/api/v1/admin/integrations/clients",
+            get(crate::modules::integration::transport::list_clients),
+        )
+        .route(
+            "/api/v1/admin/integrations/clients",
+            axum::routing::post(crate::modules::integration::transport::create_client),
+        )
+        .route(
+            "/api/v1/admin/integrations/clients/{id}/revoke",
+            axum::routing::post(crate::modules::integration::transport::revoke_client),
+        )
+        .route(
+            "/api/v1/integrations/students/by-nis/{nis}",
+            get(crate::modules::integration::transport::lookup_by_nis),
+        )
+        .route(
+            "/api/v1/integrations/students/by-member-id/{memberId}",
+            get(crate::modules::integration::transport::lookup_by_member_id),
+        )
+        .route(
+            "/api/v1/admin/integrations/recipients",
+            get(crate::modules::integration::transport::list_recipients),
+        )
+        .route(
+            "/api/v1/admin/integrations/recipients",
+            axum::routing::post(crate::modules::integration::transport::create_recipient),
+        )
+        .route(
+            "/api/v1/admin/integrations/recipients/{id}",
+            axum::routing::patch(crate::modules::integration::transport::toggle_recipient),
+        )
+        .route(
+            "/api/v1/admin/integrations/deliveries",
+            get(crate::modules::integration::transport::list_deliveries),
+        )
+        .route(
+            "/api/v1/admin/integrations/deliveries/dispatch",
+            axum::routing::post(crate::modules::integration::transport::dispatch_report),
+        )
+        .route(
+            "/api/v1/exports/students.csv",
+            get(crate::modules::integration::transport::export_students_csv),
+        )
+        .route(
+            "/api/v1/exports/classes.csv",
+            get(crate::modules::integration::transport::export_classes_csv),
+        )
+        .route(
             "/api/v1/reports/attendance",
             get(crate::modules::report::transport::attendance),
         )

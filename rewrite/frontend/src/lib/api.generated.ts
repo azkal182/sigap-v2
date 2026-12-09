@@ -1036,6 +1036,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/integrations/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar API Client integrasi eksternal (tanpa token mentah). Memerlukan integration:manage dan cakupan penuh (PUTRA + PUTRI + semua asrama). */
+        get: operations["listIntegrationClients"];
+        put?: never;
+        /** @description Membuat API Client baru dengan token Bearer acak ber-hash SHA-256 (token mentah hanya dikembalikan sekali). Memerlukan integration:manage, cakupan penuh, Origin, dan CSRF. */
+        post: operations["createIntegrationClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/clients/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Mencabut API Client secara permanen. Memerlukan integration:manage, cakupan penuh, Origin, dan CSRF. */
+        post: operations["revokeIntegrationClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/students/by-nis/{nis}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lookup santri untuk konsumen integrasi eksternal berdasarkan NIS memakai Authorization Bearer token. Terisolasi cakupan kelompok & scope token; tidak pernah mengirim keluhan UKS. */
+        get: operations["lookupIntegrationStudentByNis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/students/by-member-id/{memberId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lookup santri untuk konsumen integrasi eksternal berdasarkan ID Anggota memakai Authorization Bearer token. Terisolasi cakupan kelompok & scope token; tidak pernah mengirim keluhan UKS. */
+        get: operations["lookupIntegrationStudentByMemberId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar penerima distribusi laporan Telegram/WhatsApp (tujuan disamarkan). Memerlukan integration:manage dan cakupan penuh. */
+        get: operations["listIntegrationRecipients"];
+        put?: never;
+        /** @description Menambahkan penerima distribusi laporan Telegram/WhatsApp. Memerlukan integration:manage, cakupan penuh, Origin, dan CSRF. */
+        post: operations["createIntegrationRecipient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/recipients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Mengaktifkan/menonaktifkan penerima distribusi laporan. Memerlukan integration:manage, cakupan penuh, Origin, dan CSRF. */
+        patch: operations["toggleIntegrationRecipient"];
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Riwayat pengiriman/simulasi distribusi laporan Telegram & WhatsApp. Memerlukan integration:manage dan cakupan penuh. */
+        get: operations["listIntegrationDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/deliveries/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Memicu pengiriman laporan (mode DRY_RUN simulasi aman secara default saat gateway belum aktif). Memerlukan integration:manage, cakupan penuh, Origin, dan CSRF. */
+        post: operations["dispatchIntegrationReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/students.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Unduhan CSV santri aktif dalam cakupan asrama (dengan sanitasi formula CSV dan audit). Memerlukan student:view. */
+        get: operations["exportStudentsCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/classes.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Unduhan CSV kelas aktif beserta wali kelas dan jumlah santri dalam cakupan asrama (dengan sanitasi formula CSV dan audit). Memerlukan dormitory:view atau student:view. */
+        get: operations["exportClassesCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/attendance": {
         parameters: {
             query?: never;
@@ -2745,6 +2917,138 @@ export interface components {
                     /** @enum {string} */
                     targetStatus: "AMAN" | "WASPADA" | "TELAT";
                 }[];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        IntegrationClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            tokenPrefix: string;
+            groupScopes: ("PUTRA" | "PUTRI")[];
+            scopes: ("students:read" | "attendance:read" | "progress:read" | "permits:read")[];
+            enabled: boolean;
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** Format: date-time */
+            lastUsedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateIntegrationClientRequest: {
+            name: string;
+            groupScopes: ("PUTRA" | "PUTRI")[];
+            scopes: ("students:read" | "attendance:read" | "progress:read" | "permits:read")[];
+        };
+        IntegrationClientListResponse: {
+            data: components["schemas"]["IntegrationClient"][];
+            meta: components["schemas"]["Meta"];
+        };
+        IntegrationClientResponse: {
+            data: components["schemas"]["IntegrationClient"];
+            meta: components["schemas"]["Meta"];
+        };
+        CreatedIntegrationClientResponse: {
+            data: {
+                client: components["schemas"]["IntegrationClient"];
+                token: string;
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        IntegrationStudentLookupResponse: {
+            data: {
+                /** Format: uuid */
+                id: string;
+                nis: string;
+                memberId: string | null;
+                name: string;
+                /** @enum {string} */
+                groupScope: "PUTRA" | "PUTRI";
+                status: string;
+                dormitoryName: string | null;
+                className: string | null;
+                trackName: string | null;
+                attendanceSummary: {
+                    present?: number;
+                    sick?: number;
+                    permit?: number;
+                    absent?: number;
+                } | null;
+                sksProgress: {
+                    passedSks?: number;
+                    totalTrackSks?: number;
+                } | null;
+                activeStatus: {
+                    isOutOfDormitory?: boolean;
+                    isInHealthUnit?: boolean;
+                } | null;
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        IntegrationRecipient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            channel: "TELEGRAM" | "WHATSAPP";
+            maskedDestination: string;
+            /** @enum {string} */
+            groupScope: "PUTRA" | "PUTRI" | "ALL";
+            active: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateIntegrationRecipientRequest: {
+            name: string;
+            /** @enum {string} */
+            channel: "TELEGRAM" | "WHATSAPP";
+            destination: string;
+            /** @enum {string} */
+            groupScope: "PUTRA" | "PUTRI" | "ALL";
+        };
+        IntegrationRecipientListResponse: {
+            data: components["schemas"]["IntegrationRecipient"][];
+            meta: components["schemas"]["Meta"];
+        };
+        IntegrationRecipientResponse: {
+            data: components["schemas"]["IntegrationRecipient"];
+            meta: components["schemas"]["Meta"];
+        };
+        IntegrationDeliveryLog: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            recipientId: string;
+            recipientName: string;
+            /** @enum {string} */
+            reportType: "DAILY_ATTENDANCE" | "MONTHLY_ACADEMIC";
+            /** @enum {string} */
+            channel: "TELEGRAM" | "WHATSAPP";
+            /** @enum {string} */
+            mode: "DRY_RUN" | "LIVE";
+            /** @enum {string} */
+            status: "SIMULATED" | "SENT" | "FAILED";
+            summary: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        IntegrationDeliveryListResponse: {
+            data: components["schemas"]["IntegrationDeliveryLog"][];
+            meta: components["schemas"]["Meta"];
+        };
+        DispatchIntegrationReportRequest: {
+            /** @enum {string} */
+            reportType: "DAILY_ATTENDANCE" | "MONTHLY_ACADEMIC";
+            /** @enum {string|null} */
+            channel?: "TELEGRAM" | "WHATSAPP" | null;
+        };
+        DispatchIntegrationReportResponse: {
+            data: {
+                /** @enum {string} */
+                mode: "DRY_RUN" | "LIVE";
+                /** @enum {string} */
+                reportType: "DAILY_ATTENDANCE" | "MONTHLY_ACADEMIC";
+                dispatchedCount: number;
             };
             meta: components["schemas"]["Meta"];
         };
@@ -5524,6 +5828,324 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listIntegrationClients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar API Client. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationClientListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createIntegrationClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIntegrationClientRequest"];
+            };
+        };
+        responses: {
+            /** @description API Client dibuat beserta token satu kali. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedIntegrationClientResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    revokeIntegrationClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description API Client dicabut. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationClientResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    lookupIntegrationStudentByNis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                nis: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Data santri sesuai scope token. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationStudentLookupResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    lookupIntegrationStudentByMemberId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Data santri sesuai scope token. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationStudentLookupResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listIntegrationRecipients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar penerima laporan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRecipientListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createIntegrationRecipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIntegrationRecipientRequest"];
+            };
+        };
+        responses: {
+            /** @description Penerima ditambahkan. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRecipientResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    toggleIntegrationRecipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    active: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Status penerima diperbarui. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationRecipientResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listIntegrationDeliveries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar riwayat pengiriman. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationDeliveryListResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    dispatchIntegrationReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispatchIntegrationReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Hasil eksekusi simulasi/pengiriman. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchIntegrationReportResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exportStudentsCsv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Berkas CSV santri aktif. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exportClassesCsv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Berkas CSV kelas aktif. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             503: components["responses"]["Unavailable"];
         };
     };

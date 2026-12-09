@@ -12,7 +12,7 @@ import {
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   Card,
   CardAction,
@@ -551,22 +551,17 @@ export function AcademicReportsPage() {
             </div>
             <CardAction className="flex items-center gap-2">
               {homeData?.selectedClassId && (
-                <Button
-                  size="sm"
-                  nativeButton={false}
-                  render={
-                    <a
-                      href={homeroomZipUrl(
-                        homeData.selectedClassId,
-                        homeData.month,
-                      )}
-                      download
-                    />
-                  }
+                <a
+                  href={homeroomZipUrl(
+                    homeData.selectedClassId,
+                    homeData.month,
+                  )}
+                  download
+                  className={buttonVariants({ size: 'sm' })}
                 >
                   <FileArchive aria-hidden="true" size={14} />
                   Unduh ZIP Kelas
-                </Button>
+                </a>
               )}
               <Button
                 type="button"
@@ -671,24 +666,21 @@ export function AcademicReportsPage() {
                         </TableCell>
                         <TableCell>{targetBadge(st.targetStatus)}</TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            nativeButton={false}
-                            render={
-                              <a
-                                href={studentMonthlyPdfUrl(
-                                  st.studentId,
-                                  homeData.month,
-                                )}
-                                download
-                              />
-                            }
+                          <a
+                            href={studentMonthlyPdfUrl(
+                              st.studentId,
+                              homeData.month,
+                            )}
+                            download
+                            className={buttonVariants({
+                              size: 'xs',
+                              variant: 'outline',
+                            })}
                           >
                             <FileText aria-hidden="true" size={12} />
                             <Download aria-hidden="true" size={11} />
                             PDF
-                          </Button>
+                          </a>
                         </TableCell>
                       </TableRow>
                     ))}
