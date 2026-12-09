@@ -1036,6 +1036,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Laporan rekap kehadiran santri (gabungan operasional + arsip legacy) per asrama dan kelas dalam rentang tanggal WIB. Memerlukan report-attend:view dan cakupan asrama. */
+        get: operations["getAttendanceReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/academic-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Laporan target hari belajar (AMAN/WASPADA/TELAT) dan capaian SKS lulus per asrama dan fan. Memerlukan dormitory.report:view dan cakupan asrama. */
+        get: operations["getAcademicProgressReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/homeroom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Laporan bulanan kelas wali kelas (kehadiran + progres SKS + status target per santri). Dapat diakses wali kelas aktif kelas tersebut atau pemegang dormitory.report:view dalam cakupan asrama. */
+        get: operations["getHomeroomReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/student-monthly/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Unduhan langsung PDF rapor bulanan santri (kehadiran + progres SKS). Terproteksi sesi, cakupan asrama/wali kelas, dan audit. */
+        get: operations["exportStudentMonthlyReportPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/homeroom/{id}/zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Unduhan langsung arsip ZIP berisi PDF rapor bulanan seluruh santri aktif pada kelas wali kelas. Terproteksi sesi, cakupan asrama/wali kelas, dan audit. */
+        get: operations["exportHomeroomReportZip"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exam-registrations": {
         parameters: {
             query?: never;
@@ -2543,6 +2628,124 @@ export interface components {
         };
         StudentAcademicProgressResponse: {
             data: components["schemas"]["StudentAcademicProgress"];
+            meta: components["schemas"]["Meta"];
+        };
+        AttendanceReportCounts: {
+            totalRecords: number;
+            present: number;
+            sick: number;
+            permit: number;
+            absent: number;
+            attendancePercent: number;
+        };
+        AttendanceReportDormRow: {
+            /** Format: uuid */
+            dormitoryId: string;
+            dormitoryName: string;
+            /** @enum {string} */
+            groupScope: "PUTRA" | "PUTRI";
+            totalRecords: number;
+            present: number;
+            sick: number;
+            permit: number;
+            absent: number;
+            attendancePercent: number;
+        };
+        AttendanceReportClassRow: {
+            /** Format: uuid */
+            classId: string;
+            className: string;
+            /** Format: uuid */
+            dormitoryId: string;
+            dormitoryName: string;
+            totalRecords: number;
+            present: number;
+            sick: number;
+            permit: number;
+            absent: number;
+            attendancePercent: number;
+        };
+        AttendanceReportResponse: {
+            data: {
+                /** Format: date */
+                dateFrom: string;
+                /** Format: date */
+                dateTo: string;
+                summary: components["schemas"]["AttendanceReportCounts"];
+                byDormitory: components["schemas"]["AttendanceReportDormRow"][];
+                byClass: components["schemas"]["AttendanceReportClassRow"][];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        AcademicProgressReportResponse: {
+            data: {
+                summary: {
+                    totalStudents: number;
+                    aman: number;
+                    waspada: number;
+                    telat: number;
+                    amanPercent: number;
+                    waspadaPercent: number;
+                    telatPercent: number;
+                    avgCompletionPercent: number;
+                };
+                byDormitory: {
+                    /** Format: uuid */
+                    dormitoryId: string;
+                    dormitoryName: string;
+                    /** @enum {string} */
+                    groupScope: "PUTRA" | "PUTRI";
+                    totalStudents: number;
+                    aman: number;
+                    waspada: number;
+                    telat: number;
+                    avgCompletionPercent: number;
+                }[];
+                byTrack: {
+                    /** Format: uuid */
+                    trackId: string;
+                    trackName: string;
+                    targetDays: number;
+                    totalStudents: number;
+                    aman: number;
+                    waspada: number;
+                    telat: number;
+                    avgCompletionPercent: number;
+                }[];
+            };
+            meta: components["schemas"]["Meta"];
+        };
+        HomeroomReportResponse: {
+            data: {
+                month: string;
+                /** Format: uuid */
+                selectedClassId: string | null;
+                classes: {
+                    /** Format: uuid */
+                    classId: string;
+                    className: string;
+                    dormitoryName: string;
+                    trackName: string;
+                    homeroomTeacherName: string | null;
+                    studentCount: number;
+                }[];
+                students: {
+                    /** Format: uuid */
+                    studentId: string;
+                    studentName: string;
+                    studentNis: string;
+                    present: number;
+                    sick: number;
+                    permit: number;
+                    absent: number;
+                    attendancePercent: number;
+                    passedSks: number;
+                    totalTrackSks: number;
+                    completionPercent: number;
+                    /** @enum {string} */
+                    targetStatus: "AMAN" | "WASPADA" | "TELAT";
+                }[];
+            };
             meta: components["schemas"]["Meta"];
         };
     };
@@ -5321,6 +5524,153 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAttendanceReport: {
+        parameters: {
+            query?: {
+                dateFrom?: string;
+                dateTo?: string;
+                dormitoryId?: string;
+                classId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rekap kehadiran santri. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReportResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAcademicProgressReport: {
+        parameters: {
+            query?: {
+                dormitoryId?: string;
+                trackId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rekap target dan progres SKS. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcademicProgressReportResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getHomeroomReport: {
+        parameters: {
+            query?: {
+                classId?: string;
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Laporan wali kelas bulanan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeroomReportResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exportStudentMonthlyReportPdf: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Berkas PDF rapor bulanan santri. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exportHomeroomReportZip: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Berkas ZIP rapor bulanan satu kelas. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["Unavailable"];
         };
     };

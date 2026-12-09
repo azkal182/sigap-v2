@@ -30,6 +30,7 @@ import {
 import { AuditEventDetailPage, AuditEventsPage } from '@/features/audit'
 import { ExamsPage } from '@/features/exams'
 import { HealthVisitsPage } from '@/features/health'
+import { AcademicReportsPage } from '@/features/reports'
 import { SecurityGatePage } from '@/features/security'
 import {
   ShadowEventDetailPage,
@@ -109,6 +110,7 @@ export function AppRoutes() {
           />
           <Route path="health/visits" element={<HealthVisitsPage />} />
           <Route path="exams" element={<ExamsPage />} />
+          <Route path="reports" element={<AcademicReportsPage />} />
           <Route path="admin/users" element={<UsersPage />} />
           <Route path="admin/users/new" element={<CreateUserPage />} />
           <Route path="admin/users/:id" element={<UserDetailPage />} />

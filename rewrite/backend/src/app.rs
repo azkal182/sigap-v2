@@ -27,6 +27,26 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route(
+            "/api/v1/reports/attendance",
+            get(crate::modules::report::transport::attendance),
+        )
+        .route(
+            "/api/v1/reports/academic-progress",
+            get(crate::modules::report::transport::academic_progress),
+        )
+        .route(
+            "/api/v1/reports/homeroom",
+            get(crate::modules::report::transport::homeroom),
+        )
+        .route(
+            "/api/v1/reports/student-monthly/{id}/pdf",
+            get(crate::modules::report::transport::student_monthly_pdf),
+        )
+        .route(
+            "/api/v1/reports/homeroom/{id}/zip",
+            get(crate::modules::report::transport::homeroom_zip),
+        )
+        .route(
             "/api/v1/exam-registrations",
             get(crate::modules::exam::transport::list),
         )

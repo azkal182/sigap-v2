@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   Award,
+  BarChart3,
   BookOpenCheck,
   CalendarDays,
   ClipboardCheck,
@@ -212,6 +213,20 @@ export function AppShell() {
       title: 'Ujian & Progres SKS',
       path: '/exams',
       icon: Award,
+    })
+  }
+
+  if (
+    access.status === 'error' ||
+    (access.status === 'ready' &&
+      (access.hasPermission('report-attend', 'view') ||
+        access.hasPermission('dormitory.report', 'view') ||
+        access.hasPermission('attendance', 'view')))
+  ) {
+    visibleTeachingItems.push({
+      title: 'Laporan Akademik',
+      path: '/reports',
+      icon: BarChart3,
     })
   }
 

@@ -53,6 +53,7 @@ jobs:
       - run: bash ../scripts/check-v3.sh
       - run: bash ../scripts/check-v4.sh
       - run: bash ../scripts/check-v5.sh
+      - run: bash ../scripts/check-v6a.sh
       - run: bash ../scripts/check-compose-f0.sh
   frontend:
     runs-on: ubuntu-latest

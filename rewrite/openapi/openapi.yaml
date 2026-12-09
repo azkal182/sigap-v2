@@ -1851,6 +1851,96 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/reports/attendance:
+    get:
+      operationId: getAttendanceReport
+      description: Laporan rekap kehadiran santri (gabungan operasional + arsip legacy) per asrama dan kelas dalam rentang tanggal WIB. Memerlukan report-attend:view dan cakupan asrama.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: dateFrom, in: query, schema: { type: string, format: date } }
+        - { name: dateTo, in: query, schema: { type: string, format: date } }
+        - { name: dormitoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Rekap kehadiran santri.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceReportResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/reports/academic-progress:
+    get:
+      operationId: getAcademicProgressReport
+      description: Laporan target hari belajar (AMAN/WASPADA/TELAT) dan capaian SKS lulus per asrama dan fan. Memerlukan dormitory.report:view dan cakupan asrama.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: dormitoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: trackId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Rekap target dan progres SKS.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AcademicProgressReportResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/reports/homeroom:
+    get:
+      operationId: getHomeroomReport
+      description: Laporan bulanan kelas wali kelas (kehadiran + progres SKS + status target per santri). Dapat diakses wali kelas aktif kelas tersebut atau pemegang dormitory.report:view dalam cakupan asrama.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: classId, in: query, schema: { type: string, format: uuid } }
+        - { name: month, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+      responses:
+        '200':
+          description: Laporan wali kelas bulanan.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/HomeroomReportResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/reports/student-monthly/{id}/pdf:
+    get:
+      operationId: exportStudentMonthlyReportPdf
+      description: Unduhan langsung PDF rapor bulanan santri (kehadiran + progres SKS). Terproteksi sesi, cakupan asrama/wali kelas, dan audit.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: month, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+      responses:
+        '200':
+          description: Berkas PDF rapor bulanan santri.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/pdf: { schema: { type: string, format: binary } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/reports/homeroom/{id}/zip:
+    get:
+      operationId: exportHomeroomReportZip
+      description: Unduhan langsung arsip ZIP berisi PDF rapor bulanan seluruh santri aktif pada kelas wali kelas. Terproteksi sesi, cakupan asrama/wali kelas, dan audit.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: month, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+      responses:
+        '200':
+          description: Berkas ZIP rapor bulanan satu kelas.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/zip: { schema: { type: string, format: binary } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/exam-registrations:
     get:
       operationId: listExamRegistrations
@@ -3894,6 +3984,147 @@ components:
       required: [data, meta]
       properties:
         data: { $ref: '#/components/schemas/StudentAcademicProgress' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    AttendanceReportCounts:
+      type: object
+      required: [totalRecords, present, sick, permit, absent, attendancePercent]
+      properties:
+        totalRecords: { type: integer, minimum: 0 }
+        present: { type: integer, minimum: 0 }
+        sick: { type: integer, minimum: 0 }
+        permit: { type: integer, minimum: 0 }
+        absent: { type: integer, minimum: 0 }
+        attendancePercent: { type: number, minimum: 0, maximum: 100 }
+    AttendanceReportDormRow:
+      type: object
+      required: [dormitoryId, dormitoryName, groupScope, totalRecords, present, sick, permit, absent, attendancePercent]
+      properties:
+        dormitoryId: { type: string, format: uuid }
+        dormitoryName: { type: string }
+        groupScope: { type: string, enum: [PUTRA, PUTRI] }
+        totalRecords: { type: integer, minimum: 0 }
+        present: { type: integer, minimum: 0 }
+        sick: { type: integer, minimum: 0 }
+        permit: { type: integer, minimum: 0 }
+        absent: { type: integer, minimum: 0 }
+        attendancePercent: { type: number, minimum: 0, maximum: 100 }
+    AttendanceReportClassRow:
+      type: object
+      required: [classId, className, dormitoryId, dormitoryName, totalRecords, present, sick, permit, absent, attendancePercent]
+      properties:
+        classId: { type: string, format: uuid }
+        className: { type: string }
+        dormitoryId: { type: string, format: uuid }
+        dormitoryName: { type: string }
+        totalRecords: { type: integer, minimum: 0 }
+        present: { type: integer, minimum: 0 }
+        sick: { type: integer, minimum: 0 }
+        permit: { type: integer, minimum: 0 }
+        absent: { type: integer, minimum: 0 }
+        attendancePercent: { type: number, minimum: 0, maximum: 100 }
+    AttendanceReportResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [dateFrom, dateTo, summary, byDormitory, byClass]
+          properties:
+            dateFrom: { type: string, format: date }
+            dateTo: { type: string, format: date }
+            summary: { $ref: '#/components/schemas/AttendanceReportCounts' }
+            byDormitory: { type: array, items: { $ref: '#/components/schemas/AttendanceReportDormRow' } }
+            byClass: { type: array, items: { $ref: '#/components/schemas/AttendanceReportClassRow' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    AcademicProgressReportResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [summary, byDormitory, byTrack]
+          properties:
+            summary:
+              type: object
+              required: [totalStudents, aman, waspada, telat, amanPercent, waspadaPercent, telatPercent, avgCompletionPercent]
+              properties:
+                totalStudents: { type: integer, minimum: 0 }
+                aman: { type: integer, minimum: 0 }
+                waspada: { type: integer, minimum: 0 }
+                telat: { type: integer, minimum: 0 }
+                amanPercent: { type: number, minimum: 0, maximum: 100 }
+                waspadaPercent: { type: number, minimum: 0, maximum: 100 }
+                telatPercent: { type: number, minimum: 0, maximum: 100 }
+                avgCompletionPercent: { type: number, minimum: 0, maximum: 100 }
+            byDormitory:
+              type: array
+              items:
+                type: object
+                required: [dormitoryId, dormitoryName, groupScope, totalStudents, aman, waspada, telat, avgCompletionPercent]
+                properties:
+                  dormitoryId: { type: string, format: uuid }
+                  dormitoryName: { type: string }
+                  groupScope: { type: string, enum: [PUTRA, PUTRI] }
+                  totalStudents: { type: integer, minimum: 0 }
+                  aman: { type: integer, minimum: 0 }
+                  waspada: { type: integer, minimum: 0 }
+                  telat: { type: integer, minimum: 0 }
+                  avgCompletionPercent: { type: number, minimum: 0, maximum: 100 }
+            byTrack:
+              type: array
+              items:
+                type: object
+                required: [trackId, trackName, targetDays, totalStudents, aman, waspada, telat, avgCompletionPercent]
+                properties:
+                  trackId: { type: string, format: uuid }
+                  trackName: { type: string }
+                  targetDays: { type: integer, minimum: 1 }
+                  totalStudents: { type: integer, minimum: 0 }
+                  aman: { type: integer, minimum: 0 }
+                  waspada: { type: integer, minimum: 0 }
+                  telat: { type: integer, minimum: 0 }
+                  avgCompletionPercent: { type: number, minimum: 0, maximum: 100 }
+        meta: { $ref: '#/components/schemas/Meta' }
+    HomeroomReportResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [month, selectedClassId, classes, students]
+          properties:
+            month: { type: string }
+            selectedClassId: { type: [string, 'null'], format: uuid }
+            classes:
+              type: array
+              items:
+                type: object
+                required: [classId, className, dormitoryName, trackName, homeroomTeacherName, studentCount]
+                properties:
+                  classId: { type: string, format: uuid }
+                  className: { type: string }
+                  dormitoryName: { type: string }
+                  trackName: { type: string }
+                  homeroomTeacherName: { type: [string, 'null'] }
+                  studentCount: { type: integer, minimum: 0 }
+            students:
+              type: array
+              items:
+                type: object
+                required: [studentId, studentName, studentNis, present, sick, permit, absent, attendancePercent, passedSks, totalTrackSks, completionPercent, targetStatus]
+                properties:
+                  studentId: { type: string, format: uuid }
+                  studentName: { type: string }
+                  studentNis: { type: string }
+                  present: { type: integer, minimum: 0 }
+                  sick: { type: integer, minimum: 0 }
+                  permit: { type: integer, minimum: 0 }
+                  absent: { type: integer, minimum: 0 }
+                  attendancePercent: { type: number, minimum: 0, maximum: 100 }
+                  passedSks: { type: integer, minimum: 0 }
+                  totalTrackSks: { type: integer, minimum: 0 }
+                  completionPercent: { type: number, minimum: 0, maximum: 100 }
+                  targetStatus: { type: string, enum: [AMAN, WASPADA, TELAT] }
         meta: { $ref: '#/components/schemas/Meta' }
   responses:
     InvalidRequest:
