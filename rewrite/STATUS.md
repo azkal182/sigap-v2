@@ -1,5 +1,9 @@
 # Status rewrite
 
+Diperbarui 10 Desember 2026 — **Pemberian permission operasional default untuk role `KEAMANAN` dan `KESEHATAN` selesai untuk cakupan lokal:**
+- Menambahkan migrasi non-destruktif dan idempoten [20261210000001_grant_security_health_role_permissions.sql](backend/migrations/20261210000001_grant_security_health_role_permissions.sql) yang memberikan `security.gate:view` & `security.gate:record` ke role `KEAMANAN`, serta `health.visit:view` & `health.visit:record` ke role `KESEHATAN` bila role tersebut ada (izin koreksi `:correct` tetap terpisah dan dapat diatur admin via `/admin/roles`).
+- **Verifikasi aktual (10 Desember 2026):** `sigap-backend migrate` berhasil dijalankan terhadap `db-rewrite` (`migration.completed`); verifikasi `access_role_permissions` memastikan `KEAMANAN` kini memiliki `security.gate:view/record` dan `KESEHATAN` memiliki `health.visit:view/record`, serta `bash rewrite/scripts/check-v3.sh` (database kosong PostgreSQL 16) lulus.
+
 Diperbarui 9 Desember 2026 — **Penyesuaian domain & UX Keamanan Keluar/Pulang (perpanjangan rencana kembali + pembersihan istilah gerbang/kepulangan) selesai untuk cakupan lokal:**
 - **Keputusan domain (tercatat di [decisions.md](docs/decisions.md)):** izin keluar sementara dan pulang ke rumah tidak dipisah kategori (tetap pada `destination`), `expectedReturnAt` tetap opsional, dan catatan aktif dapat diperpanjang rencana kembalinya oleh petugas `security.gate:record`.
 - **Backend & Kontrak API (OpenAPI 137 operasi cocok):**
