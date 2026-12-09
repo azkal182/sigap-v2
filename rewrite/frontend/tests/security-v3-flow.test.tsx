@@ -143,6 +143,26 @@ describe('App V3 security gate departure, overdue badge, return, and correction 
             },
           })
         }
+        if (
+          url.startsWith('/api/v1/security/students/lookup?') &&
+          method === 'GET'
+        ) {
+          return jsonResponse(200, {
+            data: [
+              {
+                id: STUDENT_1,
+                nis: '2026001',
+                name: 'Santri Putra',
+                dormitoryId: '00000000-0000-4000-8000-000000000301',
+                dormitoryName: 'Asrama Putra',
+                className: 'Kelas 1A',
+                groupScope: 'PUTRA',
+                hasActiveGatePass: false,
+              },
+            ],
+            meta: { requestId: 'req-gate-lookup' },
+          })
+        }
         if (url === '/api/v1/security/gate-passes' && method === 'POST') {
           const created: SecurityGatePass = {
             id: PASS_1,
@@ -169,14 +189,40 @@ describe('App V3 security gate departure, overdue badge, return, and correction 
           })
         }
         if (
+          url === `/api/v1/security/gate-passes/${PASS_1}/extend` &&
+          method === 'POST'
+        ) {
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            expectedRevision?: number
+            expectedReturnAt?: string
+          }
+          expect(body.expectedRevision).toBe(0)
+          expect(body.expectedReturnAt).toBe('2026-12-10T17:00:00+07:00')
+          const updated: SecurityGatePass = {
+            ...passes[0]!,
+            expectedReturnAt: body.expectedReturnAt ?? null,
+            isOverdue: false,
+            revision: 1,
+          }
+          passes = [updated, ...passes.slice(1)]
+          return jsonResponse(200, {
+            data: updated,
+            meta: { requestId: 'req-gate-extend' },
+          })
+        }
+        if (
           url === `/api/v1/security/gate-passes/${PASS_1}/return` &&
           method === 'POST'
         ) {
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            expectedRevision?: number
+          }
+          expect(body.expectedRevision).toBe(1)
           const updated: SecurityGatePass = {
             ...passes[0]!,
             returnedAt: '2026-12-08T03:00:00.000000Z',
             isOverdue: false,
-            revision: 1,
+            revision: 2,
           }
           passes = [updated, ...passes.slice(1)]
           return jsonResponse(200, {
@@ -196,24 +242,57 @@ describe('App V3 security gate departure, overdue badge, return, and correction 
     expect(
       await screen.findByText(/Keamanan Keluar–Kembali Santri/i),
     ).toBeTruthy()
-    expect(await screen.findByText('Izin keamanan legacy')).toBeTruthy()
-    expect(screen.getByText('Migrasi Legacy')).toBeTruthy()
+    expect(
+      (await screen.findAllByText('Izin keamanan legacy')).length,
+    ).toBeGreaterThanOrEqual(1)
+    expect(
+      screen.getAllByText('Migrasi Legacy').length,
+    ).toBeGreaterThanOrEqual(1)
 
     await user.click(
-      await screen.findByRole('button', { name: /Catat Santri Keluar/i }),
+      await screen.findByRole('button', { name: /Catat Keluar \/ Pulang/i }),
     )
-    await user.type(screen.getByLabelText(/UUID Santri Aktif/i), STUDENT_1)
-    await user.type(screen.getByLabelText(/Tujuan Keluar/i), 'Klinik')
+    await user.type(screen.getByLabelText(/Cari Santri Aktif/i), 'Santri Putra')
     await user.click(
-      screen.getByRole('button', { name: /Simpan Catatan Keluar/i }),
+      await screen.findByRole('option', { name: /Santri Putra \(2026001\)/i }),
+    )
+    await user.type(screen.getByLabelText(/Tujuan Keluar \/ Pulang/i), 'Klinik')
+    await user.click(
+      screen.getByRole('button', { name: /Simpan Catatan Izin/i }),
     )
 
-    expect(await screen.findByText(/Santri Keluar Tercatat/i)).toBeTruthy()
-    expect(await screen.findByText('Terlambat Kembali')).toBeTruthy()
+    expect(
+      (await screen.findAllByText(/Santri Keluar Tercatat/i)).length,
+    ).toBeGreaterThanOrEqual(1)
+    expect(
+      (await screen.findAllByText('Terlambat Kembali')).length,
+    ).toBeGreaterThanOrEqual(1)
 
-    await user.click(screen.getByRole('button', { name: /Catat Kembali/i }))
+    await user.click(screen.getAllByRole('button', { name: /Perpanjang/i })[0]!)
+    const expInput = await screen.findByLabelText(/Rencana Kembali Baru/i)
+    await user.clear(expInput)
+    await user.type(expInput, '2026-12-10T17:00')
+    await user.type(
+      screen.getByLabelText(/Alasan Perpanjangan/i),
+      'Perpanjang pulang ke rumah',
+    )
+    await user.click(
+      screen.getByRole('button', { name: /Simpan Perpanjangan/i }),
+    )
     await waitFor(() =>
-      expect(screen.getByText(/Santri Kembali Tercatat/i)).toBeTruthy(),
+      expect(
+        screen.getAllByText(/Rencana Kembali Diperbarui/i).length,
+      ).toBeGreaterThanOrEqual(1),
+    )
+
+    await user.click(screen.getAllByRole('button', { name: /Catat Kembali/i })[0]!)
+    await user.click(
+      await screen.findByRole('button', { name: /Ya, Catat Kembali/i }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.getAllByText(/Santri Kembali Tercatat/i).length,
+      ).toBeGreaterThanOrEqual(1),
     )
     expect(screen.getAllByText('Sudah Kembali').length).toBeGreaterThanOrEqual(
       2,

@@ -1,17 +1,16 @@
-import { useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   AlertCircle,
   BadgeCheck,
-  Clock,
-  Fingerprint,
   KeyRound,
   Lock,
   LogOut,
   ShieldCheck,
   UserCheck,
 } from 'lucide-react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { ConfirmDialog } from '@/components/shared'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -19,7 +18,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
@@ -43,7 +41,6 @@ export interface SessionWorkspaceProps {
 
 export function SessionWorkspace({
   user,
-  sessionRequestId,
   logoutError,
   isSubmittingLogout,
   isSubmittingPassword,
@@ -54,6 +51,7 @@ export function SessionWorkspace({
   const [showPasswordForm, setShowPasswordForm] = useState(
     defaultShowPasswordForm,
   )
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [passwordRequestId, setPasswordRequestId] = useState<string | null>(
     null,
@@ -84,9 +82,10 @@ export function SessionWorkspace({
 
   const effectiveLogoutError = logoutError ?? localLogoutError
 
-  const handleLogout = async () => {
+  const handleConfirmLogout = async () => {
     setLocalLogoutError(null)
     const feedback = await onLogout()
+    setShowLogoutConfirm(false)
     if (feedback.errorMessage) {
       setLocalLogoutError(feedback)
     }
@@ -103,33 +102,45 @@ export function SessionWorkspace({
   }
 
   return (
-    <section aria-label="Sesi pengguna aktif" className="space-y-6">
-      <Card className="shadow-sm">
-        <CardHeader className="border-b border-border/70 pb-5">
+    <section aria-label="Sesi pengguna aktif" className="space-y-4">
+      <ConfirmDialog
+        open={showLogoutConfirm}
+        onOpenChange={(open) => {
+          if (!isSubmittingLogout) setShowLogoutConfirm(open)
+        }}
+        title="Keluar dari Sesi?"
+        description="Anda akan keluar dari akun operasional ini dan perlu masuk kembali untuk mengakses SIGAP."
+        confirmLabel="Ya, Keluar"
+        variant="destructive"
+        isPending={isSubmittingLogout}
+        onConfirm={handleConfirmLogout}
+      />
+
+      <Card className="shadow-xs">
+        <CardHeader className="border-b border-border/70 pb-4">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div className="flex items-center gap-3.5">
               <div
                 aria-hidden="true"
-                className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary text-base font-semibold text-primary-foreground shadow-xs"
+                className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-semibold text-primary-foreground shadow-xs"
               >
                 {initials}
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <CardTitle className="text-lg font-semibold">
-                    Sesi Operasional Aktif
+                  <CardTitle className="text-base font-semibold">
+                    Sesi Akun Aktif
                   </CardTitle>
-                  <Badge variant="default" className="gap-1">
+                  <Badge
+                    variant="secondary"
+                    className="gap-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  >
                     <BadgeCheck aria-hidden="true" size={12} />
-                    Terautentikasi
+                    Aktif
                   </Badge>
                 </div>
-                <CardDescription className="mt-0.5">
-                  Identitas dan sesi diverifikasi oleh server melalui cookie{' '}
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">
-                    HttpOnly
-                  </code>{' '}
-                  dan token CSRF di memori.
+                <CardDescription className="mt-0.5 text-xs">
+                  Kelola kata sandi dan keamanan sesi akun operasional Anda.
                 </CardDescription>
               </div>
             </div>
@@ -137,42 +148,42 @@ export function SessionWorkspace({
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
-                variant="outline"
+                variant={showPasswordForm ? 'secondary' : 'outline'}
+                size="sm"
                 onClick={() => {
                   setShowPasswordForm((prev) => !prev)
                   setPasswordError(null)
-                  reset()
+                  setPasswordRequestId(null)
                 }}
                 disabled={isSubmittingLogout || isSubmittingPassword}
               >
-                <KeyRound aria-hidden="true" size={16} />
+                <KeyRound aria-hidden="true" size={15} />
                 {showPasswordForm ? 'Tutup Ubah Password' : 'Ubah Password'}
               </Button>
               <Button
                 type="button"
-                variant="destructive"
-                onClick={() => void handleLogout()}
+                variant="outline"
+                size="sm"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => setShowLogoutConfirm(true)}
                 disabled={isSubmittingLogout || isSubmittingPassword}
               >
-                <LogOut aria-hidden="true" size={16} />
-                {isSubmittingLogout ? 'Keluar…' : 'Keluar'}
+                <LogOut aria-hidden="true" size={15} />
+                {isSubmittingLogout ? 'Sedang keluar...' : 'Keluar'}
               </Button>
             </div>
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-5 pt-2">
+        <CardContent className="space-y-4 pt-4">
           {effectiveLogoutError?.errorMessage && (
-            <Alert
-              variant="destructive"
-              className="border-destructive/30 bg-destructive/5"
-            >
+            <Alert variant="destructive" role="alert">
               <AlertCircle aria-hidden="true" />
               <AlertTitle>Gagal Mengakhiri Sesi</AlertTitle>
-              <AlertDescription>
+              <AlertDescription className="space-y-1">
                 <p>{effectiveLogoutError.errorMessage}</p>
                 {effectiveLogoutError.requestId && (
-                  <p className="mt-1 font-mono text-xs opacity-90">
+                  <p className="font-mono text-xs opacity-90">
                     ID permintaan: {effectiveLogoutError.requestId}
                   </p>
                 )}
@@ -180,80 +191,69 @@ export function SessionWorkspace({
             </Alert>
           )}
 
-          <dl className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-border/80 bg-muted/35 p-3.5">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <UserCheck aria-hidden="true" size={14} />
-                <span>Nama Pengguna</span>
-              </dt>
-              <dd className="mt-1.5 text-sm font-semibold text-foreground">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <UserCheck aria-hidden="true" size={13} />
+                Identitas Akun
+              </p>
+              <p className="mt-1 text-sm font-semibold text-foreground">
                 {user.name}
-              </dd>
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Username:{' '}
+                <span className="font-mono text-foreground">
+                  {user.username}
+                </span>
+              </p>
             </div>
 
-            <div className="rounded-xl border border-border/80 bg-muted/35 p-3.5">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <Fingerprint aria-hidden="true" size={14} />
-                <span>Username</span>
-              </dt>
-              <dd className="mt-1.5 font-mono text-sm font-medium text-foreground">
-                {user.username}
-              </dd>
+            <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <ShieldCheck aria-hidden="true" size={13} />
+                Peran Akses
+              </p>
+              <p className="mt-1 text-sm font-semibold text-foreground">
+                {user.role ? user.role.name : 'Tidak ditetapkan'}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Hak akses dan cakupan asrama ditetapkan oleh administrator.
+              </p>
             </div>
-
-            <div className="rounded-xl border border-border/80 bg-muted/35 p-3.5">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <ShieldCheck aria-hidden="true" size={14} />
-                <span>Peran Operasional</span>
-              </dt>
-              <dd className="mt-1.5 flex items-center gap-2 text-sm font-semibold text-foreground">
-                <span>{user.role ? user.role.name : 'Belum ditetapkan'}</span>
-              </dd>
-            </div>
-
-            <div className="rounded-xl border border-border/80 bg-muted/35 p-3.5">
-              <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <Clock aria-hidden="true" size={14} />
-                <span>Keamanan Sesi</span>
-              </dt>
-              <dd className="mt-1.5 text-xs font-medium text-foreground">
-                SameSite=Strict · Maks. 8 Jam
-              </dd>
-            </div>
-          </dl>
+          </div>
 
           {showPasswordForm && (
             <>
               <Separator />
-              <div className="rounded-xl border border-border bg-muted/20 p-5">
-                <div className="flex items-start gap-3">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <Lock aria-hidden="true" size={17} />
+              <form
+                onSubmit={handleSubmit(onPasswordSubmit)}
+                aria-label="Form ubah password"
+                className="space-y-4 rounded-xl border border-border/80 bg-muted/20 p-4 sm:p-5"
+                noValidate
+              >
+                <div className="flex items-start gap-2.5">
+                  <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Lock aria-hidden="true" size={15} />
                   </div>
                   <div>
-                    <h3 className="text-base font-semibold">
-                      Perubahan Password Sukarela
-                    </h3>
-                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                      Masukkan password Anda saat ini dan password baru (8–72
-                      byte, berbeda dari password lama). Demi keamanan, seluruh
-                      sesi aktif akun Anda akan dicabut setelah perubahan
-                      berhasil dan Anda perlu masuk kembali.
+                    <h2 className="text-sm font-semibold text-foreground">
+                      Ubah Password Akun
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      Setelah password diperbarui, Anda akan diminta masuk
+                      kembali dengan password baru.
                     </p>
                   </div>
                 </div>
 
                 {passwordError && (
-                  <Alert
-                    variant="destructive"
-                    className="mt-4 border-destructive/30 bg-destructive/5"
-                  >
+                  <Alert variant="destructive" role="alert">
                     <AlertCircle aria-hidden="true" />
-                    <AlertTitle>Perubahan Password Ditolak</AlertTitle>
-                    <AlertDescription>
+                    <AlertTitle>Gagal memperbarui password</AlertTitle>
+                    <AlertDescription className="space-y-1">
                       <p>{passwordError}</p>
                       {passwordRequestId && (
-                        <p className="mt-1 font-mono text-xs opacity-90">
+                        <p className="font-mono text-xs opacity-90">
                           ID permintaan: {passwordRequestId}
                         </p>
                       )}
@@ -261,33 +261,20 @@ export function SessionWorkspace({
                   </Alert>
                 )}
 
-                <form
-                  className="mt-5 grid gap-4 sm:grid-cols-2"
-                  onSubmit={(e) => void handleSubmit(onPasswordSubmit)(e)}
-                  noValidate
-                >
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="current-password">Password saat ini</Label>
                     <Input
                       id="current-password"
                       type="password"
-                      placeholder="Masukkan password lama"
                       autoComplete="current-password"
-                      className="h-9 bg-background"
-                      aria-invalid={Boolean(errors.currentPassword)}
-                      aria-describedby={
-                        errors.currentPassword
-                          ? 'current-password-error'
-                          : undefined
-                      }
+                      aria-invalid={errors.currentPassword ? 'true' : undefined}
                       disabled={isSubmittingPassword}
+                      placeholder="Masukkan password lama"
                       {...register('currentPassword')}
                     />
-                    {errors.currentPassword?.message && (
-                      <p
-                        id="current-password-error"
-                        className="text-xs font-medium text-destructive"
-                      >
+                    {errors.currentPassword && (
+                      <p role="alert" className="text-xs text-destructive">
                         {errors.currentPassword.message}
                       </p>
                     )}
@@ -298,48 +285,49 @@ export function SessionWorkspace({
                     <Input
                       id="new-password"
                       type="password"
-                      placeholder="Minimal 8 karakter (maks. 72 byte)"
                       autoComplete="new-password"
-                      className="h-9 bg-background"
-                      aria-invalid={Boolean(errors.newPassword)}
-                      aria-describedby={
-                        errors.newPassword ? 'new-password-error' : undefined
-                      }
+                      aria-invalid={errors.newPassword ? 'true' : undefined}
                       disabled={isSubmittingPassword}
+                      placeholder="Minimal 8 karakter"
                       {...register('newPassword')}
                     />
-                    {errors.newPassword?.message && (
-                      <p
-                        id="new-password-error"
-                        className="text-xs font-medium text-destructive"
-                      >
+                    {errors.newPassword && (
+                      <p role="alert" className="text-xs text-destructive">
                         {errors.newPassword.message}
                       </p>
                     )}
                   </div>
+                </div>
 
-                  <div className="sm:col-span-2">
-                    <Button type="submit" disabled={isSubmittingPassword}>
-                      <KeyRound aria-hidden="true" size={16} />
-                      {isSubmittingPassword
-                        ? 'Menyimpan…'
-                        : 'Simpan Password Baru'}
-                    </Button>
-                  </div>
-                </form>
-              </div>
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      reset()
+                      setPasswordError(null)
+                      setPasswordRequestId(null)
+                      setShowPasswordForm(false)
+                    }}
+                    disabled={isSubmittingPassword}
+                  >
+                    Batal
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={isSubmittingPassword}
+                  >
+                    {isSubmittingPassword
+                      ? 'Menyimpan...'
+                      : 'Simpan Password Baru'}
+                  </Button>
+                </div>
+              </form>
             </>
           )}
         </CardContent>
-
-        <CardFooter className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span className="font-mono">ID Akun: {user.id}</span>
-          {sessionRequestId && (
-            <span className="font-mono">
-              ID permintaan sesi: {sessionRequestId}
-            </span>
-          )}
-        </CardFooter>
       </Card>
     </section>
   )

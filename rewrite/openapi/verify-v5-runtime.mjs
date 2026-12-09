@@ -169,4 +169,19 @@ await check('PUT', RESULT, `/api/v1/exam-registrations/${reg2.data.id}/result`, 
 // 5. Cross-scope student progress rejected with 404
 await check('GET', PROGRESS, `/api/v1/students/${STUDENT_PUTRI}/academic-progress`, 404, officer)
 
-console.log('V5 exam registration, attempt numbering, grading/correction, cancellation, and SKS progress checks passed.')
+// 6. Active student & SKS version lookup for exam registration picker
+const LOOKUP_STUDENTS = '/api/v1/exam-registrations/students/lookup'
+const LOOKUP_SKS = '/api/v1/exam-registrations/sks-versions/lookup'
+await check('GET', LOOKUP_STUDENTS, `${LOOKUP_STUDENTS}?search=Santri`, 401)
+await check('GET', LOOKUP_STUDENTS, `${LOOKUP_STUDENTS}?search=`, 400, officer)
+const studLookup = await check('GET', LOOKUP_STUDENTS, `${LOOKUP_STUDENTS}?search=Santri`, 200, officer)
+if (!studLookup.data.some((s) => s.id === STUDENT_PUTRA) || studLookup.data.some((s) => s.groupScope !== 'PUTRA')) {
+  throw Error(`unexpected exam student lookup: ${JSON.stringify(studLookup.data)}`)
+}
+await check('GET', LOOKUP_SKS, LOOKUP_SKS, 400, officer)
+const sksLookup = await check('GET', LOOKUP_SKS, `${LOOKUP_SKS}?search=SKS`, 200, officer)
+if (!sksLookup.data.some((k) => k.id === SKS_1)) {
+  throw Error(`unexpected exam SKS lookup: ${JSON.stringify(sksLookup.data)}`)
+}
+
+console.log('V5 exam registration, student/SKS lookup, attempt numbering, grading/correction, cancellation, and SKS progress checks passed.')

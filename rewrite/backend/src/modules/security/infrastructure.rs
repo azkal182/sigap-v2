@@ -1,5 +1,6 @@
 use super::application::{
-    CorrectGatePassInput, RecordDepartureInput, RecordReturnInput, ValidatedListQuery,
+    CorrectGatePassInput, ExtendGatePassInput, RecordDepartureInput, RecordReturnInput,
+    ValidatedListQuery, ValidatedLookupQuery,
 };
 use serde_json::Value;
 use sqlx::{PgPool, Row};
@@ -121,6 +122,67 @@ pub async fn list(
     .await?;
     tx.commit().await?;
     Ok(Some((rows, total)))
+}
+
+pub async fn lookup_students(
+    pool: &PgPool,
+    actor: Uuid,
+    request: Uuid,
+    q: &ValidatedLookupQuery,
+) -> Result<Option<Vec<Value>>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        .execute(&mut *tx)
+        .await?;
+    let permitted: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM identity_users u WHERE u.id=$1 AND u.enabled AND EXISTS(SELECT 1 FROM access_effective_permissions(u.id) ep JOIN access_permissions ap ON ap.id=ep.permission_id WHERE ap.resource='security.gate' AND ap.action='record'))",
+    )
+    .bind(actor)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !permitted {
+        return Ok(None);
+    }
+
+    let rows: Vec<Value> = sqlx::query_scalar(
+        r#"SELECT json_build_object(
+            'id', s.id,
+            'nis', s.nis,
+            'name', s.name,
+            'dormitoryId', d.id,
+            'dormitoryName', d.name,
+            'className', c.name,
+            'groupScope', s.group_scope,
+            'hasActiveGatePass', EXISTS(
+                SELECT 1 FROM security_gate_passes gp
+                WHERE gp.student_id = s.id AND gp.returned_at IS NULL
+            )
+        )
+        FROM academic_students s
+        JOIN academic_dormitories d ON d.id = s.dormitory_id
+        LEFT JOIN academic_classes c ON c.id = s.class_id
+        WHERE s.status = 'ACTIVE'
+          AND s.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))
+          AND (position(lower($2) in lower(s.name)) > 0 OR position(lower($2) in lower(s.nis)) > 0)
+        ORDER BY s.name ASC, s.nis ASC
+        LIMIT $3"#,
+    )
+    .bind(actor)
+    .bind(&q.search)
+    .bind(q.limit)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO security_gate_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,'security.student_lookup','success')",
+    )
+    .bind(Uuid::new_v4())
+    .bind(actor)
+    .bind(request)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Some(rows))
 }
 
 pub async fn record_departure(
@@ -372,6 +434,148 @@ pub async fn record_return(
 
     sqlx::query(
         "INSERT INTO security_gate_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'security.gate_return','success',$4)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(actor)
+    .bind(request)
+    .bind(pass_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(WriteOutcome::Ok(updated))
+}
+
+pub async fn extend_expected_return(
+    pool: &PgPool,
+    actor: Uuid,
+    session: &[u8],
+    csrf: &[u8],
+    request: Uuid,
+    pass_id: Uuid,
+    input: &ExtendGatePassInput,
+) -> Result<WriteOutcome, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT id FROM identity_sessions WHERE user_id=$1 AND token_hash=$2 FOR UPDATE")
+        .bind(actor)
+        .bind(session)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let permitted: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM identity_users u JOIN identity_sessions ss ON ss.user_id=u.id WHERE u.id=$1 AND u.enabled AND ss.token_hash=$2 AND ss.csrf_hash=$3 AND ss.revoked_at IS NULL AND ss.expires_at>clock_timestamp() AND EXISTS(SELECT 1 FROM access_effective_permissions(u.id) ep JOIN access_permissions ap ON ap.id=ep.permission_id WHERE ap.resource='security.gate' AND ap.action='record'))",
+    )
+    .bind(actor)
+    .bind(session)
+    .bind(csrf)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !permitted {
+        tx.rollback().await?;
+        audit(
+            pool,
+            Some(actor),
+            request,
+            "security.gate_extend",
+            "denied",
+            Some(pass_id),
+        )
+        .await?;
+        return Ok(WriteOutcome::Forbidden);
+    }
+
+    let existing = sqlx::query(
+        "SELECT p.revision, p.returned_at IS NOT NULL AS already_returned, ($3::timestamptz >= p.departed_at AND (p.expected_return_at IS NULL OR $3::timestamptz > p.expected_return_at)) AS valid_extension FROM security_gate_passes p WHERE p.id=$2 AND p.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1)) FOR UPDATE OF p",
+    )
+    .bind(actor)
+    .bind(pass_id)
+    .bind(&input.expected_return_at)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = existing else {
+        tx.rollback().await?;
+        audit(
+            pool,
+            Some(actor),
+            request,
+            "security.gate_extend",
+            "denied",
+            Some(pass_id),
+        )
+        .await?;
+        return Ok(WriteOutcome::NotFound);
+    };
+    let revision: i32 = row.try_get("revision")?;
+    let already_returned: bool = row.try_get("already_returned")?;
+    let valid_extension: bool = row.try_get("valid_extension")?;
+    if already_returned || revision != input.expected_revision {
+        tx.rollback().await?;
+        audit(
+            pool,
+            Some(actor),
+            request,
+            "security.gate_extend",
+            "denied",
+            Some(pass_id),
+        )
+        .await?;
+        return Ok(WriteOutcome::Conflict);
+    }
+    if !valid_extension {
+        tx.rollback().await?;
+        audit(
+            pool,
+            Some(actor),
+            request,
+            "security.gate_extend",
+            "denied",
+            Some(pass_id),
+        )
+        .await?;
+        return Ok(WriteOutcome::Invalid);
+    }
+
+    let reason = input
+        .reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Perpanjangan rencana kembali");
+
+    sqlx::query(
+        r#"INSERT INTO security_gate_pass_corrections(
+             id, pass_id, actor_id, old_departed_at, new_departed_at,
+             old_expected_return_at, new_expected_return_at,
+             old_returned_at, new_returned_at, reason
+           )
+           SELECT $1, p.id, $2, p.departed_at, p.departed_at,
+                  p.expected_return_at, $3::timestamptz,
+                  p.returned_at, p.returned_at, $4
+           FROM security_gate_passes p WHERE p.id=$5"#,
+    )
+    .bind(Uuid::new_v4())
+    .bind(actor)
+    .bind(&input.expected_return_at)
+    .bind(reason)
+    .bind(pass_id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "UPDATE security_gate_passes SET expected_return_at=$2::timestamptz, revision=revision+1, updated_at=clock_timestamp() WHERE id=$1",
+    )
+    .bind(pass_id)
+    .bind(&input.expected_return_at)
+    .execute(&mut *tx)
+    .await?;
+
+    let updated: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {PASS_OBJECT} FROM security_gate_passes p JOIN academic_students s ON s.id=p.student_id JOIN academic_dormitories d ON d.id=p.dormitory_id WHERE p.id=$1"
+    )))
+    .bind(pass_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO security_gate_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'security.gate_extend','success',$4)",
     )
     .bind(Uuid::new_v4())
     .bind(actor)

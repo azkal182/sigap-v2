@@ -48,7 +48,7 @@ export function TeacherAttendancePage() {
     <div className="space-y-6">
       <div className="border-b border-border/70 pb-4">
         <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-          KEHADIRAN PENGAJAR &amp; PENGGANTI (V2)
+          KEHADIRAN PENGAJAR &amp; PENGGANTI
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">
           Kehadiran Pengajar

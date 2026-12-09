@@ -411,6 +411,8 @@ export function TeacherAttendancePanel({
                 type="button"
                 size="sm"
                 variant="outline"
+                aria-label="Reset filter"
+                title="Reset filter"
                 disabled={status === 'loading'}
                 onClick={() => {
                   const empty: TeacherAttendanceFiltersState = {

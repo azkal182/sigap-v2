@@ -404,7 +404,7 @@ export function TeacherListPanel({
                     to="/admin/users"
                     className="font-medium text-primary underline underline-offset-4"
                   >
-                    Manajemen Akun (V0a)
+                    Manajemen Akun
                   </Link>
                   .
                 </CardDescription>

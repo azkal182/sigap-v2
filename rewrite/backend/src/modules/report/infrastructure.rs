@@ -1269,3 +1269,220 @@ pub async fn export_homeroom_zip(
 
     Ok(ReportOutcome::Ok((filename, zip)))
 }
+
+pub async fn dashboard_summary(pool: &PgPool, actor: Uuid) -> Result<Option<Value>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        .execute(&mut *tx)
+        .await?;
+
+    let enabled: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM identity_users WHERE id = $1 AND enabled)")
+            .bind(actor)
+            .fetch_one(&mut *tx)
+            .await?;
+    if !enabled {
+        return Ok(None);
+    }
+
+    let today: String = sqlx::query_scalar(
+        "SELECT to_char(clock_timestamp() AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+
+    let perms: Vec<(String, String)> = sqlx::query_as(
+        "SELECT ap.resource, ap.action FROM access_effective_permissions($1) ep JOIN access_permissions ap ON ap.id = ep.permission_id",
+    )
+    .bind(actor)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    let has_perm = |resource: &str, action: &str| -> bool {
+        perms.iter().any(|(r, a)| r == resource && a == action)
+    };
+
+    let can_monitor = has_perm("attendance", "monitor");
+    let can_take_attendance =
+        can_monitor || has_perm("attendance", "view") || has_perm("teacher.schedule", "view");
+
+    let attendance = if can_take_attendance {
+        let (total, saved): (i64, i64) = if can_monitor {
+            sqlx::query_as(
+                r#"WITH today_sched AS (
+                  SELECT v.id, c.id AS class_id, sl.slot_number
+                  FROM academic_schedule_versions v
+                  JOIN academic_classes c ON c.id = v.class_id
+                  JOIN academic_schedule_slots sl ON sl.id = v.slot_id
+                  WHERE v.active
+                    AND c.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))
+                    AND v.day_of_week = EXTRACT(DOW FROM (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date)::int
+                    AND (v.valid_to IS NULL OR v.valid_to > v.valid_from)
+                    AND (CASE WHEN v.time_basis='LEGACY_UTC' THEN v.valid_from AT TIME ZONE 'UTC' ELSE v.valid_from AT TIME ZONE 'Asia/Jakarta' END) < (((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date+1)::timestamp AT TIME ZONE 'Asia/Jakarta')
+                    AND (v.valid_to IS NULL OR (CASE WHEN v.time_basis='LEGACY_UTC' THEN v.valid_to AT TIME ZONE 'UTC' ELSE v.valid_to AT TIME ZONE 'Asia/Jakarta' END) >= ((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date::timestamp AT TIME ZONE 'Asia/Jakarta'))
+                )
+                SELECT
+                  count(*),
+                  count(*) FILTER (WHERE EXISTS(
+                    SELECT 1 FROM academic_attendance_sessions a
+                    WHERE a.attendance_date = (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date
+                      AND a.class_id = today_sched.class_id
+                      AND a.slot_number = today_sched.slot_number
+                  ) OR EXISTS(
+                    SELECT 1 FROM academic_legacy_attendance_records a
+                    JOIN academic_schedule_versions av ON av.id = a.schedule_id
+                    JOIN academic_schedule_slots asl ON asl.id = av.slot_id
+                    WHERE av.class_id = today_sched.class_id
+                      AND asl.slot_number = today_sched.slot_number
+                      AND a.source_date_key = $2
+                  ))
+                FROM today_sched"#,
+            )
+            .bind(actor)
+            .bind(&today)
+            .fetch_one(&mut *tx)
+            .await?
+        } else {
+            sqlx::query_as(
+                r#"WITH today_sched AS (
+                  SELECT v.id, c.id AS class_id, sl.slot_number
+                  FROM academic_schedule_versions v
+                  JOIN academic_classes c ON c.id = v.class_id
+                  JOIN academic_schedule_slots sl ON sl.id = v.slot_id
+                  JOIN academic_teachers primary_t ON primary_t.id = v.teacher_id
+                  LEFT JOIN academic_teachers my_t ON my_t.user_id = $1 AND my_t.active
+                  WHERE v.active
+                    AND primary_t.active
+                    AND c.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))
+                    AND v.day_of_week = EXTRACT(DOW FROM (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date)::int
+                    AND (v.valid_to IS NULL OR v.valid_to > v.valid_from)
+                    AND (CASE WHEN v.time_basis='LEGACY_UTC' THEN v.valid_from AT TIME ZONE 'UTC' ELSE v.valid_from AT TIME ZONE 'Asia/Jakarta' END) < (((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date+1)::timestamp AT TIME ZONE 'Asia/Jakarta')
+                    AND (v.valid_to IS NULL OR (CASE WHEN v.time_basis='LEGACY_UTC' THEN v.valid_to AT TIME ZONE 'UTC' ELSE v.valid_to AT TIME ZONE 'Asia/Jakarta' END) >= ((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date::timestamp AT TIME ZONE 'Asia/Jakarta'))
+                    AND my_t.id IS NOT NULL
+                    AND (
+                      my_t.id = v.teacher_id
+                      OR EXISTS(
+                        SELECT 1 FROM academic_teacher_substitute_pairs p
+                        WHERE p.primary_teacher_id = v.teacher_id
+                          AND p.substitute_teacher_id = my_t.id
+                          AND p.valid_from <= clock_timestamp()
+                          AND (p.valid_to IS NULL OR p.valid_to > clock_timestamp())
+                      )
+                    )
+                )
+                SELECT
+                  count(*),
+                  count(*) FILTER (WHERE EXISTS(
+                    SELECT 1 FROM academic_attendance_sessions a
+                    WHERE a.attendance_date = (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date
+                      AND a.class_id = today_sched.class_id
+                      AND a.slot_number = today_sched.slot_number
+                  ) OR EXISTS(
+                    SELECT 1 FROM academic_legacy_attendance_records a
+                    JOIN academic_schedule_versions av ON av.id = a.schedule_id
+                    JOIN academic_schedule_slots asl ON asl.id = av.slot_id
+                    WHERE av.class_id = today_sched.class_id
+                      AND asl.slot_number = today_sched.slot_number
+                      AND a.source_date_key = $2
+                  ))
+                FROM today_sched"#,
+            )
+            .bind(actor)
+            .bind(&today)
+            .fetch_one(&mut *tx)
+            .await?
+        };
+        json!({
+            "todayTotalSchedules": total,
+            "todaySavedSchedules": saved,
+            "todayOpenSchedules": (total - saved).max(0),
+            "scopeMode": if can_monitor { "MONITOR" } else { "SELF" }
+        })
+    } else {
+        Value::Null
+    };
+
+    let security = if has_perm("security.gate", "view") {
+        let (active_out, overdue): (i64, i64) = sqlx::query_as(
+            r#"SELECT
+              count(*) FILTER (WHERE returned_at IS NULL),
+              count(*) FILTER (WHERE returned_at IS NULL AND expected_return_at IS NOT NULL AND expected_return_at < clock_timestamp())
+            FROM security_gate_passes
+            WHERE dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))"#,
+        )
+        .bind(actor)
+        .fetch_one(&mut *tx)
+        .await?;
+        json!({
+            "activeOutCount": active_out,
+            "overdueCount": overdue
+        })
+    } else {
+        Value::Null
+    };
+
+    let health = if has_perm("health.visit", "view") {
+        let (active_visits, inpatient): (i64, i64) = sqlx::query_as(
+            r#"SELECT
+              count(*) FILTER (WHERE returned_at IS NULL),
+              count(*) FILTER (WHERE returned_at IS NULL AND is_inpatient)
+            FROM health_visits
+            WHERE dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))"#,
+        )
+        .bind(actor)
+        .fetch_one(&mut *tx)
+        .await?;
+        json!({
+            "activeVisitCount": active_visits,
+            "inpatientCount": inpatient
+        })
+    } else {
+        Value::Null
+    };
+
+    let exams = if has_perm("academic.registration-test", "view") {
+        let pending: i64 = sqlx::query_scalar(
+            r#"SELECT count(*)
+            FROM academic_exam_registrations r
+            JOIN academic_students s ON s.id = r.student_id
+            WHERE r.status = 'PENDING'
+              AND s.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))"#,
+        )
+        .bind(actor)
+        .fetch_one(&mut *tx)
+        .await?;
+        json!({
+            "pendingRegistrationCount": pending
+        })
+    } else {
+        Value::Null
+    };
+
+    let students = if has_perm("student", "view") {
+        let active_students: i64 = sqlx::query_scalar(
+            r#"SELECT count(*)
+            FROM academic_students s
+            WHERE s.status = 'ACTIVE'
+              AND s.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))
+              AND NOT EXISTS(SELECT 1 FROM academic_migration_excluded_students x WHERE x.student_id = s.id)"#,
+        )
+        .bind(actor)
+        .fetch_one(&mut *tx)
+        .await?;
+        json!({
+            "activeStudentCount": active_students
+        })
+    } else {
+        Value::Null
+    };
+
+    tx.commit().await?;
+    Ok(Some(json!({
+        "date": today,
+        "attendance": attendance,
+        "security": security,
+        "health": health,
+        "exams": exams,
+        "students": students
+    })))
+}

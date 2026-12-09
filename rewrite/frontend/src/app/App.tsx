@@ -6,8 +6,10 @@ import {
   Route,
   Routes,
 } from 'react-router'
+import { Toaster } from '@/components/ui/sonner'
 import { MyAccessProvider } from '@/features/access'
 import {
+  AccountSecurityPage,
   AuthSessionProvider,
   DashboardPage,
   GuestRoute,
@@ -282,10 +284,7 @@ export function AppRoutes() {
             path="admin/shadow/events/:id"
             element={<ShadowEventDetailPage />}
           />
-          <Route
-            path="account/security"
-            element={<DashboardPage defaultShowPasswordForm />}
-          />
+          <Route path="account/security" element={<AccountSecurityPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -298,6 +297,7 @@ export function App({ initialEntries }: { initialEntries?: string[] }) {
     <AuthSessionProvider>
       <MyAccessProvider>
         <AppRoutes />
+        <Toaster />
       </MyAccessProvider>
     </AuthSessionProvider>
   )

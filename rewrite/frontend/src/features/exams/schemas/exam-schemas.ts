@@ -7,11 +7,11 @@ export const createExamRegistrationFormSchema = z.object({
   studentId: z
     .string()
     .trim()
-    .regex(UUID_REGEX, 'Masukkan UUID santri yang valid.'),
+    .regex(UUID_REGEX, 'Pilih santri aktif terlebih dahulu.'),
   sksVersionId: z
     .string()
     .trim()
-    .regex(UUID_REGEX, 'Masukkan UUID versi SKS yang valid.'),
+    .regex(UUID_REGEX, 'Pilih versi SKS terlebih dahulu.'),
   scheduledLocal: z.string(),
 })
 

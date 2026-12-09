@@ -75,6 +75,10 @@ pub fn router(state: AppState) -> Router {
             get(crate::modules::integration::transport::export_classes_csv),
         )
         .route(
+            "/api/v1/dashboard/summary",
+            get(crate::modules::report::transport::dashboard_summary),
+        )
+        .route(
             "/api/v1/reports/attendance",
             get(crate::modules::report::transport::attendance),
         )
@@ -93,6 +97,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/reports/homeroom/{id}/zip",
             get(crate::modules::report::transport::homeroom_zip),
+        )
+        .route(
+            "/api/v1/exam-registrations/students/lookup",
+            get(crate::modules::exam::transport::lookup_students),
+        )
+        .route(
+            "/api/v1/exam-registrations/sks-versions/lookup",
+            get(crate::modules::exam::transport::lookup_sks_versions),
         )
         .route(
             "/api/v1/exam-registrations",
@@ -115,6 +127,10 @@ pub fn router(state: AppState) -> Router {
             get(crate::modules::exam::transport::student_progress),
         )
         .route(
+            "/api/v1/health/students/lookup",
+            get(crate::modules::health::transport::lookup_students),
+        )
+        .route(
             "/api/v1/health/visits",
             get(crate::modules::health::transport::list),
         )
@@ -131,6 +147,10 @@ pub fn router(state: AppState) -> Router {
             axum::routing::patch(crate::modules::health::transport::correct),
         )
         .route(
+            "/api/v1/security/students/lookup",
+            get(crate::modules::security::transport::lookup_students),
+        )
+        .route(
             "/api/v1/security/gate-passes",
             get(crate::modules::security::transport::list),
         )
@@ -141,6 +161,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/security/gate-passes/{id}/return",
             axum::routing::post(crate::modules::security::transport::record_return),
+        )
+        .route(
+            "/api/v1/security/gate-passes/{id}/extend",
+            axum::routing::post(crate::modules::security::transport::extend),
         )
         .route(
             "/api/v1/security/gate-passes/{id}",

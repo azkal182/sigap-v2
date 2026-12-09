@@ -63,9 +63,14 @@ export interface PaginatedCorrectionRecords {
   requestId: string
 }
 
+export type AttendanceMonitorSummary = NonNullable<
+  components['schemas']['AttendanceMonitorResponse']['meta']['summary']
+>
+
 export interface PaginatedAttendanceMonitor {
   items: AttendanceMonitorItem[]
   pagination: ApiPaginationMeta
+  summary: AttendanceMonitorSummary | null
   requestId: string
 }
 
@@ -186,10 +191,34 @@ function parsePreviewData(
       requestId,
     })
   }
+  const scheduleRaw = raw.schedule
+  const schedule =
+    isObject(scheduleRaw) &&
+    isNonEmptyString(scheduleRaw.classId) &&
+    isNonEmptyString(scheduleRaw.className) &&
+    isNonEmptyString(scheduleRaw.dormitoryName) &&
+    isNonEmptyString(scheduleRaw.subjectName) &&
+    isNonEmptyString(scheduleRaw.teacherName) &&
+    typeof scheduleRaw.slotNumber === 'number' &&
+    typeof scheduleRaw.startTime === 'string' &&
+    typeof scheduleRaw.endTime === 'string'
+      ? {
+          classId: scheduleRaw.classId,
+          className: scheduleRaw.className,
+          dormitoryName: scheduleRaw.dormitoryName,
+          subjectName: scheduleRaw.subjectName,
+          teacherName: scheduleRaw.teacherName,
+          slotNumber: scheduleRaw.slotNumber,
+          startTime: scheduleRaw.startTime,
+          endTime: scheduleRaw.endTime,
+        }
+      : undefined
+
   return {
     scheduleId: raw.scheduleId,
     date: raw.date,
     alreadySubmitted: raw.alreadySubmitted,
+    schedule,
     records: raw.records.map((item) => parsePreviewRecord(item, requestId)),
   }
 }
@@ -407,6 +436,9 @@ export async function fetchAttendanceMonitor(
   const params = new URLSearchParams()
   if (query.page !== undefined) params.set('page', String(query.page))
   if (query.limit !== undefined) params.set('limit', String(query.limit))
+  if (query.state) params.set('state', query.state)
+  if (query.dormitoryId) params.set('dormitoryId', query.dormitoryId)
+  if (query.search) params.set('search', query.search)
   const qs = params.toString()
   const path = qs
     ? `/api/v1/attendance/monitor?${qs}`
@@ -420,11 +452,27 @@ export async function fetchAttendanceMonitor(
       requestId: envelope.meta.requestId,
     })
   }
+  const metaRaw = envelope.meta as unknown as Record<string, unknown>
+  const summaryRaw = metaRaw.summary
+  const summary: AttendanceMonitorSummary | null =
+    isObject(summaryRaw) &&
+    isNonNegativeInt(summaryRaw.open) &&
+    isNonNegativeInt(summaryRaw.saved) &&
+    isNonNegativeInt(summaryRaw.needsReconciliation) &&
+    isNonNegativeInt(summaryRaw.total)
+      ? {
+          open: summaryRaw.open,
+          saved: summaryRaw.saved,
+          needsReconciliation: summaryRaw.needsReconciliation,
+          total: summaryRaw.total,
+        }
+      : null
   return {
     items: envelope.data.map((item) =>
       parseMonitorItem(item, envelope.meta.requestId),
     ),
     pagination: envelope.meta.pagination,
+    summary,
     requestId: envelope.meta.requestId,
   }
 }

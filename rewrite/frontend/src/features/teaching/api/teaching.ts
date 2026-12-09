@@ -362,6 +362,10 @@ function parseScheduleItem(raw: unknown, requestId: string): ScheduleItem {
     endedAt: raw.endedAt,
     effectiveFrom: raw.effectiveFrom,
     sourceScheduleId: raw.sourceScheduleId,
+    todayAttendanceSubmitted:
+      typeof raw.todayAttendanceSubmitted === 'boolean'
+        ? raw.todayAttendanceSubmitted
+        : undefined,
   }
 }
 

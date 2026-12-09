@@ -1208,6 +1208,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Ringkasan operasional harian berbasis peran dan cakupan asrama/kelompok akun. Setiap blok metrik hanya dikembalikan jika akun memiliki izin domain terkait; blok tanpa izin bernilai null. */
+        get: operations["getDashboardSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/attendance": {
         parameters: {
             query?: never;
@@ -1293,6 +1310,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exam-registrations/students/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pencarian ringkas santri aktif dalam cakupan untuk pendaftaran ujian SKS. Memerlukan academic.registration-test:create. */
+        get: operations["lookupExamStudents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exam-registrations/sks-versions/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pencarian ringkas versi SKS aktif dalam cakupan asrama untuk pendaftaran ujian. Memerlukan academic.registration-test:create. */
+        get: operations["lookupExamSksVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exam-registrations": {
         parameters: {
             query?: never;
@@ -1362,6 +1413,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/health/students/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pencarian ringkas santri aktif dalam cakupan asrama/kelompok untuk pencatatan kunjungan UKS. Memerlukan health.visit:record. Tidak mengembalikan data kesehatan sensitif. */
+        get: operations["lookupHealthStudents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/visits": {
         parameters: {
             query?: never;
@@ -1414,6 +1482,23 @@ export interface paths {
         patch: operations["correctHealthVisit"];
         trace?: never;
     };
+    "/api/v1/security/students/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Pencarian ringkas santri aktif dalam cakupan asrama/kelompok untuk pencatatan keamanan keluar–kembali. Memerlukan security.gate:record. */
+        get: operations["lookupSecurityStudents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/security/gate-passes": {
         parameters: {
             query?: never;
@@ -1443,6 +1528,23 @@ export interface paths {
         put?: never;
         /** @description Mencatat waktu kembali aktual santri. Memerlukan security.gate:record, cakupan asrama, expectedRevision, Origin dan CSRF. */
         post: operations["recordSecurityReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/security/gate-passes/{id}/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Memperpanjang atau menetapkan rencana kembali pada catatan izin keamanan aktif (belum kembali). Memerlukan security.gate:record, cakupan asrama, expectedRevision, Origin dan CSRF. */
+        post: operations["extendSecurityGatePass"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2013,6 +2115,12 @@ export interface components {
                     total: number;
                     totalPages: number;
                 };
+                summary?: {
+                    open: number;
+                    saved: number;
+                    needsReconciliation: number;
+                    total: number;
+                };
             };
         };
         AttendancePreviewResponse: {
@@ -2022,6 +2130,17 @@ export interface components {
                 /** Format: date */
                 date: string;
                 alreadySubmitted: boolean;
+                schedule?: {
+                    /** Format: uuid */
+                    classId: string;
+                    className: string;
+                    dormitoryName: string;
+                    subjectName: string;
+                    teacherName: string;
+                    slotNumber: number;
+                    startTime: string;
+                    endTime: string;
+                };
                 records: {
                     /** Format: uuid */
                     recordId: string | null;
@@ -2306,6 +2425,7 @@ export interface components {
                 effectiveFrom: string | null;
                 /** Format: uuid */
                 sourceScheduleId: string | null;
+                todayAttendanceSubmitted?: boolean;
             }[];
             meta: {
                 /** Format: uuid */
@@ -2836,6 +2956,12 @@ export interface components {
             /** Format: date-time */
             returnedAt?: string | null;
         };
+        ExtendSecurityGatePassRequest: {
+            expectedRevision: number;
+            /** Format: date-time */
+            expectedReturnAt: string;
+            reason?: string | null;
+        };
         CorrectSecurityGatePassRequest: {
             expectedRevision: number;
             /** Format: date-time */
@@ -2850,6 +2976,23 @@ export interface components {
         };
         SecurityGatePassResponse: {
             data: components["schemas"]["SecurityGatePass"];
+            meta: components["schemas"]["Meta"];
+        };
+        SecurityStudentLookupItem: {
+            /** Format: uuid */
+            id: string;
+            nis: string;
+            name: string;
+            /** Format: uuid */
+            dormitoryId: string;
+            dormitoryName: string;
+            className: string | null;
+            /** @enum {string} */
+            groupScope: "PUTRA" | "PUTRI";
+            hasActiveGatePass: boolean;
+        };
+        SecurityStudentLookupResponse: {
+            data: components["schemas"]["SecurityStudentLookupItem"][];
             meta: components["schemas"]["Meta"];
         };
         SecurityGatePassListResponse: {
@@ -2916,6 +3059,23 @@ export interface components {
         };
         HealthVisitResponse: {
             data: components["schemas"]["HealthVisit"];
+            meta: components["schemas"]["Meta"];
+        };
+        HealthStudentLookupItem: {
+            /** Format: uuid */
+            id: string;
+            nis: string;
+            name: string;
+            /** Format: uuid */
+            dormitoryId: string;
+            dormitoryName: string;
+            className: string | null;
+            /** @enum {string} */
+            groupScope: "PUTRA" | "PUTRI";
+            hasActiveHealthVisit: boolean;
+        };
+        HealthStudentLookupResponse: {
+            data: components["schemas"]["HealthStudentLookupItem"][];
             meta: components["schemas"]["Meta"];
         };
         HealthVisitListResponse: {
@@ -2994,6 +3154,39 @@ export interface components {
         };
         ExamRegistrationResponse: {
             data: components["schemas"]["ExamRegistration"];
+            meta: components["schemas"]["Meta"];
+        };
+        ExamStudentLookupItem: {
+            /** Format: uuid */
+            id: string;
+            nis: string;
+            name: string;
+            /** Format: uuid */
+            dormitoryId: string;
+            dormitoryName: string;
+            className: string | null;
+            /** Format: uuid */
+            trackId: string | null;
+            trackName: string | null;
+            /** @enum {string} */
+            groupScope: "PUTRA" | "PUTRI";
+        };
+        ExamStudentLookupResponse: {
+            data: components["schemas"]["ExamStudentLookupItem"][];
+            meta: components["schemas"]["Meta"];
+        };
+        ExamSksLookupItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            sksKey: string | null;
+            passingGrade: number;
+            /** Format: uuid */
+            trackId: string;
+            trackName: string;
+        };
+        ExamSksLookupResponse: {
+            data: components["schemas"]["ExamSksLookupItem"][];
             meta: components["schemas"]["Meta"];
         };
         ExamRegistrationListResponse: {
@@ -3078,6 +3271,34 @@ export interface components {
             permit: number;
             absent: number;
             attendancePercent: number;
+        };
+        DashboardSummaryResponse: {
+            data: {
+                /** Format: date */
+                date: string;
+                attendance: null | {
+                    todayTotalSchedules: number;
+                    todaySavedSchedules: number;
+                    todayOpenSchedules: number;
+                    /** @enum {string} */
+                    scopeMode: "MONITOR" | "SELF";
+                };
+                security: null | {
+                    activeOutCount: number;
+                    overdueCount: number;
+                };
+                health: null | {
+                    activeVisitCount: number;
+                    inpatientCount: number;
+                };
+                exams: null | {
+                    pendingRegistrationCount: number;
+                };
+                students: null | {
+                    activeStudentCount: number;
+                };
+            };
+            meta: components["schemas"]["Meta"];
         };
         AttendanceReportResponse: {
             data: {
@@ -5745,6 +5966,9 @@ export interface operations {
             query?: {
                 page?: number;
                 limit?: number;
+                state?: "OPEN" | "SAVED" | "NEEDS_RECONCILIATION";
+                dormitoryId?: string;
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -6650,6 +6874,29 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getDashboardSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ringkasan tugas operasional hari ini (WIB). */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummaryResponse"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getAttendanceReport: {
         parameters: {
             query?: {
@@ -6794,6 +7041,63 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    lookupExamStudents: {
+        parameters: {
+            query: {
+                search: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar kandidat santri aktif yang cocok. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamStudentLookupResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    lookupExamSksVersions: {
+        parameters: {
+            query?: {
+                search?: string;
+                trackId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar versi SKS aktif yang cocok. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamSksLookupResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             503: components["responses"]["Unavailable"];
         };
     };
@@ -6954,6 +7258,34 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    lookupHealthStudents: {
+        parameters: {
+            query: {
+                search: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar kandidat santri aktif yang cocok. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthStudentLookupResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listHealthVisits: {
         parameters: {
             query?: {
@@ -7081,6 +7413,34 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    lookupSecurityStudents: {
+        parameters: {
+            query: {
+                search: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar kandidat santri aktif yang cocok. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityStudentLookupResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listSecurityGatePasses: {
         parameters: {
             query?: {
@@ -7168,6 +7528,42 @@ export interface operations {
         };
         responses: {
             /** @description Waktu kembali aktual tersimpan. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityGatePassResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    extendSecurityGatePass: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtendSecurityGatePassRequest"];
+            };
+        };
+        responses: {
+            /** @description Perpanjangan rencana kembali tersimpan beserta riwayat audit. */
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];

@@ -1,7 +1,7 @@
 use super::{
     application::{
         CorrectHealthVisitInput, CreateHealthVisitInput, ListHealthVisitsQuery,
-        ReturnHealthVisitInput,
+        ReturnHealthVisitInput, StudentLookupQuery,
     },
     infrastructure::{self as db, WriteOutcome},
 };
@@ -103,6 +103,83 @@ pub async fn list(
                 Some(actor),
                 request(&id),
                 "health.visit_list",
+                "denied",
+                None,
+            )
+            .await
+            .is_err()
+            {
+                return error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    &id,
+                    "SERVICE_UNAVAILABLE",
+                    "Layanan belum siap.",
+                );
+            }
+            error(StatusCode::FORBIDDEN, &id, "FORBIDDEN", "Akses ditolak.")
+        }
+        Err(_) => error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            &id,
+            "SERVICE_UNAVAILABLE",
+            "Layanan belum siap.",
+        ),
+    }
+}
+
+pub async fn lookup_students(
+    State(state): State<AppState>,
+    Extension(id): Extension<RequestId>,
+    headers: HeaderMap,
+    query: Result<Query<StudentLookupQuery>, QueryRejection>,
+) -> Response {
+    let actor = match auth::authenticate(&state.pool, &headers).await {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return error(
+                StatusCode::UNAUTHORIZED,
+                &id,
+                "UNAUTHENTICATED",
+                "Sesi tidak valid.",
+            );
+        }
+        Err(_) => {
+            return error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                &id,
+                "SERVICE_UNAVAILABLE",
+                "Layanan belum siap.",
+            );
+        }
+    };
+    let Some(q) = query.ok().and_then(|Query(q)| q.validate()) else {
+        let _ = db::audit(
+            &state.pool,
+            Some(actor),
+            request(&id),
+            "health.student_lookup",
+            "denied",
+            None,
+        )
+        .await;
+        return error(
+            StatusCode::BAD_REQUEST,
+            &id,
+            "INVALID_QUERY",
+            "Parameter pencarian tidak valid.",
+        );
+    };
+    match db::lookup_students(&state.pool, actor, request(&id), &q).await {
+        Ok(Some(rows)) => respond(
+            StatusCode::OK,
+            json!({"data": rows, "meta": {"requestId": id.0}}),
+        ),
+        Ok(None) => {
+            if db::audit(
+                &state.pool,
+                Some(actor),
+                request(&id),
+                "health.student_lookup",
                 "denied",
                 None,
             )

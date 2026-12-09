@@ -1,6 +1,8 @@
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   FileSpreadsheet,
   KeyRound,
@@ -11,6 +13,8 @@ import {
   ShieldOff,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/shared'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -66,6 +70,9 @@ export function IntegrationsPage() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [oneTimeToken, setOneTimeToken] = useState<string | null>(null)
+  const [copiedToken, setCopiedToken] = useState(false)
+  const [confirmRevokeTarget, setConfirmRevokeTarget] =
+    useState<IntegrationClient | null>(null)
 
   const [clients, setClients] = useState<IntegrationClient[]>([])
   const [recipients, setRecipients] = useState<IntegrationRecipient[]>([])
@@ -266,7 +273,7 @@ export function IntegrationsPage() {
       <div className="flex flex-col justify-between gap-3 border-b border-border/70 pb-4 sm:flex-row sm:items-end">
         <div>
           <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-            INTEGRASI &amp; DISTRIBUSI (V6b)
+            INTEGRASI &amp; DISTRIBUSI
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
             Integrasi Eksternal &amp; Distribusi Laporan
@@ -341,9 +348,32 @@ export function IntegrationsPage() {
           <AlertDescription className="space-y-2">
             <p>{notice}</p>
             {oneTimeToken && (
-              <p className="rounded bg-muted px-2 py-1 font-mono text-xs break-all">
-                {oneTimeToken}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="flex-1 rounded bg-muted px-2 py-1 font-mono text-xs break-all">
+                  {oneTimeToken}
+                </p>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    void navigator.clipboard
+                      ?.writeText(oneTimeToken)
+                      .then(() => {
+                        setCopiedToken(true)
+                        toast.success('Token API disalin ke clipboard')
+                        window.setTimeout(() => setCopiedToken(false), 2000)
+                      })
+                  }}
+                >
+                  {copiedToken ? (
+                    <Check aria-hidden="true" className="size-3.5" />
+                  ) : (
+                    <Copy aria-hidden="true" className="size-3.5" />
+                  )}
+                  {copiedToken ? 'Disalin' : 'Salin Token'}
+                </Button>
+              </div>
             )}
           </AlertDescription>
         </Alert>
@@ -448,45 +478,56 @@ export function IntegrationsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {clients.map((c) => (
-                      <TableRow key={c.id}>
-                        <TableCell className="text-xs font-medium">
-                          {c.name}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">
-                          {c.tokenPrefix}…
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {c.groupScopes.join(', ')}
-                        </TableCell>
-                        <TableCell>
-                          {c.enabled ? (
-                            <Badge
-                              variant="outline"
-                              className="border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200"
-                            >
-                              Aktif
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline">Dicabut</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {c.enabled && (
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="destructive"
-                              disabled={busy}
-                              onClick={() => void handleRevokeClient(c.id)}
-                            >
-                              <ShieldOff aria-hidden="true" size={12} />
-                              Cabut
-                            </Button>
-                          )}
+                    {clients.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={5}
+                          className="py-6 text-center text-xs text-muted-foreground"
+                        >
+                          Belum ada API Client terdaftar.
                         </TableCell>
                       </TableRow>
-                    ))}
+                    ) : (
+                      clients.map((c) => (
+                        <TableRow key={c.id}>
+                          <TableCell className="text-xs font-medium">
+                            {c.name}
+                          </TableCell>
+                          <TableCell className="font-mono text-xs">
+                            {c.tokenPrefix}…
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {c.groupScopes.join(', ')}
+                          </TableCell>
+                          <TableCell>
+                            {c.enabled ? (
+                              <Badge
+                                variant="outline"
+                                className="border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200"
+                              >
+                                Aktif
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline">Dicabut</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {c.enabled && (
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="destructive"
+                                disabled={busy}
+                                onClick={() => setConfirmRevokeTarget(c)}
+                              >
+                                <ShieldOff aria-hidden="true" size={12} />
+                                Cabut
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
                   </TableBody>
                 </Table>
               </div>
@@ -619,38 +660,49 @@ export function IntegrationsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {recipients.map((r) => (
-                      <TableRow key={r.id}>
-                        <TableCell className="text-xs font-medium">
-                          {r.name}
-                        </TableCell>
-                        <TableCell className="text-xs">{r.channel}</TableCell>
-                        <TableCell className="font-mono text-xs">
-                          {r.maskedDestination}
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {r.groupScope}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={r.active ? 'default' : 'outline'}>
-                            {r.active ? 'Aktif' : 'Nonaktif'}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() =>
-                              void handleToggleRecipient(r.id, !r.active)
-                            }
-                          >
-                            {r.active ? 'Nonaktifkan' : 'Aktifkan'}
-                          </Button>
+                    {recipients.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={6}
+                          className="py-6 text-center text-xs text-muted-foreground"
+                        >
+                          Belum ada penerima distribusi terdaftar.
                         </TableCell>
                       </TableRow>
-                    ))}
+                    ) : (
+                      recipients.map((r) => (
+                        <TableRow key={r.id}>
+                          <TableCell className="text-xs font-medium">
+                            {r.name}
+                          </TableCell>
+                          <TableCell className="text-xs">{r.channel}</TableCell>
+                          <TableCell className="font-mono text-xs">
+                            {r.maskedDestination}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {r.groupScope}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={r.active ? 'default' : 'outline'}>
+                              {r.active ? 'Aktif' : 'Nonaktif'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleToggleRecipient(r.id, !r.active)
+                              }
+                            >
+                              {r.active ? 'Nonaktifkan' : 'Aktifkan'}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
                   </TableBody>
                 </Table>
               </div>
@@ -675,24 +727,35 @@ export function IntegrationsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {deliveries.map((d) => (
-                      <TableRow key={d.id}>
-                        <TableCell className="text-xs font-medium">
-                          {d.recipientName} ({d.channel})
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {d.reportType}
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          <Badge variant="outline">
-                            {d.mode} · {d.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          {d.summary}
+                    {deliveries.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={4}
+                          className="py-6 text-center text-xs text-muted-foreground"
+                        >
+                          Belum ada riwayat pengiriman laporan.
                         </TableCell>
                       </TableRow>
-                    ))}
+                    ) : (
+                      deliveries.map((d) => (
+                        <TableRow key={d.id}>
+                          <TableCell className="text-xs font-medium">
+                            {d.recipientName} ({d.channel})
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {d.reportType}
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            <Badge variant="outline">
+                              {d.mode} · {d.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {d.summary}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
                   </TableBody>
                 </Table>
               </div>
@@ -730,6 +793,30 @@ export function IntegrationsPage() {
           </CardContent>
         </Card>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmRevokeTarget)}
+        onOpenChange={(open) => {
+          if (!open && !busy) setConfirmRevokeTarget(null)
+        }}
+        title="Cabut API Client?"
+        description={
+          confirmRevokeTarget
+            ? `Token milik "${confirmRevokeTarget.name}" (${confirmRevokeTarget.tokenPrefix}…) akan langsung dinonaktifkan dan tidak dapat mengakses API integrasi lagi.`
+            : ''
+        }
+        confirmLabel="Ya, Cabut Token"
+        variant="destructive"
+        isPending={busy}
+        onConfirm={async () => {
+          if (!confirmRevokeTarget) return
+          await handleRevokeClient(confirmRevokeTarget.id)
+          toast.success('API Client dicabut', {
+            description: confirmRevokeTarget.name,
+          })
+          setConfirmRevokeTarget(null)
+        }}
+      />
     </div>
   )
 }

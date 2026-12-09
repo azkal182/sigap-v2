@@ -757,6 +757,9 @@ describe('App V0b student creation, identity refresh, lifecycle, and history flo
     render(<App initialEntries={[`/students/${STUDENT_ID}`]} />)
 
     // 1. Check history page 1: LEGACY_UNKNOWN preserved as raw source string + null startAt
+    await user.click(
+      await screen.findByRole('tab', { name: /Riwayat Akademik/i }),
+    )
     const historySection = await screen.findByRole('region', {
       name: /riwayat akademik dan status santri/i,
     })
@@ -785,7 +788,10 @@ describe('App V0b student creation, identity refresh, lifecycle, and history flo
     ).toBeTruthy()
 
     // 3. Refresh identity: 503 -> 409 -> 200
-    const refreshBtn = screen.getByRole('button', {
+    await user.click(
+      await screen.findByRole('tab', { name: /Aksi & Penempatan/i }),
+    )
+    const refreshBtn = await screen.findByRole('button', {
       name: /segarkan identitas/i,
     })
     await user.click(refreshBtn)

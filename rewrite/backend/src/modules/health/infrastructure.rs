@@ -1,5 +1,6 @@
 use super::application::{
     CorrectHealthVisitInput, CreateHealthVisitInput, ReturnHealthVisitInput, ValidatedListQuery,
+    ValidatedLookupQuery,
 };
 use serde_json::Value;
 use sqlx::{PgPool, Row};
@@ -121,6 +122,67 @@ pub async fn list(
     .await?;
     tx.commit().await?;
     Ok(Some((rows, total)))
+}
+
+pub async fn lookup_students(
+    pool: &PgPool,
+    actor: Uuid,
+    request: Uuid,
+    q: &ValidatedLookupQuery,
+) -> Result<Option<Vec<Value>>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        .execute(&mut *tx)
+        .await?;
+    let permitted: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM identity_users u WHERE u.id=$1 AND u.enabled AND EXISTS(SELECT 1 FROM access_effective_permissions(u.id) ep JOIN access_permissions ap ON ap.id=ep.permission_id WHERE ap.resource='health.visit' AND ap.action='record'))",
+    )
+    .bind(actor)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !permitted {
+        return Ok(None);
+    }
+
+    let rows: Vec<Value> = sqlx::query_scalar(
+        r#"SELECT json_build_object(
+            'id', s.id,
+            'nis', s.nis,
+            'name', s.name,
+            'dormitoryId', d.id,
+            'dormitoryName', d.name,
+            'className', c.name,
+            'groupScope', s.group_scope,
+            'hasActiveHealthVisit', EXISTS(
+                SELECT 1 FROM health_visits hv
+                WHERE hv.student_id = s.id AND hv.returned_at IS NULL
+            )
+        )
+        FROM academic_students s
+        JOIN academic_dormitories d ON d.id = s.dormitory_id
+        LEFT JOIN academic_classes c ON c.id = s.class_id
+        WHERE s.status = 'ACTIVE'
+          AND s.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))
+          AND (position(lower($2) in lower(s.name)) > 0 OR position(lower($2) in lower(s.nis)) > 0)
+        ORDER BY s.name ASC, s.nis ASC
+        LIMIT $3"#,
+    )
+    .bind(actor)
+    .bind(&q.search)
+    .bind(q.limit)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO health_visit_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,'health.student_lookup','success')",
+    )
+    .bind(Uuid::new_v4())
+    .bind(actor)
+    .bind(request)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Some(rows))
 }
 
 pub async fn create(

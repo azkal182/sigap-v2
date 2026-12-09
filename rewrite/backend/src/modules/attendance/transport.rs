@@ -344,18 +344,35 @@ pub async fn monitor(
     let Ok(Query(query)) = query else {
         return invalid_query(&state, actor, &id, "attendance.monitor").await;
     };
-    let Some((page, limit, offset)) = query.validate() else {
+    let Some(validated) = query.validate() else {
         return invalid_query(&state, actor, &id, "attendance.monitor").await;
     };
     let request = Uuid::parse_str(&id.0).unwrap_or_else(|_| Uuid::new_v4());
     match state
         .attendance_repository
-        .monitor(actor, request, limit, offset)
+        .monitor(actor, request, &validated)
         .await
     {
-        Ok((rows, total)) => respond(
+        Ok((rows, total, summary)) => respond(
             StatusCode::OK,
-            json!({"data":rows,"meta":{"requestId":id.0,"pagination":{"page":page,"limit":limit,"total":total,"totalPages":total/limit+i64::from(total%limit!=0)}}}),
+            json!({
+                "data": rows,
+                "meta": {
+                    "requestId": id.0,
+                    "pagination": {
+                        "page": validated.page,
+                        "limit": validated.limit,
+                        "total": total,
+                        "totalPages": total / validated.limit + i64::from(total % validated.limit != 0)
+                    },
+                    "summary": {
+                        "open": summary.open,
+                        "saved": summary.saved,
+                        "needsReconciliation": summary.needs_reconciliation,
+                        "total": summary.total
+                    }
+                }
+            }),
         ),
         Err(F::Forbidden) => error(StatusCode::FORBIDDEN, &id, "FORBIDDEN", "Akses ditolak."),
         _ => error(

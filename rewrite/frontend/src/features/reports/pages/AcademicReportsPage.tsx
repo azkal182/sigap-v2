@@ -187,7 +187,7 @@ export function AcademicReportsPage() {
       <div className="flex flex-col justify-between gap-3 border-b border-border/70 pb-4 sm:flex-row sm:items-end">
         <div>
           <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-            LAPORAN AKADEMIK (V6a)
+            LAPORAN AKADEMIK
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
             Dashboard &amp; Laporan Akademik

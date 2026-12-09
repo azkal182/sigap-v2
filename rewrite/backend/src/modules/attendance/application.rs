@@ -9,10 +9,29 @@ pub struct PreviewQuery {
     pub date: String,
 }
 #[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MonitorQuery {
     pub page: Option<i64>,
     pub limit: Option<i64>,
+    pub state: Option<String>,
+    pub dormitory_id: Option<Uuid>,
+    pub search: Option<String>,
+}
+
+pub struct ValidatedMonitorQuery {
+    pub page: i64,
+    pub limit: i64,
+    pub offset: i64,
+    pub state: Option<String>,
+    pub dormitory_id: Option<Uuid>,
+    pub search: Option<String>,
+}
+
+pub struct MonitorSummary {
+    pub open: i64,
+    pub saved: i64,
+    pub needs_reconciliation: i64,
+    pub total: i64,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -65,8 +84,9 @@ impl TeacherAttendanceQuery {
         MonitorQuery {
             page: self.page,
             limit: self.limit,
+            ..Default::default()
         }
-        .validate()
+        .validate_pagination()
     }
 }
 impl CorrectionListQuery {
@@ -77,18 +97,46 @@ impl CorrectionListQuery {
         MonitorQuery {
             page: self.page,
             limit: self.limit,
+            ..Default::default()
         }
-        .validate()
+        .validate_pagination()
     }
 }
 impl MonitorQuery {
-    pub fn validate(&self) -> Option<(i64, i64, i64)> {
+    pub fn validate_pagination(&self) -> Option<(i64, i64, i64)> {
         let page = self.page.unwrap_or(1);
         let limit = self.limit.unwrap_or(25);
         if page < 1 || !(1..=100).contains(&limit) {
             return None;
         }
         Some((page, limit, (page - 1).checked_mul(limit)?))
+    }
+
+    pub fn validate(&self) -> Option<ValidatedMonitorQuery> {
+        let (page, limit, offset) = self.validate_pagination()?;
+        if self
+            .state
+            .as_deref()
+            .is_some_and(|s| !matches!(s, "OPEN" | "SAVED" | "NEEDS_RECONCILIATION"))
+        {
+            return None;
+        }
+        let search = self
+            .search
+            .as_deref()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        if search.as_ref().is_some_and(|s| s.len() > 100) {
+            return None;
+        }
+        Some(ValidatedMonitorQuery {
+            page,
+            limit,
+            offset,
+            state: self.state.clone(),
+            dormitory_id: self.dormitory_id,
+            search,
+        })
     }
 }
 
@@ -171,9 +219,8 @@ pub trait Repository {
         &self,
         actor: Uuid,
         request: Uuid,
-        limit: i64,
-        offset: i64,
-    ) -> Result<(Vec<serde_json::Value>, i64), SubmitFailure>;
+        query: &ValidatedMonitorQuery,
+    ) -> Result<(Vec<serde_json::Value>, i64, MonitorSummary), SubmitFailure>;
     async fn correct(
         &self,
         context: Context<'_>,

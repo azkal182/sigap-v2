@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Crown, Plus, Trash2, Users } from 'lucide-react'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/shared'
 import { useMyAccess } from '@/features/access'
 import { ApiClientError } from '@/lib/api-client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -79,6 +81,17 @@ export function LeadershipPage() {
   const [filterGroupId, setFilterGroupId] = useState<string>('ALL')
   const [filterRole, setFilterRole] = useState<string>('ALL')
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [confirmDeleteTarget, setConfirmDeleteTarget] =
+    useState<LeadershipAssignment | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [search])
 
   // New group form
   const [groupName, setGroupName] = useState('')
@@ -115,7 +128,7 @@ export function LeadershipPage() {
                 filterRole === 'ALL'
                   ? undefined
                   : (filterRole as LeadershipRole),
-              search: search.trim() || undefined,
+              search: debouncedSearch.trim() || undefined,
               page: 1,
               limit: 50,
             },
@@ -146,7 +159,7 @@ export function LeadershipPage() {
     return () => {
       controller.abort()
     }
-  }, [reloadTick, filterTermId, filterGroupId, filterRole, search])
+  }, [reloadTick, filterTermId, filterGroupId, filterRole, debouncedSearch])
 
   async function handleSearchStudents() {
     try {
@@ -537,9 +550,12 @@ export function LeadershipPage() {
                               type="button"
                               size="sm"
                               variant="ghost"
-                              onClick={() => void handleDeleteAssignment(a.id)}
+                              aria-label={`Hapus penugasan ${a.studentName}`}
+                              title="Hapus penugasan"
+                              disabled={deleting}
+                              onClick={() => setConfirmDeleteTarget(a)}
                             >
-                              <Trash2 className="size-4" />
+                              <Trash2 aria-hidden="true" className="size-4" />
                             </Button>
                           </TableCell>
                         )}
@@ -713,6 +729,35 @@ export function LeadershipPage() {
           </Card>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setConfirmDeleteTarget(null)
+        }}
+        title="Hapus Penugasan Pengurus?"
+        description={
+          confirmDeleteTarget
+            ? `Hapus ${confirmDeleteTarget.studentName} dari jabatan ${confirmDeleteTarget.role === 'CHAIRMAN' ? 'Ketua' : 'Anggota'} pada bidang ${confirmDeleteTarget.groupName} (${confirmDeleteTarget.termName})?`
+            : ''
+        }
+        confirmLabel="Ya, Hapus"
+        variant="destructive"
+        isPending={deleting}
+        onConfirm={async () => {
+          if (!confirmDeleteTarget) return
+          setDeleting(true)
+          try {
+            await handleDeleteAssignment(confirmDeleteTarget.id)
+            toast.success('Penugasan dihapus', {
+              description: confirmDeleteTarget.studentName,
+            })
+            setConfirmDeleteTarget(null)
+          } finally {
+            setDeleting(false)
+          }
+        }}
+      />
     </div>
   )
 }

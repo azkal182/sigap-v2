@@ -199,4 +199,14 @@ if (opRes.data.some((r) => r.source !== 'OPERATIONAL')) {
   throw Error(`expected only OPERATIONAL health visits, got: ${JSON.stringify(opRes.data)}`)
 }
 
-console.log('V4 UKS health visits, inpatient/boundary/correction, unified legacy mapping, and V1 attendance preview privacy checks passed.')
+// 8. Active student lookup for UKS recording (scope-isolated, requires health.visit:record)
+const LOOKUP = '/api/v1/health/students/lookup'
+await check('GET', LOOKUP, `${LOOKUP}?search=Santri`, 401)
+await check('GET', LOOKUP, `${LOOKUP}?search=Santri`, 403, teacher)
+await check('GET', LOOKUP, `${LOOKUP}?search=`, 400, medic)
+const healthLookup = await check('GET', LOOKUP, `${LOOKUP}?search=Santri`, 200, medic)
+if (!healthLookup.data.some((s) => s.id === STUDENT_PUTRA) || healthLookup.data.some((s) => s.groupScope !== 'PUTRA')) {
+  throw Error(`unexpected health student lookup result: ${JSON.stringify(healthLookup.data)}`)
+}
+
+console.log('V4 UKS health visits, student lookup, inpatient/boundary/correction, unified legacy mapping, and V1 attendance preview privacy checks passed.')

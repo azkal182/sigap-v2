@@ -1,6 +1,7 @@
 use super::{
     application::{
-        CorrectGatePassInput, ListGatePassesQuery, RecordDepartureInput, RecordReturnInput,
+        CorrectGatePassInput, ExtendGatePassInput, ListGatePassesQuery, RecordDepartureInput,
+        RecordReturnInput, StudentLookupQuery,
     },
     infrastructure::{self as db, WriteOutcome},
 };
@@ -102,6 +103,83 @@ pub async fn list(
                 Some(actor),
                 request(&id),
                 "security.gate_list",
+                "denied",
+                None,
+            )
+            .await
+            .is_err()
+            {
+                return error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    &id,
+                    "SERVICE_UNAVAILABLE",
+                    "Layanan belum siap.",
+                );
+            }
+            error(StatusCode::FORBIDDEN, &id, "FORBIDDEN", "Akses ditolak.")
+        }
+        Err(_) => error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            &id,
+            "SERVICE_UNAVAILABLE",
+            "Layanan belum siap.",
+        ),
+    }
+}
+
+pub async fn lookup_students(
+    State(state): State<AppState>,
+    Extension(id): Extension<RequestId>,
+    headers: HeaderMap,
+    query: Result<Query<StudentLookupQuery>, QueryRejection>,
+) -> Response {
+    let actor = match auth::authenticate(&state.pool, &headers).await {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return error(
+                StatusCode::UNAUTHORIZED,
+                &id,
+                "UNAUTHENTICATED",
+                "Sesi tidak valid.",
+            );
+        }
+        Err(_) => {
+            return error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                &id,
+                "SERVICE_UNAVAILABLE",
+                "Layanan belum siap.",
+            );
+        }
+    };
+    let Some(q) = query.ok().and_then(|Query(q)| q.validate()) else {
+        let _ = db::audit(
+            &state.pool,
+            Some(actor),
+            request(&id),
+            "security.student_lookup",
+            "denied",
+            None,
+        )
+        .await;
+        return error(
+            StatusCode::BAD_REQUEST,
+            &id,
+            "INVALID_QUERY",
+            "Parameter pencarian tidak valid.",
+        );
+    };
+    match db::lookup_students(&state.pool, actor, request(&id), &q).await {
+        Ok(Some(rows)) => respond(
+            StatusCode::OK,
+            json!({"data": rows, "meta": {"requestId": id.0}}),
+        ),
+        Ok(None) => {
+            if db::audit(
+                &state.pool,
+                Some(actor),
+                request(&id),
+                "security.student_lookup",
                 "denied",
                 None,
             )
@@ -317,6 +395,112 @@ pub async fn record_return(
             &id,
             "INVALID_REQUEST",
             "Waktu kembali tidak boleh lebih awal dari waktu keluar.",
+        ),
+        Err(_) => error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            &id,
+            "SERVICE_UNAVAILABLE",
+            "Layanan belum siap.",
+        ),
+    }
+}
+
+pub async fn extend(
+    State(state): State<AppState>,
+    Extension(id): Extension<RequestId>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<ExtendGatePassInput>, JsonRejection>,
+) -> Response {
+    let (actor, session, csrf) =
+        match auth::authenticate_write(&state.pool, &headers, state.web_origin.as_deref()).await {
+            Ok(Some(v)) => v,
+            Ok(None) => {
+                return error(
+                    StatusCode::FORBIDDEN,
+                    &id,
+                    "FORBIDDEN",
+                    "Sesi atau perlindungan permintaan tidak valid.",
+                );
+            }
+            Err(_) => {
+                return error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    &id,
+                    "SERVICE_UNAVAILABLE",
+                    "Layanan belum siap.",
+                );
+            }
+        };
+    let (Ok(Path(pass_id)), Ok(Json(input))) = (path, body) else {
+        let _ = db::audit(
+            &state.pool,
+            Some(actor),
+            request(&id),
+            "security.gate_extend",
+            "denied",
+            None,
+        )
+        .await;
+        return error(
+            StatusCode::BAD_REQUEST,
+            &id,
+            "INVALID_REQUEST",
+            "Permintaan tidak valid.",
+        );
+    };
+    if !input.valid() {
+        let _ = db::audit(
+            &state.pool,
+            Some(actor),
+            request(&id),
+            "security.gate_extend",
+            "denied",
+            Some(pass_id),
+        )
+        .await;
+        return error(
+            StatusCode::BAD_REQUEST,
+            &id,
+            "INVALID_REQUEST",
+            "Rencana kembali baru tidak valid.",
+        );
+    }
+    match db::extend_expected_return(
+        &state.pool,
+        actor,
+        &session,
+        &csrf,
+        request(&id),
+        pass_id,
+        &input,
+    )
+    .await
+    {
+        Ok(WriteOutcome::Ok(row)) => respond(
+            StatusCode::OK,
+            json!({"data": row, "meta": {"requestId": id.0}}),
+        ),
+        Ok(WriteOutcome::Forbidden) => {
+            error(StatusCode::FORBIDDEN, &id, "FORBIDDEN", "Akses ditolak.")
+        }
+        Ok(WriteOutcome::NotFound) => error(
+            StatusCode::NOT_FOUND,
+            &id,
+            "NOT_FOUND",
+            "Catatan izin tidak ditemukan dalam cakupan Anda.",
+        ),
+        Ok(WriteOutcome::Conflict) => error(
+            StatusCode::CONFLICT,
+            &id,
+            "CONFLICT",
+            "Santri sudah tercatat kembali atau revisi telah berubah.",
+        ),
+        Ok(WriteOutcome::Invalid) => error(
+            StatusCode::BAD_REQUEST,
+            &id,
+            "INVALID_REQUEST",
+            "Rencana kembali baru harus lebih akhir dari waktu keluar dan rencana kembali sebelumnya.",
         ),
         Err(_) => error(
             StatusCode::SERVICE_UNAVAILABLE,

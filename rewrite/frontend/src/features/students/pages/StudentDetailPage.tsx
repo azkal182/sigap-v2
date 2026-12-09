@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useLocation, useParams } from 'react-router'
+import { PageHeader } from '@/components/shared'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMyAccess } from '@/features/access'
 import {
   StudentAttendanceHistoryPanel,
@@ -20,6 +22,13 @@ interface LocationFeedbackState {
   feedback?: StudentMutationFeedback
 }
 
+type StudentDetailTab =
+  | 'actions'
+  | 'history'
+  | 'attendance'
+  | 'progress'
+  | 'leadership'
+
 export function StudentDetailPage() {
   const { id = '' } = useParams<{ id: string }>()
   const location = useLocation()
@@ -29,30 +38,40 @@ export function StudentDetailPage() {
   const initialRouteFeedback =
     (location.state as LocationFeedbackState | null)?.feedback ?? null
 
+  const canEditStudent =
+    access.status === 'ready' && access.hasPermission('student', 'edit')
+
   const [prevStudentId, setPrevStudentId] = useState(id)
+  const [selectedTab, setSelectedTab] = useState<StudentDetailTab | null>(null)
   const [feedback, setFeedback] = useState<StudentMutationFeedback | null>(
     initialRouteFeedback,
   )
 
   if (prevStudentId !== id) {
     setPrevStudentId(id)
+    setSelectedTab(null)
     setFeedback(initialRouteFeedback)
   }
+
+  const activeTab: StudentDetailTab =
+    selectedTab ?? (canEditStudent ? 'actions' : 'history')
 
   const handleUnauthenticated = () => {
     void refreshSession()
   }
 
   const detail = useStudentDetail(id, handleUnauthenticated)
-
-  const canEditStudent =
-    access.status === 'ready' && access.hasPermission('student', 'edit')
   const detailReady = detail.status === 'ready' && detail.student !== null
 
-  const history = useStudentHistory(id, detailReady, 25, handleUnauthenticated)
+  const history = useStudentHistory(
+    id,
+    detailReady && activeTab === 'history',
+    25,
+    handleUnauthenticated,
+  )
   const attendanceHistory = useStudentAttendanceHistory(
     id,
-    detailReady,
+    detailReady && activeTab === 'attendance',
     25,
     handleUnauthenticated,
   )
@@ -66,24 +85,29 @@ export function StudentDetailPage() {
     nextFeedback: StudentMutationFeedback,
   ) => {
     setFeedback(nextFeedback)
-    await Promise.all([detail.retry(), history.retry()])
+    await Promise.all([
+      detail.retry(),
+      activeTab === 'history' ? history.retry() : Promise.resolve(),
+    ])
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-2 border-b border-border/70 pb-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-            DATA AKADEMIK SANTRI
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Profil &amp; Riwayat Akademik Santri
-          </h1>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Hanya santri dalam cakupan kelompok dan asrama Anda yang dapat diakses
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="DATA AKADEMIK SANTRI"
+        title={detail.student?.name ?? 'Profil & Riwayat Akademik Santri'}
+        description={
+          detail.student
+            ? `NIS ${detail.student.nis} · ${detail.student.dormitory?.name ?? 'Tanpa asrama aktif'}`
+            : 'Hanya santri dalam cakupan kelompok dan asrama Anda yang dapat diakses.'
+        }
+        backTo="/students"
+        backLabel="Kembali ke Data Santri"
+        breadcrumbs={[
+          { label: 'Santri', to: '/students' },
+          { label: detail.student?.name ?? 'Detail Santri' },
+        ]}
+      />
 
       <StudentDetailPanel
         status={detail.status}
@@ -95,52 +119,76 @@ export function StudentDetailPage() {
         onRetry={detail.retry}
       />
 
-      {detailReady && detail.student && canEditStudent && (
-        <StudentActionsPanel
-          key={`${detail.student.id}-${detail.student.status}-${detail.student.dormitory?.id ?? 'none'}-${detail.student.class?.id ?? 'none'}`}
-          student={detail.student}
-          optionsStatus={placementOptions.status}
-          dormitories={placementOptions.dormitories}
-          classes={placementOptions.classes}
-          optionsErrorCode={placementOptions.errorCode}
-          optionsErrorMessage={placementOptions.errorMessage}
-          optionsRequestId={placementOptions.requestId}
-          onRetryOptions={placementOptions.retry}
-          onMutationSuccess={handleMutationSuccess}
-          onUnauthenticated={handleUnauthenticated}
-        />
-      )}
+      {detailReady && detail.student && (
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => setSelectedTab(val as StudentDetailTab)}
+        >
+          <TabsList className="w-full justify-start sm:w-fit">
+            {canEditStudent && (
+              <TabsTrigger value="actions">Aksi &amp; Penempatan</TabsTrigger>
+            )}
+            <TabsTrigger value="history">Riwayat Akademik</TabsTrigger>
+            <TabsTrigger value="attendance">Kehadiran</TabsTrigger>
+            <TabsTrigger value="progress">Progres SKS</TabsTrigger>
+            <TabsTrigger value="leadership">Kepengurusan</TabsTrigger>
+          </TabsList>
 
-      {detailReady && (
-        <StudentHistoryPanel
-          status={history.status}
-          events={history.events}
-          pagination={history.pagination}
-          page={history.page}
-          requestId={history.requestId}
-          errorCode={history.errorCode}
-          errorMessage={history.errorMessage}
-          onPageChange={history.setPage}
-          onRetry={history.retry}
-        />
-      )}
+          {canEditStudent && (
+            <TabsContent value="actions" className="pt-2">
+              <StudentActionsPanel
+                key={`${detail.student.id}-${detail.student.status}-${detail.student.dormitory?.id ?? 'none'}-${detail.student.class?.id ?? 'none'}`}
+                student={detail.student}
+                optionsStatus={placementOptions.status}
+                dormitories={placementOptions.dormitories}
+                classes={placementOptions.classes}
+                optionsErrorCode={placementOptions.errorCode}
+                optionsErrorMessage={placementOptions.errorMessage}
+                optionsRequestId={placementOptions.requestId}
+                onRetryOptions={placementOptions.retry}
+                onMutationSuccess={handleMutationSuccess}
+                onUnauthenticated={handleUnauthenticated}
+              />
+            </TabsContent>
+          )}
 
-      {detailReady && (
-        <StudentAttendanceHistoryPanel
-          status={attendanceHistory.status}
-          items={attendanceHistory.items}
-          pagination={attendanceHistory.pagination}
-          page={attendanceHistory.page}
-          requestId={attendanceHistory.requestId}
-          errorCode={attendanceHistory.errorCode}
-          errorMessage={attendanceHistory.errorMessage}
-          onPageChange={attendanceHistory.setPage}
-          onRetry={attendanceHistory.retry}
-        />
-      )}
+          <TabsContent value="history" className="pt-2">
+            <StudentHistoryPanel
+              status={history.status}
+              events={history.events}
+              pagination={history.pagination}
+              page={history.page}
+              requestId={history.requestId}
+              errorCode={history.errorCode}
+              errorMessage={history.errorMessage}
+              onPageChange={history.setPage}
+              onRetry={history.retry}
+            />
+          </TabsContent>
 
-      {detailReady && id && <StudentAcademicProgressPanel studentId={id} />}
-      {detailReady && id && <StudentLeadershipHistoryPanel studentId={id} />}
+          <TabsContent value="attendance" className="pt-2">
+            <StudentAttendanceHistoryPanel
+              status={attendanceHistory.status}
+              items={attendanceHistory.items}
+              pagination={attendanceHistory.pagination}
+              page={attendanceHistory.page}
+              requestId={attendanceHistory.requestId}
+              errorCode={attendanceHistory.errorCode}
+              errorMessage={attendanceHistory.errorMessage}
+              onPageChange={attendanceHistory.setPage}
+              onRetry={attendanceHistory.retry}
+            />
+          </TabsContent>
+
+          <TabsContent value="progress" className="pt-2">
+            {id && <StudentAcademicProgressPanel studentId={id} />}
+          </TabsContent>
+
+          <TabsContent value="leadership" className="pt-2">
+            {id && <StudentLeadershipHistoryPanel studentId={id} />}
+          </TabsContent>
+        </Tabs>
+      )}
     </div>
   )
 }

@@ -67,6 +67,32 @@ impl ListGatePassesQuery {
     }
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StudentLookupQuery {
+    pub search: Option<String>,
+    pub limit: Option<i64>,
+}
+
+pub struct ValidatedLookupQuery {
+    pub search: String,
+    pub limit: i64,
+}
+
+impl StudentLookupQuery {
+    pub fn validate(self) -> Option<ValidatedLookupQuery> {
+        let search = self.search.map(|s| s.trim().to_string())?;
+        if search.is_empty() || search.len() > 100 {
+            return None;
+        }
+        let limit = self.limit.unwrap_or(15);
+        if !(1..=25).contains(&limit) {
+            return None;
+        }
+        Some(ValidatedLookupQuery { search, limit })
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RecordDepartureInput {
@@ -119,6 +145,29 @@ impl RecordReturnInput {
                 .returned_at
                 .as_deref()
                 .is_none_or(|v| domain::parse_rfc3339(v).is_some())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExtendGatePassInput {
+    pub expected_revision: i32,
+    pub expected_return_at: String,
+    pub reason: Option<String>,
+}
+
+impl ExtendGatePassInput {
+    pub fn valid(&self) -> bool {
+        if self.expected_revision < 0 || domain::parse_rfc3339(&self.expected_return_at).is_none() {
+            return false;
+        }
+        if let Some(reason) = self.reason.as_deref() {
+            let trimmed = reason.trim();
+            if trimmed.len() > 1000 {
+                return false;
+            }
+        }
+        true
     }
 }
 
@@ -197,5 +246,44 @@ mod tests {
             reason: "Salah catat jam kembali".into(),
         };
         assert!(valid_corr.valid());
+
+        assert!(
+            StudentLookupQuery {
+                search: Some("  Ahmad  ".into()),
+                limit: Some(10),
+            }
+            .validate()
+            .is_some()
+        );
+        assert!(
+            StudentLookupQuery {
+                search: Some("   ".into()),
+                limit: None,
+            }
+            .validate()
+            .is_none()
+        );
+        assert!(
+            StudentLookupQuery {
+                search: Some("Ahmad".into()),
+                limit: Some(30),
+            }
+            .validate()
+            .is_none()
+        );
+
+        let valid_ext = ExtendGatePassInput {
+            expected_revision: 1,
+            expected_return_at: "2026-12-10T17:00:00+07:00".into(),
+            reason: Some("Perpanjang izin pulang ke rumah".into()),
+        };
+        assert!(valid_ext.valid());
+
+        let invalid_ext = ExtendGatePassInput {
+            expected_revision: 1,
+            expected_return_at: "not-a-timestamp".into(),
+            reason: None,
+        };
+        assert!(!invalid_ext.valid());
     }
 }

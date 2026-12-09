@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Search, Send } from 'lucide-react'
+import { CheckCircle2, Loader2, Search, Send } from 'lucide-react'
 import { ApiClientError } from '@/lib/api-client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import {
   getPublicActiveSurvey,
   lookupPublicSurveyStudent,
@@ -29,6 +30,8 @@ export function PublicSurveyPage() {
   const [student, setStudent] = useState<PublicSurveyStudentLookup | null>(null)
   const [answers, setAnswers] = useState<Record<string, unknown>>({})
   const [error, setError] = useState<string | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
   useEffect(() => {
@@ -56,8 +59,10 @@ export function PublicSurveyPage() {
   }, [])
 
   async function handleLookup() {
+    if (searching) return
     setError(null)
     setStudent(null)
+    setSearching(true)
     try {
       const found = await lookupPublicSurveyStudent(nis)
       setStudent(found)
@@ -67,12 +72,40 @@ export function PublicSurveyPage() {
           ? err.message
           : 'NIS tidak ditemukan pada daftar santri aktif.',
       )
+    } finally {
+      setSearching(false)
     }
   }
 
   async function handleSubmit() {
-    if (!period || !student) return
+    if (!period || !student || !template || submitting) return
+    for (const f of template.fields) {
+      const val = answers[f.key]
+      if (f.required) {
+        if (val === undefined || val === null || String(val).trim() === '') {
+          setError(`Pertanyaan "${f.label}" wajib diisi.`)
+          return
+        }
+      }
+      if (
+        f.type === 'rating_5' &&
+        f.comment?.enabled &&
+        f.comment.required &&
+        f.comment.key
+      ) {
+        const shouldShow =
+          f.comment.showWhenRatingLTE === undefined ||
+          (typeof val === 'number' && val <= f.comment.showWhenRatingLTE)
+        if (shouldShow && String(answers[f.comment.key] ?? '').trim() === '') {
+          setError(
+            `Komentar untuk "${f.comment.label ?? f.label}" wajib diisi.`,
+          )
+          return
+        }
+      }
+    }
     setError(null)
+    setSubmitting(true)
     try {
       await submitPublicSurveyResponse(period.id, student.nis, answers)
       setSubmitted(true)
@@ -82,6 +115,8 @@ export function PublicSurveyPage() {
           ? err.message
           : 'Gagal mengirim jawaban survei.',
       )
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -217,8 +252,10 @@ export function PublicSurveyPage() {
                                   <span className="text-destructive">*</span>
                                 )}
                               </Label>
-                              <Input
+                              <Textarea
                                 id={`survey-comment-${f.comment.key}`}
+                                rows={2}
+                                disabled={submitting}
                                 value={String(answers[f.comment.key] ?? '')}
                                 onChange={(e) => {
                                   const commentKey = f.comment?.key
@@ -254,7 +291,9 @@ export function PublicSurveyPage() {
                       </div>
                     )}
                     {f.type === 'text_long' && (
-                      <Input
+                      <Textarea
+                        rows={3}
+                        disabled={submitting}
                         value={String(answers[f.key] ?? '')}
                         onChange={(e) =>
                           setAnswers((prev) => ({
@@ -270,11 +309,19 @@ export function PublicSurveyPage() {
 
                 <Button
                   type="button"
+                  disabled={submitting}
                   onClick={() => void handleSubmit()}
                   className="w-full sm:w-auto"
                 >
-                  <Send className="mr-2 size-4" />
-                  Kirim Jawaban Survei
+                  {submitting ? (
+                    <Loader2
+                      aria-hidden="true"
+                      className="mr-2 size-4 animate-spin"
+                    />
+                  ) : (
+                    <Send aria-hidden="true" className="mr-2 size-4" />
+                  )}
+                  {submitting ? 'Mengirim...' : 'Kirim Jawaban Survei'}
                 </Button>
               </CardContent>
             </Card>

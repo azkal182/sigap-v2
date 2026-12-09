@@ -186,4 +186,12 @@ await checkJson(HOME, `${HOME}?month=${month}`, 403, homeroomOutOfScope)
 await checkJson(PDF, `/api/v1/reports/student-monthly/${STUDENT_PUTRI}/pdf?month=${month}`, 404, homeroomOutOfScope)
 await checkJson(ZIP, `/api/v1/reports/homeroom/${CLASS_PUTRI}/zip?month=${month}`, 404, homeroomOutOfScope)
 
-console.log('V6a attendance report, academic progress report, historical homeroom report (Audit #1 & #2), and detailed PDF/ZIP exports (Audit #4) passed.')
+// 9. Operational dashboard summary: requires session (401) and hides unauthorized domain blocks as null
+const DASH = '/api/v1/dashboard/summary'
+await checkJson(DASH, DASH, 401)
+const dashReporter = await checkJson(DASH, DASH, 200, reporter)
+if (!dashReporter.data.date || dashReporter.data.health !== null || dashReporter.data.security !== null) {
+  throw Error(`Expected unauthorized health/security blocks to be null for reporter, got: ${JSON.stringify(dashReporter.data)}`)
+}
+
+console.log('V6a attendance report, academic progress report, historical homeroom report (Audit #1 & #2), dashboard summary, and detailed PDF/ZIP exports (Audit #4) passed.')

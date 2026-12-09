@@ -142,6 +142,26 @@ describe('App V4 UKS health visits, inpatient badge, return, and unified legacy 
             },
           })
         }
+        if (
+          url.startsWith('/api/v1/health/students/lookup?') &&
+          method === 'GET'
+        ) {
+          return jsonResponse(200, {
+            data: [
+              {
+                id: STUDENT_1,
+                nis: '2026001',
+                name: 'Santri Putra',
+                dormitoryId: '00000000-0000-4000-8000-000000000301',
+                dormitoryName: 'Asrama Putra',
+                className: 'Kelas 1A',
+                groupScope: 'PUTRA',
+                hasActiveHealthVisit: false,
+              },
+            ],
+            meta: { requestId: 'req-uks-lookup' },
+          })
+        }
         if (url === '/api/v1/health/visits' && method === 'POST') {
           const created: HealthVisit = {
             id: VISIT_1,
@@ -191,30 +211,54 @@ describe('App V4 UKS health visits, inpatient badge, return, and unified legacy 
     render(<App initialEntries={['/health/visits']} />)
 
     expect(
-      await screen.findByText(/Kunjungan UKS & Rawat Inap/i),
+      await screen.findByRole('heading', { name: /Kunjungan UKS & Rawat Inap/i }),
     ).toBeTruthy()
-    expect(await screen.findByText('Izin kesehatan legacy')).toBeTruthy()
-    expect(screen.getByText('Migrasi Legacy')).toBeTruthy()
+    expect(
+      (await screen.findAllByText('Izin kesehatan legacy')).length,
+    ).toBeGreaterThanOrEqual(1)
+    expect(
+      screen.getAllByText('Migrasi Legacy').length,
+    ).toBeGreaterThanOrEqual(1)
 
     await user.click(
       await screen.findByRole('button', { name: /Catat Masuk UKS/i }),
     )
-    await user.type(screen.getByLabelText(/UUID Santri Aktif/i), STUDENT_1)
+    await user.type(screen.getByLabelText(/Cari Santri Aktif/i), 'Santri Putra')
+    await user.click(
+      await screen.findByRole('option', { name: /Santri Putra \(2026001\)/i }),
+    )
     await user.type(screen.getByLabelText(/Keluhan \(wajib\)/i), 'Demam tinggi')
     await user.click(
       screen.getByRole('button', { name: /Simpan Kunjungan UKS/i }),
     )
 
-    expect(await screen.findByText(/Kunjungan UKS Tercatat/i)).toBeTruthy()
-    expect(await screen.findByText('Rawat Inap')).toBeTruthy()
-    expect(screen.getByText('Masih di UKS')).toBeTruthy()
+    expect(
+      (await screen.findAllByText(/Kunjungan UKS Tercatat/i)).length,
+    ).toBeGreaterThanOrEqual(1)
+    expect(
+      (await screen.findAllByText('Rawat Inap')).length,
+    ).toBeGreaterThanOrEqual(1)
+    expect(
+      screen.getAllByText('Masih di UKS').length,
+    ).toBeGreaterThanOrEqual(1)
 
-    await user.click(screen.getByRole('button', { name: /Catat Kembali/i }))
+    await user.click(screen.getAllByRole('button', { name: /Catat Kembali/i })[0]!)
+    await user.click(
+      await screen.findByRole('button', { name: /Ya, Catat Kembali/i }),
+    )
     await waitFor(() =>
-      expect(screen.getByText(/Kembali ke Kamar Tercatat/i)).toBeTruthy(),
+      expect(
+        screen.getAllByText(/Kembali ke Kamar Tercatat/i).length,
+      ).toBeGreaterThanOrEqual(1),
     )
     expect(screen.getAllByText('Sudah Kembali').length).toBeGreaterThanOrEqual(
       2,
     )
+
+    // Verify careNote field is present in correction dialog
+    await user.click(screen.getAllByRole('button', { name: /Koreksi/i })[0]!)
+    expect(
+      await screen.findByLabelText(/Catatan Perawatan \(opsional\)/i),
+    ).toBeTruthy()
   })
 })

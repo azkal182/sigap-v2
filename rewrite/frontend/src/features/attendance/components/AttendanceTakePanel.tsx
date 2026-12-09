@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   AlertTriangle,
+  CheckCheck,
   CheckCircle2,
   ClipboardCheck,
   Info,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -209,6 +211,9 @@ export function AttendanceTakePanel({
 
   const rosterExceedsLimit = records.length > MAX_ATTENDANCE_ROSTER
 
+  const effectiveContext: AttendanceScheduleContext | undefined =
+    scheduleContext ?? data?.schedule
+
   const updateRowStatus = (studentId: string, nextStatus: AttendanceStatus) => {
     setValidationError(null)
     setUncertainOutcome(false)
@@ -219,6 +224,31 @@ export function AttendanceTakePanel({
         status: nextStatus,
       },
     }))
+  }
+
+  const markRemainingPresent = () => {
+    if (!canCreateAttendance || isSubmitting) return
+    setValidationError(null)
+    setUncertainOutcome(false)
+    setOverrides((prev) => {
+      const next = { ...prev }
+      for (const rec of records) {
+        const currentStatus =
+          next[rec.studentId]?.status !== undefined
+            ? next[rec.studentId]?.status
+            : rec.status
+        if (currentStatus === null || currentStatus === undefined) {
+          next[rec.studentId] = {
+            ...next[rec.studentId],
+            status: 'PRESENT',
+          }
+        }
+      }
+      return next
+    })
+    toast.success('Sisa santri ditandai Hadir', {
+      description: 'Pilihan izin atau status yang sudah dipilih tetap terjaga.',
+    })
   }
 
   const updateRowNote = (studentId: string, nextNote: string) => {
@@ -434,8 +464,8 @@ export function AttendanceTakePanel({
                 size={16}
                 className="text-primary"
               />
-              {scheduleContext?.subjectName
-                ? `${scheduleContext.subjectName} — ${scheduleContext.className ?? ''}`
+              {effectiveContext?.subjectName
+                ? `${effectiveContext.subjectName} — ${effectiveContext.className ?? ''}`
                 : 'Pratinjau & Pengisian Absensi'}
             </CardTitle>
             <CardDescription className="space-y-0.5">
@@ -445,23 +475,25 @@ export function AttendanceTakePanel({
                   {formatJakartaDateLong(date)} ({date})
                 </strong>
               </span>
-              {scheduleContext?.dormitoryName && (
+              {effectiveContext?.dormitoryName && (
                 <span className="block text-xs">
-                  {scheduleContext.dormitoryName}
-                  {scheduleContext.slotNumber !== undefined
-                    ? ` · Slot #${scheduleContext.slotNumber}`
+                  {effectiveContext.dormitoryName}
+                  {effectiveContext.slotNumber !== undefined
+                    ? ` · Slot #${effectiveContext.slotNumber}`
                     : ''}
-                  {scheduleContext.startTime && scheduleContext.endTime
-                    ? ` (${scheduleContext.startTime} – ${scheduleContext.endTime} WIB)`
+                  {effectiveContext.startTime && effectiveContext.endTime
+                    ? ` (${effectiveContext.startTime} – ${effectiveContext.endTime} WIB)`
                     : ''}
-                  {scheduleContext.teacherName
-                    ? ` · Pengajar: ${scheduleContext.teacherName}`
+                  {effectiveContext.teacherName
+                    ? ` · Pengajar: ${effectiveContext.teacherName}`
                     : ''}
                 </span>
               )}
-              <span className="block font-mono text-[11px]">
-                ID Jadwal: {scheduleId}
-              </span>
+              {!effectiveContext?.subjectName && (
+                <span className="block font-mono text-[11px]">
+                  ID Jadwal: {scheduleId}
+                </span>
+              )}
             </CardDescription>
           </div>
           <CardAction>
@@ -762,6 +794,29 @@ export function AttendanceTakePanel({
                 </Alert>
               )}
 
+              {canCreateAttendance && summary.unselected > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
+                  <p className="text-xs text-muted-foreground">
+                    Tersisa{' '}
+                    <strong className="text-foreground">
+                      {summary.unselected}
+                    </strong>{' '}
+                    santri belum dipilih. Pilihan izin UKS/keamanan tidak akan
+                    tertimpa.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={isSubmitting || isReloading}
+                    onClick={markRemainingPresent}
+                  >
+                    <CheckCheck aria-hidden="true" className="size-4" />
+                    Tandai Sisa Hadir ({summary.unselected})
+                  </Button>
+                </div>
+              )}
+
               <ul className="space-y-3">
                 {records.map((rec, index) => {
                   const rowState = draft[rec.studentId] ?? {
@@ -807,7 +862,7 @@ export function AttendanceTakePanel({
                                   {rec.defaultSource === 'HEALTH_VISIT'
                                     ? 'Pilihan Awal: Kunjungan UKS'
                                     : rec.defaultSource === 'SECURITY_GATE'
-                                      ? 'Pilihan Awal: Keamanan Keluar'
+                                      ? 'Pilihan Awal: Izin Keamanan'
                                       : 'Pilihan Awal: Izin Legacy'}
                                 </Badge>
                               )}
@@ -835,8 +890,9 @@ export function AttendanceTakePanel({
                                 type="button"
                                 role="radio"
                                 aria-checked={selected}
-                                size="xs"
+                                size="sm"
                                 variant={selected ? 'default' : 'outline'}
+                                className="min-h-9 sm:min-h-8"
                                 disabled={!canCreateAttendance || isSubmitting}
                                 onClick={() =>
                                   updateRowStatus(rec.studentId, opt)
@@ -883,7 +939,7 @@ export function AttendanceTakePanel({
           !data.alreadySubmitted &&
           records.length > 0 &&
           canCreateAttendance && (
-            <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70">
+            <CardFooter className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-card/95 backdrop-blur-xs">
               <p className="text-xs text-muted-foreground">
                 {summary.unselected > 0
                   ? `Pilih status untuk ${summary.unselected} santri tersisa sebelum menyimpan.`

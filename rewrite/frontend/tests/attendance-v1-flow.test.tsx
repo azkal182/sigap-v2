@@ -702,7 +702,7 @@ describe('App V1 attendance entry, corrections, monitoring, student history, and
       await screen.findByText(/Akses Monitoring Absensi Ditolak/i),
     ).toBeTruthy()
     const absensiGroup = screen
-      .getByText('Absensi')
+      .getByText('Absensi & Kehadiran')
       .closest('[data-slot="sidebar-group"]')
     expect(absensiGroup).not.toBeNull()
     expect(
@@ -919,6 +919,8 @@ describe('App V1 attendance entry, corrections, monitoring, student history, and
     )
 
     render(<App initialEntries={[`/students/${STUDENT_A_ID}`]} />)
+
+    await user.click(await screen.findByRole('tab', { name: /Kehadiran/i }))
 
     expect(await screen.findByText(/Riwayat Absensi Santri/i)).toBeTruthy()
     expect(await screen.findByText('Nahwu Dasar — Kelas 1A')).toBeTruthy()

@@ -7,6 +7,8 @@ import {
 import type { components, operations } from '@/lib/api.generated'
 
 export type HealthVisit = components['schemas']['HealthVisit']
+export type HealthStudentLookupItem =
+  components['schemas']['HealthStudentLookupItem']
 export type HealthVisitListQuery = NonNullable<
   operations['listHealthVisits']['parameters']['query']
 >
@@ -106,6 +108,59 @@ export async function fetchHealthVisits(
     pagination: envelope.meta.pagination,
     requestId: envelope.meta.requestId,
   }
+}
+
+export async function lookupHealthStudents(
+  search: string,
+  limit = 15,
+  signal?: AbortSignal,
+): Promise<HealthStudentLookupItem[]> {
+  const params = new URLSearchParams({
+    search: search.trim(),
+    limit: String(limit),
+  })
+  const envelope = await apiRequest<unknown>(
+    `/api/v1/health/students/lookup?${params.toString()}`,
+    { signal },
+  )
+  if (!Array.isArray(envelope.data)) {
+    throw new ApiClientError({
+      status: 502,
+      code: 'INVALID_RESPONSE',
+      message: 'Format hasil pencarian santri tidak valid.',
+      requestId: envelope.meta.requestId,
+    })
+  }
+  return envelope.data.map((raw) => {
+    if (
+      !isObject(raw) ||
+      typeof raw.id !== 'string' ||
+      typeof raw.nis !== 'string' ||
+      typeof raw.name !== 'string' ||
+      typeof raw.dormitoryId !== 'string' ||
+      typeof raw.dormitoryName !== 'string' ||
+      !isNullableString(raw.className) ||
+      (raw.groupScope !== 'PUTRA' && raw.groupScope !== 'PUTRI') ||
+      typeof raw.hasActiveHealthVisit !== 'boolean'
+    ) {
+      throw new ApiClientError({
+        status: 502,
+        code: 'INVALID_RESPONSE',
+        message: 'Format kandidat santri tidak valid.',
+        requestId: envelope.meta.requestId,
+      })
+    }
+    return {
+      id: raw.id,
+      nis: raw.nis,
+      name: raw.name,
+      dormitoryId: raw.dormitoryId,
+      dormitoryName: raw.dormitoryName,
+      className: raw.className,
+      groupScope: raw.groupScope,
+      hasActiveHealthVisit: raw.hasActiveHealthVisit,
+    }
+  })
 }
 
 export async function createHealthVisit(

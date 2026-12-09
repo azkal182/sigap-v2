@@ -224,10 +224,16 @@ impl super::application::Repository for PgRepository {
         &self,
         actor: Uuid,
         request: Uuid,
-        limit: i64,
-        offset: i64,
-    ) -> Result<(Vec<serde_json::Value>, i64), super::application::SubmitFailure> {
-        use super::application::SubmitFailure as F;
+        query: &super::application::ValidatedMonitorQuery,
+    ) -> Result<
+        (
+            Vec<serde_json::Value>,
+            i64,
+            super::application::MonitorSummary,
+        ),
+        super::application::SubmitFailure,
+    > {
+        use super::application::{MonitorSummary, SubmitFailure as F};
         let mut tx = self.pool.begin().await.map_err(|_| F::Unavailable)?;
         sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             .execute(&mut *tx)
@@ -239,17 +245,95 @@ impl super::application::Repository for PgRepository {
             self.denied(actor, request, "attendance.monitor").await?;
             return Err(F::Forbidden);
         }
-        let source = r#" FROM academic_schedule_versions v JOIN academic_classes c ON c.id=v.class_id JOIN academic_dormitories d ON d.id=c.dormitory_id JOIN academic_schedule_slots sl ON sl.id=v.slot_id JOIN academic_subjects subject ON subject.id=v.subject_id JOIN academic_teachers teacher ON teacher.id=v.teacher_id WHERE v.active AND c.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1)) AND v.day_of_week=EXTRACT(DOW FROM (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date)::int AND ((v.valid_to IS NOT NULL AND v.valid_to<=v.valid_from) OR ((CASE WHEN v.time_basis='LEGACY_UTC' THEN v.valid_from AT TIME ZONE 'UTC' ELSE v.valid_from AT TIME ZONE 'Asia/Jakarta' END) < (((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date+1)::timestamp AT TIME ZONE 'Asia/Jakarta') AND (v.valid_to IS NULL OR (CASE WHEN v.time_basis='LEGACY_UTC' THEN v.valid_to AT TIME ZONE 'UTC' ELSE v.valid_to AT TIME ZONE 'Asia/Jakarta' END) >= ((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date::timestamp AT TIME ZONE 'Asia/Jakarta'))))"#;
-        let total: i64 =
-            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {source}")))
-                .bind(actor)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(|_| F::Unavailable)?;
-        let rows:Vec<serde_json::Value>=sqlx::query_scalar(sqlx::AssertSqlSafe(format!(r#"SELECT json_build_object('scheduleId',v.id,'classId',c.id,'className',c.name,'dormitoryId',d.id,'dormitoryName',d.name,'subjectName',subject.name,'teacherName',teacher.name,'slotNumber',sl.slot_number,'state',CASE WHEN (v.valid_to IS NOT NULL AND v.valid_to<=v.valid_from) OR EXISTS(SELECT 1 FROM academic_schedule_versions ov JOIN academic_schedule_slots os ON os.id=ov.slot_id WHERE ov.id<>v.id AND ov.active AND ov.day_of_week=v.day_of_week AND (ov.class_id=v.class_id OR ov.teacher_id=v.teacher_id) AND os.start_time<sl.end_time AND sl.start_time<os.end_time AND ((ov.valid_to IS NOT NULL AND ov.valid_to<=ov.valid_from) OR ((CASE WHEN ov.time_basis='LEGACY_UTC' THEN ov.valid_from AT TIME ZONE 'UTC' ELSE ov.valid_from AT TIME ZONE 'Asia/Jakarta' END) < (((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date+1)::timestamp AT TIME ZONE 'Asia/Jakarta') AND (ov.valid_to IS NULL OR (CASE WHEN ov.time_basis='LEGACY_UTC' THEN ov.valid_to AT TIME ZONE 'UTC' ELSE ov.valid_to AT TIME ZONE 'Asia/Jakarta' END) >= ((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date::timestamp AT TIME ZONE 'Asia/Jakarta'))))) THEN 'NEEDS_RECONCILIATION' WHEN EXISTS(SELECT 1 FROM academic_attendance_sessions a WHERE a.attendance_date=(clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date AND ((a.class_id=c.id AND a.slot_number=sl.slot_number) OR a.root_schedule_id IN (WITH RECURSIVE chain AS (SELECT id,source_schedule_id FROM academic_schedule_versions WHERE id=v.id UNION SELECT q.id,q.source_schedule_id FROM academic_schedule_versions q JOIN chain x ON x.source_schedule_id=q.id) SELECT id FROM chain WHERE source_schedule_id IS NULL))) OR EXISTS(SELECT 1 FROM academic_legacy_attendance_records a JOIN academic_schedule_versions av ON av.id=a.schedule_id JOIN academic_schedule_slots asl ON asl.id=av.slot_id WHERE av.class_id=c.id AND asl.slot_number=sl.slot_number AND a.source_date_key=to_char(clock_timestamp() AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD')) THEN 'SAVED' ELSE 'OPEN' END) {source} ORDER BY d.name,c.name,sl.slot_number,v.id LIMIT $2 OFFSET $3"#))).bind(actor).bind(limit).bind(offset).fetch_all(&mut *tx).await.map_err(|_|F::Unavailable)?;
+        let evaluated_cte = r#"WITH evaluated AS (
+          SELECT
+            v.id AS schedule_id,
+            c.id AS class_id,
+            c.name AS class_name,
+            d.id AS dormitory_id,
+            d.name AS dormitory_name,
+            subject.name AS subject_name,
+            teacher.name AS teacher_name,
+            sl.slot_number,
+            CASE
+              WHEN (v.valid_to IS NOT NULL AND v.valid_to<=v.valid_from)
+                OR EXISTS(SELECT 1 FROM academic_schedule_versions ov JOIN academic_schedule_slots os ON os.id=ov.slot_id WHERE ov.id<>v.id AND ov.active AND ov.day_of_week=v.day_of_week AND (ov.class_id=v.class_id OR ov.teacher_id=v.teacher_id) AND os.start_time<sl.end_time AND sl.start_time<os.end_time AND ((ov.valid_to IS NOT NULL AND ov.valid_to<=ov.valid_from) OR ((CASE WHEN ov.time_basis='LEGACY_UTC' THEN ov.valid_from AT TIME ZONE 'UTC' ELSE ov.valid_from AT TIME ZONE 'Asia/Jakarta' END) < (((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date+1)::timestamp AT TIME ZONE 'Asia/Jakarta') AND (ov.valid_to IS NULL OR (CASE WHEN ov.time_basis='LEGACY_UTC' THEN ov.valid_to AT TIME ZONE 'UTC' ELSE ov.valid_to AT TIME ZONE 'Asia/Jakarta' END) >= ((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date::timestamp AT TIME ZONE 'Asia/Jakarta')))))
+              THEN 'NEEDS_RECONCILIATION'
+              WHEN EXISTS(SELECT 1 FROM academic_attendance_sessions a WHERE a.attendance_date=(clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date AND ((a.class_id=c.id AND a.slot_number=sl.slot_number) OR a.root_schedule_id IN (WITH RECURSIVE chain AS (SELECT id,source_schedule_id FROM academic_schedule_versions WHERE id=v.id UNION SELECT q.id,q.source_schedule_id FROM academic_schedule_versions q JOIN chain x ON x.source_schedule_id=q.id) SELECT id FROM chain WHERE source_schedule_id IS NULL)))
+                OR EXISTS(SELECT 1 FROM academic_legacy_attendance_records a JOIN academic_schedule_versions av ON av.id=a.schedule_id JOIN academic_schedule_slots asl ON asl.id=av.slot_id WHERE av.class_id=c.id AND asl.slot_number=sl.slot_number AND a.source_date_key=to_char(clock_timestamp() AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD'))
+              THEN 'SAVED'
+              ELSE 'OPEN'
+            END AS state
+          FROM academic_schedule_versions v
+          JOIN academic_classes c ON c.id=v.class_id
+          JOIN academic_dormitories d ON d.id=c.dormitory_id
+          JOIN academic_schedule_slots sl ON sl.id=v.slot_id
+          JOIN academic_subjects subject ON subject.id=v.subject_id
+          JOIN academic_teachers teacher ON teacher.id=v.teacher_id
+          WHERE v.active
+            AND c.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))
+            AND ($2::uuid IS NULL OR d.id=$2)
+            AND ($3::text IS NULL OR position(lower($3) IN lower(c.name))>0 OR position(lower($3) IN lower(d.name))>0 OR position(lower($3) IN lower(subject.name))>0 OR position(lower($3) IN lower(teacher.name))>0)
+            AND v.day_of_week=EXTRACT(DOW FROM (clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date)::int
+            AND ((v.valid_to IS NOT NULL AND v.valid_to<=v.valid_from) OR ((CASE WHEN v.time_basis='LEGACY_UTC' THEN v.valid_from AT TIME ZONE 'UTC' ELSE v.valid_from AT TIME ZONE 'Asia/Jakarta' END) < (((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date+1)::timestamp AT TIME ZONE 'Asia/Jakarta') AND (v.valid_to IS NULL OR (CASE WHEN v.time_basis='LEGACY_UTC' THEN v.valid_to AT TIME ZONE 'UTC' ELSE v.valid_to AT TIME ZONE 'Asia/Jakarta' END) >= ((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date::timestamp AT TIME ZONE 'Asia/Jakarta'))))
+        )"#;
+        let (open_count, saved_count, recon_count, summary_total): (i64, i64, i64, i64) =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "{evaluated_cte} SELECT count(*) FILTER (WHERE state='OPEN'), count(*) FILTER (WHERE state='SAVED'), count(*) FILTER (WHERE state='NEEDS_RECONCILIATION'), count(*) FROM evaluated"
+            )))
+            .bind(actor)
+            .bind(query.dormitory_id)
+            .bind(&query.search)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| F::Unavailable)?;
+        let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "{evaluated_cte} SELECT count(*) FROM evaluated WHERE ($4::text IS NULL OR state=$4)"
+        )))
+        .bind(actor)
+        .bind(query.dormitory_id)
+        .bind(&query.search)
+        .bind(&query.state)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|_| F::Unavailable)?;
+        let rows: Vec<serde_json::Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            r#"{evaluated_cte} SELECT json_build_object(
+                'scheduleId', schedule_id,
+                'classId', class_id,
+                'className', class_name,
+                'dormitoryId', dormitory_id,
+                'dormitoryName', dormitory_name,
+                'subjectName', subject_name,
+                'teacherName', teacher_name,
+                'slotNumber', slot_number,
+                'state', state
+            ) FROM evaluated
+            WHERE ($4::text IS NULL OR state=$4)
+            ORDER BY dormitory_name, class_name, slot_number, schedule_id
+            LIMIT $5 OFFSET $6"#
+        )))
+        .bind(actor)
+        .bind(query.dormitory_id)
+        .bind(&query.search)
+        .bind(&query.state)
+        .bind(query.limit)
+        .bind(query.offset)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|_| F::Unavailable)?;
         sqlx::query("INSERT INTO academic_attendance_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,'attendance.monitor','success')").bind(Uuid::new_v4()).bind(actor).bind(request).execute(&mut *tx).await.map_err(|_|F::Unavailable)?;
         tx.commit().await.map_err(|_| F::Unavailable)?;
-        Ok((rows, total))
+        Ok((
+            rows,
+            total,
+            MonitorSummary {
+                open: open_count,
+                saved: saved_count,
+                needs_reconciliation: recon_count,
+                total: summary_total,
+            },
+        ))
     }
     async fn correct(
         &self,
@@ -340,8 +424,8 @@ impl super::application::Repository for PgRepository {
             self.denied(actor, request, "attendance.preview").await?;
             return Err(F::Forbidden);
         }
-        let row=sqlx::query(r#"SELECT c.id AS class_id, sl.slot_number, sl.start_time::text AS slot_start, sl.end_time::text AS slot_end FROM academic_schedule_versions v
-          JOIN academic_classes c ON c.id=v.class_id JOIN academic_schedule_slots sl ON sl.id=v.slot_id
+        let row=sqlx::query(r#"SELECT c.id AS class_id, c.name AS class_name, d.name AS dormitory_name, subj.name AS subject_name, primary_t.name AS teacher_name, sl.slot_number, sl.start_time::text AS slot_start, sl.end_time::text AS slot_end, to_char(sl.start_time, 'HH24:MI') AS start_hhmm, to_char(sl.end_time, 'HH24:MI') AS end_hhmm FROM academic_schedule_versions v
+          JOIN academic_classes c ON c.id=v.class_id JOIN academic_dormitories d ON d.id=c.dormitory_id JOIN academic_subjects subj ON subj.id=v.subject_id JOIN academic_schedule_slots sl ON sl.id=v.slot_id
           JOIN academic_teachers primary_t ON primary_t.id=v.teacher_id LEFT JOIN academic_teachers t ON t.user_id=$1 AND t.active
           WHERE v.id=$2 AND v.active AND primary_t.active AND c.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))
           AND $3::text::date=(clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date AND v.day_of_week=EXTRACT(DOW FROM $3::text::date)::int
@@ -360,9 +444,15 @@ impl super::application::Repository for PgRepository {
             return Err(F::NotFound);
         };
         let class_id: Uuid = row.try_get("class_id").map_err(|_| F::Unavailable)?;
+        let class_name: String = row.try_get("class_name").map_err(|_| F::Unavailable)?;
+        let dormitory_name: String = row.try_get("dormitory_name").map_err(|_| F::Unavailable)?;
+        let subject_name: String = row.try_get("subject_name").map_err(|_| F::Unavailable)?;
+        let teacher_name: String = row.try_get("teacher_name").map_err(|_| F::Unavailable)?;
         let slot: i32 = row.try_get("slot_number").map_err(|_| F::Unavailable)?;
         let slot_start: String = row.try_get("slot_start").map_err(|_| F::Unavailable)?;
         let slot_end: String = row.try_get("slot_end").map_err(|_| F::Unavailable)?;
+        let start_hhmm: String = row.try_get("start_hhmm").map_err(|_| F::Unavailable)?;
+        let end_hhmm: String = row.try_get("end_hhmm").map_err(|_| F::Unavailable)?;
         let root:Option<Uuid>=sqlx::query_scalar("WITH RECURSIVE chain AS (SELECT id,source_schedule_id FROM academic_schedule_versions WHERE id=$1 UNION SELECT s.id,s.source_schedule_id FROM academic_schedule_versions s JOIN chain c ON c.source_schedule_id=s.id) SELECT id FROM chain WHERE source_schedule_id IS NULL LIMIT 1").bind(query.schedule_id).fetch_optional(&mut *tx).await.map_err(|_|F::Unavailable)?;
         let Some(root) = root else {
             tx.rollback().await.map_err(|_| F::Unavailable)?;
@@ -429,9 +519,22 @@ impl super::application::Repository for PgRepository {
         }
         sqlx::query("INSERT INTO academic_attendance_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,'attendance.preview','success')").bind(Uuid::new_v4()).bind(actor).bind(request).execute(&mut *tx).await.map_err(|_|F::Unavailable)?;
         tx.commit().await.map_err(|_| F::Unavailable)?;
-        Ok(
-            serde_json::json!({"scheduleId":query.schedule_id,"date":query.date,"alreadySubmitted":already,"records":rows}),
-        )
+        Ok(serde_json::json!({
+            "scheduleId": query.schedule_id,
+            "date": query.date,
+            "alreadySubmitted": already,
+            "schedule": {
+                "classId": class_id,
+                "className": class_name,
+                "dormitoryName": dormitory_name,
+                "subjectName": subject_name,
+                "teacherName": teacher_name,
+                "slotNumber": slot,
+                "startTime": start_hhmm,
+                "endTime": end_hhmm,
+            },
+            "records": rows
+        }))
     }
     async fn invalid(
         &self,

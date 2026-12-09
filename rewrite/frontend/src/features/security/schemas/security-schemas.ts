@@ -68,11 +68,21 @@ export const recordDepartureFormSchema = z.object({
   destination: z
     .string()
     .trim()
-    .min(1, 'Tujuan keluar wajib diisi.')
+    .min(1, 'Tujuan keluar / pulang wajib diisi.')
     .max(200, 'Tujuan maksimal 200 karakter.'),
   expectedReturnLocal: z.string(),
   note: z.string().max(500, 'Catatan maksimal 500 karakter.'),
 }) satisfies z.ZodType<RecordDepartureFormValues>
+
+export interface ExtendGatePassFormValues {
+  expectedReturnLocal: string
+  reason: string
+}
+
+export const extendGatePassFormSchema = z.object({
+  expectedReturnLocal: z.string().min(1, 'Rencana kembali baru wajib diisi.'),
+  reason: z.string().max(1000, 'Alasan maksimal 1.000 karakter.'),
+}) satisfies z.ZodType<ExtendGatePassFormValues>
 
 export interface CorrectGatePassFormValues {
   departedLocal: string

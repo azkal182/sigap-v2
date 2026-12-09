@@ -49,7 +49,7 @@ export function ExamsPage() {
     <div className="space-y-6">
       <div className="border-b border-border/70 pb-4">
         <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-          UJIAN &amp; PROGRES SKS (V5)
+          UJIAN &amp; PROGRES SKS
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">
           Ujian SKS &amp; Penilaian Santri

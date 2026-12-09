@@ -1,10 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
-  AlertCircle,
   AlertTriangle,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
+  CalendarClock,
   Edit3,
   Loader2,
   LogIn,
@@ -14,8 +11,17 @@ import {
   RotateCcw,
   ShieldAlert,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { toast } from 'sonner'
+import {
+  AsyncCombobox,
+  ConfirmDialog,
+  FeedbackAlert,
+  PaginationBar,
+  type AsyncComboboxOption,
+  type FeedbackMessage,
+} from '@/components/shared'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,10 +30,17 @@ import {
   CardAction,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -45,9 +58,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Textarea } from '@/components/ui/textarea'
 import { ApiClientError, type ApiPaginationMeta } from '@/lib/api-client'
 import {
   correctSecurityGatePass,
+  extendSecurityGatePass,
+  lookupSecurityStudents,
   recordSecurityDeparture,
   recordSecurityReturn,
   type SecurityGatePass,
@@ -55,11 +71,13 @@ import {
 import type { GatePassListStatus } from '../hooks/use-gate-passes'
 import {
   correctGatePassFormSchema,
+  extendGatePassFormSchema,
   formatJakartaDateTime,
   isoToJakartaLocalInput,
   localInputToJakartaRfc3339,
   recordDepartureFormSchema,
   type CorrectGatePassFormValues,
+  type ExtendGatePassFormValues,
   type RecordDepartureFormValues,
 } from '../schemas/security-schemas'
 
@@ -91,6 +109,33 @@ export interface GatePassListPanelProps {
   onUnauthenticated: () => void
 }
 
+function renderStatusBadge(pass: SecurityGatePass) {
+  if (pass.returnedAt) {
+    return (
+      <Badge variant="outline" className="text-emerald-700 dark:text-emerald-300">
+        Sudah Kembali
+      </Badge>
+    )
+  }
+  if (pass.isOverdue) {
+    return (
+      <Badge variant="destructive" className="gap-1">
+        <AlertTriangle aria-hidden="true" className="size-3" />
+        Terlambat Kembali
+      </Badge>
+    )
+  }
+  return (
+    <Badge
+      variant="secondary"
+      className="gap-1 bg-amber-500/15 text-amber-800 dark:text-amber-300"
+    >
+      <LogOut aria-hidden="true" className="size-3" />
+      Sedang di Luar
+    </Badge>
+  )
+}
+
 export function GatePassListPanel({
   status,
   items,
@@ -114,16 +159,16 @@ export function GatePassListPanel({
   const [draftSource, setDraftSource] =
     useState<GatePassSourceFilter>(sourceFilter)
   const [draftSearch, setDraftSearch] = useState(search)
-  const [showDepartForm, setShowDepartForm] = useState(false)
+  const [showDepartDialog, setShowDepartDialog] = useState(false)
+  const [selectedStudent, setSelectedStudent] =
+    useState<AsyncComboboxOption | null>(null)
   const [editing, setEditing] = useState<SecurityGatePass | null>(null)
+  const [extending, setExtending] = useState<SecurityGatePass | null>(null)
+  const [confirmReturnTarget, setConfirmReturnTarget] =
+    useState<SecurityGatePass | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [isMutating, setIsMutating] = useState(false)
-  const [feedback, setFeedback] = useState<{
-    kind: 'success' | 'error'
-    title: string
-    message: string
-    requestId?: string | null
-  } | null>(null)
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null)
 
   const departForm = useForm<RecordDepartureFormValues>({
     resolver: zodResolver(recordDepartureFormSchema),
@@ -132,6 +177,14 @@ export function GatePassListPanel({
       destination: '',
       expectedReturnLocal: '',
       note: '',
+    },
+  })
+
+  const extendForm = useForm<ExtendGatePassFormValues>({
+    resolver: zodResolver(extendGatePassFormSchema),
+    defaultValues: {
+      expectedReturnLocal: '',
+      reason: '',
     },
   })
 
@@ -147,6 +200,43 @@ export function GatePassListPanel({
     },
   })
 
+  const loadStudentOptions = useCallback(
+    async (query: string): Promise<AsyncComboboxOption[]> => {
+      try {
+        const list = await lookupSecurityStudents(query)
+        return list.map((s) => ({
+          value: s.id,
+          label: `${s.name} (${s.nis})`,
+          description: [
+            s.dormitoryName,
+            s.className,
+            s.hasActiveGatePass ? 'Sedang di luar' : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }))
+      } catch (err) {
+        if (err instanceof ApiClientError && err.status === 401) {
+          onUnauthenticated()
+        }
+        throw err
+      }
+    },
+    [onUnauthenticated],
+  )
+
+  const openDepartDialog = () => {
+    setFeedback(null)
+    setSelectedStudent(null)
+    departForm.reset({
+      studentId: '',
+      destination: '',
+      expectedReturnLocal: '',
+      note: '',
+    })
+    setShowDepartDialog(true)
+  }
+
   const handleDepart = async (values: RecordDepartureFormValues) => {
     if (isMutating) return
     setIsMutating(true)
@@ -161,12 +251,15 @@ export function GatePassListPanel({
         expectedReturnAt,
         note: values.note.trim() ? values.note.trim() : null,
       })
-      setShowDepartForm(false)
+      setShowDepartDialog(false)
+      setSelectedStudent(null)
       departForm.reset()
+      const msg = `${res.data.studentName} (${res.data.studentNis}) tercatat keluar menuju "${res.data.destination}".`
+      toast.success('Santri Keluar Tercatat', { description: msg })
       setFeedback({
         kind: 'success',
         title: 'Santri Keluar Tercatat',
-        message: `${res.data.studentName} (${res.data.studentNis}) tercatat keluar menuju "${res.data.destination}". Pilihan awal absensi akan mengikuti izin selama periode keluar.`,
+        message: `${msg} Pilihan awal absensi akan mengikuti izin selama periode keluar.`,
         requestId: res.meta.requestId || null,
       })
       await onReload()
@@ -176,10 +269,14 @@ export function GatePassListPanel({
           onUnauthenticated()
           return
         }
+        toast.error('Gagal Mencatat Santri Keluar', {
+          description: error.message,
+        })
         setFeedback({
           kind: 'error',
           title: 'Gagal Mencatat Santri Keluar',
           message: error.message,
+          code: error.code,
           requestId: error.requestId,
         })
       } else {
@@ -194,18 +291,92 @@ export function GatePassListPanel({
     }
   }
 
-  const handleReturn = async (pass: SecurityGatePass) => {
-    if (busyId || isMutating) return
+  const handleConfirmReturn = async () => {
+    if (!confirmReturnTarget || busyId || isMutating) return
+    const pass = confirmReturnTarget
     setBusyId(pass.id)
     setFeedback(null)
     try {
       const res = await recordSecurityReturn(pass.id, {
         expectedRevision: pass.revision,
       })
+      setConfirmReturnTarget(null)
+      const msg = `${res.data.studentName} tercatat kembali pada ${formatJakartaDateTime(res.data.returnedAt)}.`
+      toast.success('Santri Kembali Tercatat', { description: msg })
       setFeedback({
         kind: 'success',
         title: 'Santri Kembali Tercatat',
-        message: `${res.data.studentName} tercatat kembali pada ${formatJakartaDateTime(res.data.returnedAt)}.`,
+        message: msg,
+        requestId: res.meta.requestId || null,
+      })
+      await onReload()
+    } catch (error) {
+      setConfirmReturnTarget(null)
+      if (error instanceof ApiClientError) {
+        if (error.status === 401) {
+          onUnauthenticated()
+          return
+        }
+        toast.error('Gagal Mencatat Kembalinya Santri', {
+          description: error.message,
+        })
+        setFeedback({
+          kind: 'error',
+          title: 'Gagal Mencatat Kembalinya Santri',
+          message: error.message,
+          code: error.code,
+          requestId: error.requestId,
+        })
+        if (error.status === 409) await onReload()
+      } else {
+        setFeedback({
+          kind: 'error',
+          title: 'Gagal Mencatat Kembalinya Santri',
+          message: 'Terjadi gangguan jaringan saat menghubungi server.',
+        })
+      }
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const openExtend = (pass: SecurityGatePass) => {
+    setExtending(pass)
+    setFeedback(null)
+    extendForm.reset({
+      expectedReturnLocal: isoToJakartaLocalInput(pass.expectedReturnAt),
+      reason: '',
+    })
+  }
+
+  const handleExtend = async (values: ExtendGatePassFormValues) => {
+    if (!extending || isMutating) return
+    const expectedReturnAt = localInputToJakartaRfc3339(
+      values.expectedReturnLocal,
+    )
+    if (!expectedReturnAt) {
+      setFeedback({
+        kind: 'error',
+        title: 'Format Waktu Tidak Valid',
+        message: 'Periksa format rencana kembali baru.',
+      })
+      return
+    }
+    setIsMutating(true)
+    setFeedback(null)
+    try {
+      const res = await extendSecurityGatePass(extending.id, {
+        expectedRevision: extending.revision,
+        expectedReturnAt,
+        reason: values.reason.trim() ? values.reason.trim() : null,
+      })
+      setExtending(null)
+      const msg = `Rencana kembali ${res.data.studentName} diperbarui menjadi ${formatJakartaDateTime(res.data.expectedReturnAt)}.`
+      toast.success('Rencana Kembali Diperbarui', { description: msg })
+      setFeedback({
+        kind: 'success',
+        title: 'Rencana Kembali Diperbarui',
+        message: msg,
         requestId: res.meta.requestId || null,
       })
       await onReload()
@@ -215,22 +386,29 @@ export function GatePassListPanel({
           onUnauthenticated()
           return
         }
+        toast.error('Gagal Memperpanjang Rencana Kembali', {
+          description: error.message,
+        })
         setFeedback({
           kind: 'error',
-          title: 'Gagal Mencatat Kepulangan',
+          title: 'Gagal Memperpanjang Rencana Kembali',
           message: error.message,
+          code: error.code,
           requestId: error.requestId,
         })
-        if (error.status === 409) await onReload()
+        if (error.status === 409) {
+          setExtending(null)
+          await onReload()
+        }
       } else {
         setFeedback({
           kind: 'error',
-          title: 'Gagal Mencatat Kepulangan',
+          title: 'Gagal Memperpanjang Rencana Kembali',
           message: 'Terjadi gangguan jaringan saat menghubungi server.',
         })
       }
     } finally {
-      setBusyId(null)
+      setIsMutating(false)
     }
   }
 
@@ -273,10 +451,12 @@ export function GatePassListPanel({
         reason: values.reason.trim(),
       })
       setEditing(null)
+      const msg = `Koreksi catatan keamanan ${res.data.studentName} tersimpan (revisi ${res.data.revision}).`
+      toast.success('Koreksi Tersimpan', { description: msg })
       setFeedback({
         kind: 'success',
         title: 'Koreksi Catatan Keamanan Tersimpan',
-        message: `Catatan keluar-kembali ${res.data.studentName} diperbarui (Revisi ${res.data.revision}). Absensi yang sudah tersimpan tidak diubah otomatis.`,
+        message: `${msg} Absensi yang sudah tersimpan tidak berubah otomatis.`,
         requestId: res.meta.requestId || null,
       })
       await onReload()
@@ -286,10 +466,12 @@ export function GatePassListPanel({
           onUnauthenticated()
           return
         }
+        toast.error('Gagal Menyimpan Koreksi', { description: error.message })
         setFeedback({
           kind: 'error',
           title: 'Gagal Menyimpan Koreksi',
           message: error.message,
+          code: error.code,
           requestId: error.requestId,
         })
         if (error.status === 409) {
@@ -308,294 +490,402 @@ export function GatePassListPanel({
     }
   }
 
+  const handleFilterSubmit = (event: React.FormEvent) => {
+    event.preventDefault()
+    onApplyFilters(draftState, draftSource, draftSearch.trim())
+  }
+
   return (
     <div className="space-y-4">
-      {feedback && (
-        <Alert
-          variant={feedback.kind === 'error' ? 'destructive' : 'default'}
-          className={
-            feedback.kind === 'success'
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100'
-              : undefined
-          }
-        >
-          {feedback.kind === 'success' ? (
-            <CheckCircle2 aria-hidden="true" className="text-emerald-600" />
-          ) : (
-            <AlertCircle aria-hidden="true" />
-          )}
-          <AlertTitle>{feedback.title}</AlertTitle>
-          <AlertDescription>
-            <p>{feedback.message}</p>
-            {feedback.requestId && (
-              <p className="mt-1 font-mono text-xs opacity-90">
-                ID permintaan: {feedback.requestId}
-              </p>
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
+      <FeedbackAlert feedback={feedback} onDismiss={() => setFeedback(null)} />
 
-      {showDepartForm && canRecord && (
-        <Card className="border-primary/40">
-          <CardHeader className="border-b border-border/70">
-            <CardTitle className="text-base">
-              Catat Santri Keluar Pondok
-            </CardTitle>
-            <CardDescription>
-              Masukkan UUID santri aktif dalam cakupan asrama Anda, tujuan
-              keluar, dan rencana kembali (opsional).
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <form
-              onSubmit={departForm.handleSubmit((v) => void handleDepart(v))}
-              className="space-y-3"
-            >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="gate-depart-student">UUID Santri Aktif</Label>
-                  <Input
-                    id="gate-depart-student"
-                    placeholder="00000000-0000-4000-8000-000000009001"
-                    className="font-mono text-xs"
-                    {...departForm.register('studentId')}
-                  />
-                  {departForm.formState.errors.studentId && (
-                    <p className="text-xs text-destructive">
-                      {departForm.formState.errors.studentId.message}
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="gate-depart-dest">Tujuan Keluar</Label>
-                  <Input
-                    id="gate-depart-dest"
-                    placeholder="Contoh: Urusan keluarga / Klinik"
-                    {...departForm.register('destination')}
-                  />
-                  {departForm.formState.errors.destination && (
-                    <p className="text-xs text-destructive">
-                      {departForm.formState.errors.destination.message}
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="gate-depart-expected">
-                    Rencana Kembali (WIB, opsional)
-                  </Label>
-                  <Input
-                    id="gate-depart-expected"
-                    type="datetime-local"
-                    {...departForm.register('expectedReturnLocal')}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="gate-depart-note">Catatan (opsional)</Label>
-                  <Input
-                    id="gate-depart-note"
-                    placeholder="Contoh: Dijemput wali santri"
-                    {...departForm.register('note')}
-                  />
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" size="sm" disabled={isMutating}>
-                  {isMutating ? (
-                    <>
-                      <Loader2
-                        aria-hidden="true"
-                        size={14}
-                        className="animate-spin"
-                      />
-                      Menyimpan…
-                    </>
-                  ) : (
-                    'Simpan Catatan Keluar'
-                  )}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={isMutating}
-                  onClick={() => setShowDepartForm(false)}
-                >
-                  Batal
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+      {/* Dialog Catat Santri Keluar */}
+      <Dialog
+        open={showDepartDialog}
+        onOpenChange={(nextOpen) => {
+          if (!isMutating) setShowDepartDialog(nextOpen)
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Catat Izin Keluar / Pulang</DialogTitle>
+            <DialogDescription>
+              Cari nama atau NIS santri aktif dalam cakupan Anda. Mencakup izin
+              keluar sementara maupun pulang ke rumah; waktu berangkat dicatat
+              otomatis sesuai jam server saat disimpan.
+            </DialogDescription>
+          </DialogHeader>
 
-      {editing && canCorrect && (
-        <Card className="border-primary/40">
-          <CardHeader className="border-b border-border/70">
-            <CardTitle className="text-base">
-              Koreksi Catatan Keamanan — {editing.studentName}
-            </CardTitle>
-            <CardDescription>
-              NIS {editing.studentNis} · {editing.dormitoryName} · Revisi{' '}
-              {editing.revision}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <form
-              onSubmit={correctForm.handleSubmit((v) => void handleCorrect(v))}
-              className="space-y-3"
-            >
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <Label htmlFor="gate-corr-departed">Waktu Keluar (WIB)</Label>
-                  <Input
-                    id="gate-corr-departed"
-                    type="datetime-local"
-                    {...correctForm.register('departedLocal')}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="gate-corr-expected">
-                    Rencana Kembali (WIB)
-                  </Label>
-                  <Input
-                    id="gate-corr-expected"
-                    type="datetime-local"
-                    {...correctForm.register('expectedReturnLocal')}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="gate-corr-returned">
-                    Waktu Kembali (WIB)
-                  </Label>
-                  <Input
-                    id="gate-corr-returned"
-                    type="datetime-local"
-                    {...correctForm.register('returnedLocal')}
-                  />
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="gate-corr-dest">Tujuan</Label>
-                  <Input
-                    id="gate-corr-dest"
-                    {...correctForm.register('destination')}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="gate-corr-reason">
-                    Alasan Koreksi (wajib)
-                  </Label>
-                  <Input
-                    id="gate-corr-reason"
-                    placeholder="Contoh: Koreksi jam kembali aktual dari pos satpam"
-                    {...correctForm.register('reason')}
-                  />
-                  {correctForm.formState.errors.reason && (
-                    <p className="text-xs text-destructive">
-                      {correctForm.formState.errors.reason.message}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" size="sm" disabled={isMutating}>
-                  Simpan Koreksi
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
+          <form
+            className="space-y-4"
+            onSubmit={departForm.handleSubmit(handleDepart)}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-depart-student">Cari Santri Aktif</Label>
+              <AsyncCombobox
+                id="sec-depart-student"
+                value={selectedStudent?.value ?? ''}
+                selectedOption={selectedStudent}
+                loadOptions={loadStudentOptions}
+                placeholder="Ketik nama atau NIS santri..."
+                emptyMessage="Santri aktif tidak ditemukan dalam cakupan Anda."
+                disabled={isMutating}
+                invalid={Boolean(departForm.formState.errors.studentId)}
+                onSelect={(option) => {
+                  setSelectedStudent(option)
+                  departForm.setValue('studentId', option?.value ?? '', {
+                    shouldValidate: true,
+                  })
+                }}
+              />
+              {departForm.formState.errors.studentId && (
+                <p className="text-xs text-destructive">
+                  {departForm.formState.errors.studentId.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-depart-dest">Tujuan Keluar / Pulang</Label>
+              <Input
+                id="sec-depart-dest"
+                placeholder="Contoh: Klinik, Pulang ke rumah keperluan keluarga"
+                disabled={isMutating}
+                {...departForm.register('destination')}
+              />
+              {departForm.formState.errors.destination && (
+                <p className="text-xs text-destructive">
+                  {departForm.formState.errors.destination.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-depart-exp">
+                Rencana Kembali (WIB, opsional)
+              </Label>
+              <Input
+                id="sec-depart-exp"
+                type="datetime-local"
+                disabled={isMutating}
+                {...departForm.register('expectedReturnLocal')}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-depart-note">Catatan (opsional)</Label>
+              <Textarea
+                id="sec-depart-note"
+                rows={2}
+                placeholder="Contoh: Diantar wali santri"
+                disabled={isMutating}
+                {...departForm.register('note')}
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isMutating}
+                onClick={() => setShowDepartDialog(false)}
+              >
+                Batal
+              </Button>
+              <Button type="submit" disabled={isMutating}>
+                {isMutating && (
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                )}
+                Simpan Catatan Izin
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Perpanjang Rencana Kembali */}
+      <Dialog
+        open={Boolean(extending)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !isMutating) setExtending(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              Perpanjang Rencana Kembali: {extending?.studentName} (
+              {extending?.studentNis})
+            </DialogTitle>
+            <DialogDescription>
+              {extending?.expectedReturnAt
+                ? `Rencana kembali saat ini: ${formatJakartaDateTime(extending.expectedReturnAt)}. Masukkan waktu rencana kembali yang lebih akhir.`
+                : 'Belum ada rencana kembali tercatat. Tetapkan rencana kembali santri ke pondok.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form
+            className="space-y-4"
+            onSubmit={extendForm.handleSubmit(handleExtend)}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-ext-exp">Rencana Kembali Baru (WIB)</Label>
+              <Input
+                id="sec-ext-exp"
+                type="datetime-local"
+                disabled={isMutating}
+                {...extendForm.register('expectedReturnLocal')}
+              />
+              {extendForm.formState.errors.expectedReturnLocal && (
+                <p className="text-xs text-destructive">
+                  {extendForm.formState.errors.expectedReturnLocal.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-ext-reason">
+                Alasan Perpanjangan (opsional)
+              </Label>
+              <Textarea
+                id="sec-ext-reason"
+                rows={2}
+                placeholder="Contoh: Wali mengabari perpanjangan pulang 2 hari"
+                disabled={isMutating}
+                {...extendForm.register('reason')}
+              />
+              {extendForm.formState.errors.reason && (
+                <p className="text-xs text-destructive">
+                  {extendForm.formState.errors.reason.message}
+                </p>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isMutating}
+                onClick={() => setExtending(null)}
+              >
+                Batal
+              </Button>
+              <Button type="submit" disabled={isMutating}>
+                {isMutating && (
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                )}
+                Simpan Perpanjangan
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Koreksi Catatan Keamanan */}
+      <Dialog
+        open={Boolean(editing)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !isMutating) setEditing(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              Koreksi Catatan: {editing?.studentName} ({editing?.studentNis})
+            </DialogTitle>
+            <DialogDescription>
+              Memerlukan alasan koreksi wajib. Perubahan waktu tidak mengubah
+              absensi yang sudah tersimpan secara otomatis.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form
+            className="space-y-4"
+            onSubmit={correctForm.handleSubmit(handleCorrect)}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="sec-corr-dep">Waktu Keluar (WIB)</Label>
+                <Input
+                  id="sec-corr-dep"
+                  type="datetime-local"
                   disabled={isMutating}
-                  onClick={() => setEditing(null)}
-                >
-                  Batal
-                </Button>
+                  {...correctForm.register('departedLocal')}
+                />
               </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+              <div className="space-y-1.5">
+                <Label htmlFor="sec-corr-exp">Rencana Kembali (WIB)</Label>
+                <Input
+                  id="sec-corr-exp"
+                  type="datetime-local"
+                  disabled={isMutating}
+                  {...correctForm.register('expectedReturnLocal')}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="sec-corr-ret">
+                  Waktu Kembali Aktual (WIB, kosongkan jika masih di luar)
+                </Label>
+                <Input
+                  id="sec-corr-ret"
+                  type="datetime-local"
+                  disabled={isMutating}
+                  {...correctForm.register('returnedLocal')}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-corr-dest">Tujuan</Label>
+              <Input
+                id="sec-corr-dest"
+                disabled={isMutating}
+                {...correctForm.register('destination')}
+              />
+              {correctForm.formState.errors.destination && (
+                <p className="text-xs text-destructive">
+                  {correctForm.formState.errors.destination.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-corr-note">Catatan (opsional)</Label>
+              <Textarea
+                id="sec-corr-note"
+                rows={2}
+                disabled={isMutating}
+                {...correctForm.register('note')}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-corr-reason">Alasan Koreksi (wajib)</Label>
+              <Textarea
+                id="sec-corr-reason"
+                rows={2}
+                placeholder="Contoh: Salah catat waktu kembali oleh petugas keamanan"
+                disabled={isMutating}
+                {...correctForm.register('reason')}
+              />
+              {correctForm.formState.errors.reason && (
+                <p className="text-xs text-destructive">
+                  {correctForm.formState.errors.reason.message}
+                </p>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isMutating}
+                onClick={() => setEditing(null)}
+              >
+                Batal
+              </Button>
+              <Button type="submit" disabled={isMutating}>
+                {isMutating && (
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                )}
+                Simpan Koreksi
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Konfirmasi Catat Kembali */}
+      <ConfirmDialog
+        open={Boolean(confirmReturnTarget)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !busyId) setConfirmReturnTarget(null)
+        }}
+        title="Konfirmasi Kembali ke Pondok"
+        description={
+          confirmReturnTarget
+            ? `Catat ${confirmReturnTarget.studentName} (${confirmReturnTarget.studentNis}) telah kembali ke pondok sekarang?`
+            : ''
+        }
+        confirmLabel="Ya, Catat Kembali"
+        isPending={Boolean(busyId)}
+        onConfirm={handleConfirmReturn}
+      />
 
       <Card>
-        <CardHeader className="border-b border-border/70">
-          <div className="min-w-0">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <LogOut aria-hidden="true" size={16} className="text-primary" />
-              Pemantauan Santri Keluar–Kembali
+        <CardHeader>
+          <div>
+            <CardTitle className="text-base">
+              Daftar Izin Keluar &amp; Pulang Santri
             </CardTitle>
             <CardDescription>
-              Santri yang sedang di luar ditampilkan terlebih dahulu. Santri
-              melewati rencana kembali ditandai terlambat.
+              Santri yang masih di luar dan terlambat kembali ditampilkan paling
+              atas. Mencakup catatan operasional maupun hasil migrasi legacy.
             </CardDescription>
           </div>
-          <CardAction className="flex items-center gap-2">
-            {canRecord && (
+          <CardAction>
+            <div className="flex flex-wrap items-center gap-2">
+              {canRecord && (
+                <Button type="button" size="sm" onClick={openDepartDialog}>
+                  <Plus aria-hidden="true" className="size-4" />
+                  Catat Keluar / Pulang
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"
-                onClick={() => setShowDepartForm((v) => !v)}
+                variant="outline"
+                disabled={status === 'loading'}
+                onClick={() => void onReload()}
               >
-                <Plus aria-hidden="true" size={14} />
-                Catat Santri Keluar
+                <RefreshCw aria-hidden="true" className="size-3.5" />
+                Muat Ulang
               </Button>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={status === 'loading'}
-              onClick={() => void onReload()}
-            >
-              <RefreshCw
-                aria-hidden="true"
-                size={14}
-                className={status === 'loading' ? 'animate-spin' : undefined}
-              />
-              Muat Ulang
-            </Button>
+            </div>
           </CardAction>
         </CardHeader>
 
-        <CardContent className="space-y-4 pt-4">
-          <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/15 p-3 sm:grid-cols-4">
+        <CardContent className="space-y-4">
+          <form
+            onSubmit={handleFilterSubmit}
+            className="grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4"
+          >
             <div className="space-y-1">
-              <Label htmlFor="gate-filter-state" className="text-xs">
-                Status Keberadaan
+              <Label htmlFor="sec-filter-state" className="text-xs">
+                Status
               </Label>
               <Select
                 value={draftState || ALL_VALUE}
-                onValueChange={(v) =>
+                onValueChange={(val) =>
                   setDraftState(
-                    v === ALL_VALUE ? '' : (v as GatePassStateFilter),
+                    val === ALL_VALUE ? '' : (val as GatePassStateFilter),
                   )
                 }
               >
-                <SelectTrigger id="gate-filter-state" className="w-full">
+                <SelectTrigger id="sec-filter-state" className="w-full">
                   <SelectValue placeholder="Semua status" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL_VALUE}>Semua status</SelectItem>
-                  <SelectItem value="OUT">Belum Kembali (Di Luar)</SelectItem>
+                  <SelectItem value="OUT">Sedang di Luar</SelectItem>
                   <SelectItem value="OVERDUE">Terlambat Kembali</SelectItem>
                   <SelectItem value="RETURNED">Sudah Kembali</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+
             <div className="space-y-1">
-              <Label htmlFor="gate-filter-source" className="text-xs">
+              <Label htmlFor="sec-filter-source" className="text-xs">
                 Sumber Data
               </Label>
               <Select
                 value={draftSource || ALL_VALUE}
-                onValueChange={(v) =>
+                onValueChange={(val) =>
                   setDraftSource(
-                    v === ALL_VALUE ? '' : (v as GatePassSourceFilter),
+                    val === ALL_VALUE ? '' : (val as GatePassSourceFilter),
                   )
                 }
               >
-                <SelectTrigger id="gate-filter-source" className="w-full">
+                <SelectTrigger id="sec-filter-source" className="w-full">
                   <SelectValue placeholder="Semua sumber" />
                 </SelectTrigger>
                 <SelectContent>
@@ -605,26 +895,25 @@ export function GatePassListPanel({
                 </SelectContent>
               </Select>
             </div>
+
             <div className="space-y-1">
-              <Label htmlFor="gate-filter-search" className="text-xs">
-                Cari Nama / NIS / Tujuan
+              <Label htmlFor="sec-filter-search" className="text-xs">
+                Cari Santri / Tujuan
               </Label>
               <Input
-                id="gate-filter-search"
+                id="sec-filter-search"
+                placeholder="Nama, NIS, atau tujuan..."
                 value={draftSearch}
                 onChange={(e) => setDraftSearch(e.target.value)}
-                placeholder="Nama santri, NIS, atau tujuan…"
               />
             </div>
+
             <div className="flex items-end gap-2">
               <Button
-                type="button"
+                type="submit"
                 size="sm"
                 className="flex-1"
                 disabled={status === 'loading'}
-                onClick={() =>
-                  onApplyFilters(draftState, draftSource, draftSearch.trim())
-                }
               >
                 Terapkan
               </Button>
@@ -632,6 +921,8 @@ export function GatePassListPanel({
                 type="button"
                 size="sm"
                 variant="outline"
+                aria-label="Reset filter"
+                title="Reset filter"
                 disabled={status === 'loading'}
                 onClick={() => {
                   setDraftState('')
@@ -640,161 +931,233 @@ export function GatePassListPanel({
                   onResetFilters()
                 }}
               >
-                <RotateCcw aria-hidden="true" size={14} />
+                <RotateCcw aria-hidden="true" className="size-3.5" />
               </Button>
             </div>
-          </div>
+          </form>
 
           {status === 'loading' || status === 'idle' ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
-              <Loader2 aria-hidden="true" size={16} className="animate-spin" />
-              Memuat daftar keamanan keluar-kembali…
+            <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              <span>Memuat daftar keluar–kembali santri...</span>
             </div>
           ) : status === 'forbidden' ? (
-            <Alert
-              variant="destructive"
-              className="border-destructive/30 bg-destructive/5"
-            >
+            <Alert variant="destructive">
               <ShieldAlert aria-hidden="true" />
-              <AlertTitle>
-                Akses Keamanan Ditolak
-                {errorCode ? ` (${errorCode})` : ''}
-              </AlertTitle>
+              <AlertTitle>Akses Keamanan Ditolak</AlertTitle>
               <AlertDescription>
-                <p>
-                  {errorMessage ??
-                    'Halaman ini memerlukan permission security.gate:view dalam cakupan asrama Anda.'}
-                </p>
-                {requestId && (
-                  <p className="mt-1 font-mono text-xs opacity-90">
-                    ID permintaan: {requestId}
-                  </p>
-                )}
+                {errorMessage ??
+                  'Akun Anda tidak memiliki izin melihat catatan keamanan.'}
               </AlertDescription>
             </Alert>
           ) : status === 'error' ? (
-            <Alert
-              variant="destructive"
-              className="border-destructive/30 bg-destructive/5"
-            >
-              <AlertCircle aria-hidden="true" />
+            <Alert variant="destructive">
+              <ShieldAlert aria-hidden="true" />
               <AlertTitle>
-                Gagal Memuat Catatan Keamanan
-                {errorCode ? ` (${errorCode})` : ''}
+                Gagal Memuat Data {errorCode ? `(${errorCode})` : ''}
               </AlertTitle>
-              <AlertDescription className="space-y-2">
-                <p>
-                  {errorMessage ??
-                    'Terjadi gangguan saat memuat daftar keamanan keluar-kembali.'}
-                </p>
-                {requestId && (
-                  <p className="font-mono text-xs opacity-90">
-                    ID permintaan: {requestId}
-                  </p>
-                )}
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() => void onReload()}
-                >
-                  Coba Lagi
-                </Button>
+              <AlertDescription>
+                {errorMessage}
+                {requestId ? ` (ID: ${requestId})` : ''}
               </AlertDescription>
             </Alert>
           ) : items.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-10 text-center">
-              <p className="text-sm font-medium text-foreground">
-                Belum ada catatan keluar-kembali pada filter ini
-              </p>
+            <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+              Tidak ada catatan keluar–kembali pada filter saat ini.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Santri</TableHead>
-                    <TableHead>Tujuan &amp; Catatan</TableHead>
-                    <TableHead>Keluar / Rencana Kembali</TableHead>
-                    <TableHead>Status</TableHead>
-                    {(canRecord || canCorrect) && (
+            <>
+              {/* Tampilan Kartu Mobile */}
+              <div className="space-y-3 md:hidden">
+                {items.map((pass) => (
+                  <div
+                    key={pass.id}
+                    className="space-y-2.5 rounded-lg border bg-card p-3.5 shadow-2xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-foreground">
+                          {pass.studentName}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {pass.studentNis} · {pass.dormitoryName}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1">
+                        {renderStatusBadge(pass)}
+                        {pass.source === 'LEGACY' && (
+                          <Badge variant="outline" className="text-[10px]">
+                            Migrasi Legacy
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1 text-xs">
+                      <p className="font-medium text-foreground">
+                        {pass.destination}
+                      </p>
+                      {pass.note && (
+                        <p className="text-muted-foreground">{pass.note}</p>
+                      )}
+                      <p className="text-muted-foreground">
+                        Keluar: {formatJakartaDateTime(pass.departedAt)}
+                      </p>
+                      {pass.expectedReturnAt && (
+                        <p className="text-muted-foreground">
+                          Rencana kembali:{' '}
+                          {formatJakartaDateTime(pass.expectedReturnAt)}
+                        </p>
+                      )}
+                      {pass.returnedAt && (
+                        <p className="text-emerald-700 dark:text-emerald-300">
+                          Kembali: {formatJakartaDateTime(pass.returnedAt)}
+                        </p>
+                      )}
+                    </div>
+
+                    {(canRecord && !pass.returnedAt) || canCorrect ? (
+                      <div className="flex flex-wrap gap-2 border-t pt-2.5">
+                        {canRecord && !pass.returnedAt && (
+                          <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="flex-1"
+                              disabled={busyId === pass.id || isMutating}
+                              onClick={() => setConfirmReturnTarget(pass)}
+                            >
+                              <LogIn aria-hidden="true" className="size-3.5" />
+                              Catat Kembali
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isMutating}
+                              onClick={() => openExtend(pass)}
+                            >
+                              <CalendarClock
+                                aria-hidden="true"
+                                className="size-3.5"
+                              />
+                              Perpanjang
+                            </Button>
+                          </>
+                        )}
+                        {canCorrect && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isMutating}
+                            onClick={() => openCorrection(pass)}
+                          >
+                            <Edit3 aria-hidden="true" className="size-3.5" />
+                            Koreksi
+                          </Button>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+
+              {/* Tampilan Tabel Desktop */}
+              <div className="hidden rounded-lg border md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Santri</TableHead>
+                      <TableHead>Tujuan &amp; Catatan</TableHead>
+                      <TableHead>Waktu Keluar / Kembali</TableHead>
+                      <TableHead>Status</TableHead>
                       <TableHead className="text-right">Aksi</TableHead>
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {items.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="text-xs">
-                        <p className="font-semibold">{item.studentName}</p>
-                        <p className="font-mono text-[11px] text-muted-foreground">
-                          NIS {item.studentNis} · {item.dormitoryName} (
-                          {item.groupScope})
-                        </p>
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        <p className="font-medium">{item.destination}</p>
-                        {item.note && (
-                          <p className="text-muted-foreground">{item.note}</p>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        <p>Keluar: {formatJakartaDateTime(item.departedAt)}</p>
-                        <p>
-                          Rencana:{' '}
-                          {formatJakartaDateTime(item.expectedReturnAt)}
-                        </p>
-                        {item.returnedAt && (
-                          <p className="text-foreground">
-                            Kembali: {formatJakartaDateTime(item.returnedAt)}
-                          </p>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {item.source === 'LEGACY' && (
-                            <Badge
-                              variant="outline"
-                              className="border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"
-                            >
-                              Migrasi Legacy
-                            </Badge>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {items.map((pass) => (
+                      <TableRow key={pass.id}>
+                        <TableCell>
+                          <div className="font-medium">{pass.studentName}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {pass.studentNis} · {pass.dormitoryName}
+                          </div>
+                        </TableCell>
+                        <TableCell className="max-w-xs">
+                          <div className="text-sm font-medium">
+                            {pass.destination}
+                          </div>
+                          {pass.note && (
+                            <div className="text-xs text-muted-foreground">
+                              {pass.note}
+                            </div>
                           )}
-                          {item.returnedAt ? (
-                            <Badge
-                              variant="outline"
-                              className="border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200"
-                            >
-                              Sudah Kembali
-                            </Badge>
-                          ) : item.isOverdue ? (
-                            <Badge variant="destructive" className="gap-1">
-                              <AlertTriangle aria-hidden="true" size={11} />
-                              Terlambat Kembali
-                            </Badge>
-                          ) : (
-                            <Badge
-                              variant="outline"
-                              className="border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"
-                            >
-                              Di Luar Pondok
-                            </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <div>
+                            <span className="text-muted-foreground">
+                              Keluar:{' '}
+                            </span>
+                            {formatJakartaDateTime(pass.departedAt)}
+                          </div>
+                          {pass.expectedReturnAt && (
+                            <div>
+                              <span className="text-muted-foreground">
+                                Rencana:{' '}
+                              </span>
+                              {formatJakartaDateTime(pass.expectedReturnAt)}
+                            </div>
                           )}
-                        </div>
-                      </TableCell>
-                      {(canRecord || canCorrect) && (
+                          {pass.returnedAt && (
+                            <div>
+                              <span className="text-muted-foreground">
+                                Kembali:{' '}
+                              </span>
+                              {formatJakartaDateTime(pass.returnedAt)}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-col items-start gap-1">
+                            {renderStatusBadge(pass)}
+                            {pass.source === 'LEGACY' && (
+                              <Badge variant="outline" className="text-[10px]">
+                                Migrasi Legacy
+                              </Badge>
+                            )}
+                          </div>
+                        </TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1.5">
-                            {canRecord && !item.returnedAt && (
-                              <Button
-                                type="button"
-                                size="xs"
-                                disabled={busyId === item.id || isMutating}
-                                onClick={() => void handleReturn(item)}
-                              >
-                                <LogIn aria-hidden="true" size={12} />
-                                Catat Kembali
-                              </Button>
+                            {canRecord && !pass.returnedAt && (
+                              <>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  disabled={busyId === pass.id || isMutating}
+                                  onClick={() => setConfirmReturnTarget(pass)}
+                                >
+                                  <LogIn
+                                    aria-hidden="true"
+                                    className="size-3"
+                                  />
+                                  Catat Kembali
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  disabled={isMutating}
+                                  onClick={() => openExtend(pass)}
+                                >
+                                  <CalendarClock
+                                    aria-hidden="true"
+                                    className="size-3"
+                                  />
+                                  Perpanjang
+                                </Button>
+                              </>
                             )}
                             {canCorrect && (
                               <Button
@@ -802,56 +1165,33 @@ export function GatePassListPanel({
                                 size="xs"
                                 variant="outline"
                                 disabled={isMutating}
-                                onClick={() => openCorrection(item)}
+                                onClick={() => openCorrection(pass)}
                               >
-                                <Edit3 aria-hidden="true" size={12} />
+                                <Edit3 aria-hidden="true" className="size-3" />
                                 Koreksi
                               </Button>
                             )}
                           </div>
                         </TableCell>
-                      )}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+
+          {pagination && pagination.totalPages > 0 && (
+            <PaginationBar
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              itemLabel="catatan"
+              disabled={status === 'loading'}
+              onPageChange={onPageChange}
+            />
           )}
         </CardContent>
-
-        {pagination && pagination.total > 0 && (
-          <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 text-xs text-muted-foreground">
-            <span>
-              Halaman {pagination.page} dari{' '}
-              {Math.max(1, pagination.totalPages)} ({pagination.total} catatan)
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={status === 'loading' || pagination.page <= 1}
-                onClick={() => onPageChange(pagination.page - 1)}
-              >
-                <ChevronLeft aria-hidden="true" size={12} />
-                Sebelumnya
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={
-                  status === 'loading' ||
-                  pagination.page >= Math.max(1, pagination.totalPages)
-                }
-                onClick={() => onPageChange(pagination.page + 1)}
-              >
-                Berikutnya
-                <ChevronRight aria-hidden="true" size={12} />
-              </Button>
-            </div>
-          </CardFooter>
-        )}
       </Card>
     </div>
   )

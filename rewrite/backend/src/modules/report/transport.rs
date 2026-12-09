@@ -353,3 +353,47 @@ pub async fn homeroom_zip(
         ),
     }
 }
+
+pub async fn dashboard_summary(
+    State(state): State<AppState>,
+    Extension(id): Extension<RequestId>,
+    headers: HeaderMap,
+) -> Response {
+    let actor = match auth::authenticate(&state.pool, &headers).await {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return error(
+                StatusCode::UNAUTHORIZED,
+                &id,
+                "UNAUTHENTICATED",
+                "Sesi tidak valid.",
+            );
+        }
+        Err(_) => {
+            return error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                &id,
+                "SERVICE_UNAVAILABLE",
+                "Layanan belum siap.",
+            );
+        }
+    };
+    match db::dashboard_summary(&state.pool, actor).await {
+        Ok(Some(data)) => respond_json(
+            StatusCode::OK,
+            json!({"data": data, "meta": {"requestId": id.0}}),
+        ),
+        Ok(None) => error(
+            StatusCode::UNAUTHORIZED,
+            &id,
+            "UNAUTHENTICATED",
+            "Sesi tidak valid.",
+        ),
+        Err(_) => error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            &id,
+            "SERVICE_UNAVAILABLE",
+            "Layanan belum siap.",
+        ),
+    }
+}

@@ -67,6 +67,32 @@ impl ListHealthVisitsQuery {
     }
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StudentLookupQuery {
+    pub search: Option<String>,
+    pub limit: Option<i64>,
+}
+
+pub struct ValidatedLookupQuery {
+    pub search: String,
+    pub limit: i64,
+}
+
+impl StudentLookupQuery {
+    pub fn validate(self) -> Option<ValidatedLookupQuery> {
+        let search = self.search.map(|s| s.trim().to_string())?;
+        if search.is_empty() || search.len() > 100 {
+            return None;
+        }
+        let limit = self.limit.unwrap_or(15);
+        if !(1..=25).contains(&limit) {
+            return None;
+        }
+        Some(ValidatedLookupQuery { search, limit })
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateHealthVisitInput {
@@ -175,5 +201,22 @@ mod tests {
             ..valid_corr
         };
         assert!(!inverted_corr.valid());
+
+        assert!(
+            StudentLookupQuery {
+                search: Some("2026".into()),
+                limit: Some(15),
+            }
+            .validate()
+            .is_some()
+        );
+        assert!(
+            StudentLookupQuery {
+                search: None,
+                limit: None,
+            }
+            .validate()
+            .is_none()
+        );
     }
 }

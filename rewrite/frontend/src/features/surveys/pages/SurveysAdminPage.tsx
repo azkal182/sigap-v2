@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, ClipboardList, Download, ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
+import { ConfirmDialog } from '@/components/shared'
 import { useMyAccess } from '@/features/access'
 import { ApiClientError } from '@/lib/api-client'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -91,6 +93,9 @@ export function SurveysAdminPage() {
 
   const [periods, setPeriods] = useState<SurveyPeriod[]>([])
   const [selectedId, setSelectedId] = useState<string>('')
+  const [confirmActivateTarget, setConfirmActivateTarget] =
+    useState<SurveyPeriod | null>(null)
+  const [activating, setActivating] = useState(false)
   const [stats, setStats] = useState<SurveyPeriodStats | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -295,11 +300,13 @@ export function SurveysAdminPage() {
                       type="button"
                       size="sm"
                       variant="ghost"
+                      aria-label={`Hapus pertanyaan ${f.label}`}
+                      title="Hapus pertanyaan"
                       onClick={() =>
                         setFields((prev) => prev.filter((_, i) => i !== idx))
                       }
                     >
-                      <Trash2 className="size-4" />
+                      <Trash2 aria-hidden="true" className="size-4" />
                     </Button>
                   </div>
                 ))}
@@ -415,7 +422,8 @@ export function SurveysAdminPage() {
                           type="button"
                           size="sm"
                           variant="secondary"
-                          onClick={() => void handleActivate(p.id)}
+                          disabled={activating}
+                          onClick={() => setConfirmActivateTarget(p)}
                         >
                           <CheckCircle2 className="mr-1 size-4" />
                           Aktifkan
@@ -569,10 +577,46 @@ export function SurveysAdminPage() {
                   </TableBody>
                 </Table>
               )}
+              {stats.comments.length > 50 && (
+                <p className="text-xs text-muted-foreground">
+                  Menampilkan 50 komentar pertama dari{' '}
+                  <strong>{stats.comments.length}</strong> komentar. Gunakan
+                  tombol <strong>Unduh Komentar CSV</strong> untuk melihat
+                  seluruh komentar.
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmActivateTarget)}
+        onOpenChange={(open) => {
+          if (!open && !activating) setConfirmActivateTarget(null)
+        }}
+        title="Aktifkan Periode Survei?"
+        description={
+          confirmActivateTarget
+            ? `Mengaktifkan "${confirmActivateTarget.name}" akan otomatis menonaktifkan periode survei publik yang sedang berjalan.`
+            : ''
+        }
+        confirmLabel="Ya, Aktifkan"
+        isPending={activating}
+        onConfirm={async () => {
+          if (!confirmActivateTarget) return
+          setActivating(true)
+          try {
+            await handleActivate(confirmActivateTarget.id)
+            toast.success('Periode survei diaktifkan', {
+              description: confirmActivateTarget.name,
+            })
+            setConfirmActivateTarget(null)
+          } finally {
+            setActivating(false)
+          }
+        }}
+      />
     </div>
   )
 }

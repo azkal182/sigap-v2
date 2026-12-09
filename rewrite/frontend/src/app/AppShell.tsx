@@ -6,6 +6,7 @@ import {
   BarChart3,
   BookOpenCheck,
   CalendarDays,
+  CalendarX2,
   ClipboardCheck,
   ClipboardList,
   Clock,
@@ -18,6 +19,7 @@ import {
   Layers,
   LayoutDashboard,
   LogOut,
+  Plug,
   School,
   Shield,
   ShieldCheck,
@@ -61,30 +63,25 @@ const ROLE_CATALOG_PERMISSIONS = [
   'role:edit',
 ] as const
 
-interface OperationalNavItem {
+interface NavItem {
   title: string
   path: string
   icon: typeof LayoutDashboard
+  isActive?: (pathname: string) => boolean
 }
 
-interface AdminNavItem {
-  title: string
-  path: string
-  icon: typeof UserCog
+interface NavGroupSection {
+  id: string
+  label: string
+  items: NavItem[]
 }
 
-const UPCOMING_MODULE_ITEMS = [
-  {
-    title: 'Unit Kesehatan (UKS)',
-    slice: 'V4',
-    icon: HeartPulse,
-  },
-  {
-    title: 'Ujian & Progres SKS',
-    slice: 'V5',
-    icon: GraduationCap,
-  },
-] as const
+function defaultIsActive(path: string, pathname: string): boolean {
+  if (path === '/') {
+    return pathname === '/'
+  }
+  return pathname === path || pathname.startsWith(`${path}/`)
+}
 
 export function AppShell() {
   const {
@@ -96,192 +93,42 @@ export function AppShell() {
   const access = useMyAccess()
   const location = useLocation()
 
-  const visibleOperationalItems: OperationalNavItem[] = [
+  const canFallbackOnError = access.status === 'error'
+  const isReady = access.status === 'ready'
+  const hasFullScope =
+    isReady &&
+    access.allDormitories &&
+    access.groupScopes.includes('PUTRA') &&
+    access.groupScopes.includes('PUTRI')
+  const hasBothGroups =
+    isReady &&
+    access.groupScopes.includes('PUTRA') &&
+    access.groupScopes.includes('PUTRI')
+
+  const visibleMainItems: NavItem[] = [
     {
-      title: 'Ringkasan Sesi',
+      title: 'Beranda',
       path: '/',
       icon: LayoutDashboard,
     },
   ]
 
-  if (access.status !== 'ready' || access.hasPermission('student', 'view')) {
-    visibleOperationalItems.push({
-      title: 'Data & Riwayat Santri',
-      path: '/students',
-      icon: Users,
-    })
-  } else if (access.hasPermission('student', 'add')) {
-    visibleOperationalItems.push({
-      title: 'Tambah Santri',
-      path: '/students/new',
-      icon: UserPlus,
-    })
-  }
-
-  if (access.status !== 'ready' || access.hasPermission('dormitory', 'view')) {
-    visibleOperationalItems.push({
-      title: 'Asrama, Fan & Kelas',
-      path: '/academic/dormitories',
-      icon: BookOpenCheck,
-    })
-  }
-
+  const visibleAttendanceItems: NavItem[] = []
   if (
-    access.status === 'error' ||
-    (access.status === 'ready' &&
-      access.hasPermission('student', 'view') &&
-      access.hasPermission('student', 'edit'))
-  ) {
-    visibleOperationalItems.push({
-      title: 'Perpindahan & Kenaikan',
-      path: '/academic/enrollments',
-      icon: ArrowLeftRight,
-    })
-  }
-
-  if (
-    access.status === 'error' ||
-    (access.status === 'ready' &&
-      access.hasPermission('dormitory', 'view') &&
-      access.allDormitories &&
-      access.groupScopes.includes('PUTRA') &&
-      access.groupScopes.includes('PUTRI'))
-  ) {
-    visibleOperationalItems.push({
-      title: 'Rekonsiliasi SKS',
-      path: '/academic/sks-reconciliation',
-      icon: AlertTriangle,
-    })
-  }
-
-  visibleOperationalItems.push({
-    title: 'Keamanan & Password',
-    path: '/account/security',
-    icon: KeyRound,
-  })
-
-  const visibleTeachingItems: OperationalNavItem[] = []
-  if (
-    access.status !== 'ready' ||
-    access.hasAnyPermission(TEACHER_VIEW_PERMISSIONS)
-  ) {
-    visibleTeachingItems.push({
-      title: 'Pengajar',
-      path: '/teaching/teachers',
-      icon: GraduationCap,
-    })
-  }
-  if (
-    access.status === 'error' ||
-    (access.status === 'ready' &&
-      access.hasPermission('dormitory.schedule', 'view'))
-  ) {
-    visibleTeachingItems.push({
-      title: 'Slot Waktu',
-      path: '/teaching/slots',
-      icon: Clock,
-    })
-  }
-  if (
-    access.status !== 'ready' ||
-    access.hasAnyPermission(SCHEDULE_VIEW_PERMISSIONS)
-  ) {
-    visibleTeachingItems.push({
-      title: 'Jadwal Pelajaran',
-      path: '/teaching/schedules',
-      icon: CalendarDays,
-    })
-  }
-  if (
-    access.status === 'error' ||
-    (access.status === 'ready' &&
-      access.hasPermission('dormitory.schedule', 'view') &&
-      access.allDormitories &&
-      access.groupScopes.includes('PUTRA') &&
-      access.groupScopes.includes('PUTRI'))
-  ) {
-    visibleTeachingItems.push({
-      title: 'Rekonsiliasi Jadwal',
-      path: '/teaching/schedules/reconciliation',
-      icon: AlertTriangle,
-    })
-  }
-
-  if (
-    access.status === 'error' ||
-    (access.status === 'ready' &&
-      access.hasPermission('academic.registration-test', 'view'))
-  ) {
-    visibleTeachingItems.push({
-      title: 'Ujian & Progres SKS',
-      path: '/exams',
-      icon: Award,
-    })
-  }
-
-  if (
-    access.status === 'error' ||
-    (access.status === 'ready' &&
-      (access.hasPermission('report-attend', 'view') ||
-        access.hasPermission('dormitory.report', 'view') ||
-        access.hasPermission('attendance', 'view')))
-  ) {
-    visibleTeachingItems.push({
-      title: 'Laporan Akademik',
-      path: '/reports',
-      icon: BarChart3,
-    })
-  }
-
-  if (
-    access.status === 'error' ||
-    (access.status === 'ready' &&
-      (access.hasPermission('leadership', 'view') ||
-        access.hasPermission('leadership.list', 'view') ||
-        access.hasPermission('leadership.term', 'view')))
-  ) {
-    visibleTeachingItems.push({
-      title: 'Kepengurusan',
-      path: '/leadership',
-      icon: Crown,
-    })
-  }
-
-  if (
-    access.status === 'error' ||
-    (access.status === 'ready' && access.hasPermission('survey', 'manage'))
-  ) {
-    visibleTeachingItems.push({
-      title: 'Survei & Periode',
-      path: '/admin/surveys',
-      icon: ClipboardList,
-    })
-  }
-
-  const visibleAttendanceItems: OperationalNavItem[] = []
-  if (
-    access.status === 'error' ||
-    (access.status === 'ready' && access.hasPermission('attendance', 'view'))
+    canFallbackOnError ||
+    (isReady && access.hasPermission('attendance', 'view'))
   ) {
     visibleAttendanceItems.push({
       title: 'Isi Absensi',
       path: '/attendance',
       icon: ClipboardCheck,
+      isActive: (pathname) =>
+        pathname === '/attendance' || pathname.startsWith('/attendance/take/'),
     })
   }
   if (
-    access.status === 'error' ||
-    (access.status === 'ready' && access.hasPermission('attendance', 'correct'))
-  ) {
-    visibleAttendanceItems.push({
-      title: 'Koreksi Absensi',
-      path: '/attendance/corrections',
-      icon: Edit3,
-    })
-  }
-  if (
-    access.status === 'error' ||
-    (access.status === 'ready' && access.hasPermission('attendance', 'monitor'))
+    canFallbackOnError ||
+    (isReady && access.hasPermission('attendance', 'monitor'))
   ) {
     visibleAttendanceItems.push({
       title: 'Monitoring Absensi',
@@ -290,8 +137,18 @@ export function AppShell() {
     })
   }
   if (
-    access.status === 'error' ||
-    (access.status === 'ready' &&
+    canFallbackOnError ||
+    (isReady && access.hasPermission('attendance', 'correct'))
+  ) {
+    visibleAttendanceItems.push({
+      title: 'Koreksi Absensi',
+      path: '/attendance/corrections',
+      icon: Edit3,
+    })
+  }
+  if (
+    canFallbackOnError ||
+    (isReady &&
       (access.hasPermission('attendance', 'view') ||
         access.hasPermission('attendance', 'monitor') ||
         access.hasPermission('attendance', 'correct') ||
@@ -307,10 +164,10 @@ export function AppShell() {
     })
   }
 
-  const visibleSecurityItems: OperationalNavItem[] = []
+  const visibleSecurityItems: NavItem[] = []
   if (
-    access.status === 'error' ||
-    (access.status === 'ready' && access.hasPermission('security.gate', 'view'))
+    canFallbackOnError ||
+    (isReady && access.hasPermission('security.gate', 'view'))
   ) {
     visibleSecurityItems.push({
       title: 'Keamanan Keluar–Kembali',
@@ -319,8 +176,8 @@ export function AppShell() {
     })
   }
   if (
-    access.status === 'error' ||
-    (access.status === 'ready' && access.hasPermission('health.visit', 'view'))
+    canFallbackOnError ||
+    (isReady && access.hasPermission('health.visit', 'view'))
   ) {
     visibleSecurityItems.push({
       title: 'Kunjungan UKS',
@@ -329,8 +186,127 @@ export function AppShell() {
     })
   }
 
-  const visibleAdminItems: AdminNavItem[] = []
-  if (access.status === 'error') {
+  const visibleAcademicItems: NavItem[] = []
+  if (
+    canFallbackOnError ||
+    (isReady && access.hasPermission('student', 'view'))
+  ) {
+    visibleAcademicItems.push({
+      title: 'Data & Riwayat Santri',
+      path: '/students',
+      icon: Users,
+    })
+  } else if (isReady && access.hasPermission('student', 'add')) {
+    visibleAcademicItems.push({
+      title: 'Tambah Santri',
+      path: '/students/new',
+      icon: UserPlus,
+    })
+  }
+  if (
+    canFallbackOnError ||
+    (isReady && access.hasPermission('dormitory', 'view'))
+  ) {
+    visibleAcademicItems.push({
+      title: 'Asrama, Fan & Kelas',
+      path: '/academic/dormitories',
+      icon: BookOpenCheck,
+    })
+  }
+  if (
+    canFallbackOnError ||
+    (isReady &&
+      access.hasPermission('student', 'view') &&
+      access.hasPermission('student', 'edit'))
+  ) {
+    visibleAcademicItems.push({
+      title: 'Perpindahan & Kenaikan',
+      path: '/academic/enrollments',
+      icon: ArrowLeftRight,
+    })
+  }
+  if (
+    canFallbackOnError ||
+    (isReady && access.hasAnyPermission(TEACHER_VIEW_PERMISSIONS))
+  ) {
+    visibleAcademicItems.push({
+      title: 'Pengajar',
+      path: '/teaching/teachers',
+      icon: GraduationCap,
+    })
+  }
+  if (
+    canFallbackOnError ||
+    (isReady && access.hasAnyPermission(SCHEDULE_VIEW_PERMISSIONS))
+  ) {
+    visibleAcademicItems.push({
+      title: 'Jadwal Pelajaran',
+      path: '/teaching/schedules',
+      icon: CalendarDays,
+      isActive: (pathname) => pathname === '/teaching/schedules',
+    })
+  }
+  if (
+    canFallbackOnError ||
+    (isReady && access.hasPermission('dormitory.schedule', 'view'))
+  ) {
+    visibleAcademicItems.push({
+      title: 'Slot Waktu',
+      path: '/teaching/slots',
+      icon: Clock,
+    })
+  }
+  if (
+    canFallbackOnError ||
+    (isReady && access.hasPermission('academic.registration-test', 'view'))
+  ) {
+    visibleAcademicItems.push({
+      title: 'Ujian & Progres SKS',
+      path: '/exams',
+      icon: Award,
+    })
+  }
+
+  const visibleReportItems: NavItem[] = []
+  if (
+    canFallbackOnError ||
+    (isReady &&
+      (access.hasPermission('report-attend', 'view') ||
+        access.hasPermission('dormitory.report', 'view') ||
+        access.hasPermission('attendance', 'view')))
+  ) {
+    visibleReportItems.push({
+      title: 'Laporan Akademik',
+      path: '/reports',
+      icon: BarChart3,
+    })
+  }
+  if (
+    canFallbackOnError ||
+    (isReady &&
+      (access.hasPermission('leadership', 'view') ||
+        access.hasPermission('leadership.list', 'view') ||
+        access.hasPermission('leadership.term', 'view')))
+  ) {
+    visibleReportItems.push({
+      title: 'Kepengurusan',
+      path: '/leadership',
+      icon: Crown,
+    })
+  }
+  if (
+    canFallbackOnError ||
+    (isReady && access.hasPermission('survey', 'manage'))
+  ) {
+    visibleReportItems.push({
+      title: 'Survei & Periode',
+      path: '/admin/surveys',
+      icon: ClipboardList,
+    })
+  }
+
+  const visibleAdminItems: NavItem[] = []
+  if (canFallbackOnError) {
     visibleAdminItems.push(
       {
         title: 'Manajemen Akun',
@@ -343,6 +319,11 @@ export function AppShell() {
         icon: Shield,
       },
       {
+        title: 'Integrasi & Distribusi',
+        path: '/admin/integrations',
+        icon: Plug,
+      },
+      {
         title: 'Audit Aktivitas',
         path: '/admin/audit-events',
         icon: Activity,
@@ -353,12 +334,17 @@ export function AppShell() {
         icon: Layers,
       },
       {
-        title: 'Integrasi & Distribusi',
-        path: '/admin/integrations',
-        icon: KeyRound,
+        title: 'Rekonsiliasi SKS',
+        path: '/academic/sks-reconciliation',
+        icon: AlertTriangle,
+      },
+      {
+        title: 'Rekonsiliasi Jadwal',
+        path: '/teaching/schedules/reconciliation',
+        icon: CalendarX2,
       },
     )
-  } else if (access.status === 'ready') {
+  } else if (isReady) {
     if (access.hasPermission('user', 'view')) {
       visibleAdminItems.push({
         title: 'Manajemen Akun',
@@ -381,11 +367,15 @@ export function AppShell() {
       })
     }
 
-    if (
-      access.hasPermission('audit', 'view') &&
-      access.groupScopes.includes('PUTRA') &&
-      access.groupScopes.includes('PUTRI')
-    ) {
+    if (access.hasPermission('integration', 'manage') && hasFullScope) {
+      visibleAdminItems.push({
+        title: 'Integrasi & Distribusi',
+        path: '/admin/integrations',
+        icon: Plug,
+      })
+    }
+
+    if (access.hasPermission('audit', 'view') && hasBothGroups) {
       visibleAdminItems.push({
         title: 'Audit Aktivitas',
         path: '/admin/audit-events',
@@ -393,11 +383,7 @@ export function AppShell() {
       })
     }
 
-    if (
-      access.hasPermission('shadow', 'monitor') &&
-      access.groupScopes.includes('PUTRA') &&
-      access.groupScopes.includes('PUTRI')
-    ) {
+    if (access.hasPermission('shadow', 'monitor') && hasBothGroups) {
       visibleAdminItems.push({
         title: 'Monitoring Shadow',
         path: '/admin/shadow',
@@ -405,19 +391,55 @@ export function AppShell() {
       })
     }
 
-    if (
-      access.hasPermission('integration', 'manage') &&
-      access.allDormitories &&
-      access.groupScopes.includes('PUTRA') &&
-      access.groupScopes.includes('PUTRI')
-    ) {
+    if (access.hasPermission('dormitory', 'view') && hasFullScope) {
       visibleAdminItems.push({
-        title: 'Integrasi & Distribusi',
-        path: '/admin/integrations',
-        icon: KeyRound,
+        title: 'Rekonsiliasi SKS',
+        path: '/academic/sks-reconciliation',
+        icon: AlertTriangle,
+      })
+    }
+
+    if (access.hasPermission('dormitory.schedule', 'view') && hasFullScope) {
+      visibleAdminItems.push({
+        title: 'Rekonsiliasi Jadwal',
+        path: '/teaching/schedules/reconciliation',
+        icon: CalendarX2,
       })
     }
   }
+
+  const navGroups: NavGroupSection[] = [
+    {
+      id: 'main',
+      label: 'Utama',
+      items: visibleMainItems,
+    },
+    {
+      id: 'attendance',
+      label: 'Absensi & Kehadiran',
+      items: visibleAttendanceItems,
+    },
+    {
+      id: 'security-health',
+      label: 'Keamanan & UKS',
+      items: visibleSecurityItems,
+    },
+    {
+      id: 'academic',
+      label: 'Akademik',
+      items: visibleAcademicItems,
+    },
+    {
+      id: 'reports-student-affairs',
+      label: 'Laporan & Kesiswaan',
+      items: visibleReportItems,
+    },
+    {
+      id: 'admin-system',
+      label: 'Administrasi & Sistem',
+      items: visibleAdminItems,
+    },
+  ].filter((group) => group.items.length > 0)
 
   const initials =
     user?.name
@@ -426,6 +448,10 @@ export function AppShell() {
       .slice(0, 2)
       .map((part) => part[0]?.toUpperCase() ?? '')
       .join('') || 'OP'
+
+  const isSecurityActive =
+    location.pathname === '/account/security' ||
+    location.pathname.startsWith('/account/security/')
 
   return (
     <TooltipProvider>
@@ -446,46 +472,16 @@ export function AppShell() {
           </SidebarHeader>
 
           <SidebarContent>
-            <SidebarGroup>
-              <SidebarGroupLabel>Menu Operasional</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {visibleOperationalItems.map((item) => {
-                    const Icon = item.icon
-                    const isActive =
-                      item.path === '/'
-                        ? location.pathname === '/'
-                        : location.pathname === item.path ||
-                          location.pathname.startsWith(`${item.path}/`)
-                    return (
-                      <SidebarMenuItem key={item.path}>
-                        <SidebarMenuButton
-                          isActive={isActive}
-                          tooltip={item.title}
-                          render={<Link to={item.path} />}
-                        >
-                          <Icon aria-hidden="true" />
-                          <span>{item.title}</span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    )
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-
-            {visibleTeachingItems.length > 0 && (
-              <SidebarGroup>
-                <SidebarGroupLabel>Pengajaran &amp; Jadwal</SidebarGroupLabel>
+            {navGroups.map((group) => (
+              <SidebarGroup key={group.id}>
+                <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
-                    {visibleTeachingItems.map((item) => {
+                    {group.items.map((item) => {
                       const Icon = item.icon
-                      const isActive =
-                        item.path === '/teaching/schedules'
-                          ? location.pathname === '/teaching/schedules'
-                          : location.pathname === item.path ||
-                            location.pathname.startsWith(`${item.path}/`)
+                      const isActive = item.isActive
+                        ? item.isActive(location.pathname)
+                        : defaultIsActive(item.path, location.pathname)
                       return (
                         <SidebarMenuItem key={item.path}>
                           <SidebarMenuButton
@@ -502,156 +498,56 @@ export function AppShell() {
                   </SidebarMenu>
                 </SidebarGroupContent>
               </SidebarGroup>
-            )}
-
-            {visibleAttendanceItems.length > 0 && (
-              <SidebarGroup>
-                <SidebarGroupLabel>Absensi</SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {visibleAttendanceItems.map((item) => {
-                      const Icon = item.icon
-                      const isActive =
-                        item.path === '/attendance'
-                          ? location.pathname === '/attendance' ||
-                            location.pathname.startsWith('/attendance/take/')
-                          : location.pathname === item.path ||
-                            location.pathname.startsWith(`${item.path}/`)
-                      return (
-                        <SidebarMenuItem key={item.path}>
-                          <SidebarMenuButton
-                            isActive={isActive}
-                            tooltip={item.title}
-                            render={<Link to={item.path} />}
-                          >
-                            <Icon aria-hidden="true" />
-                            <span>{item.title}</span>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      )
-                    })}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            )}
-
-            {visibleSecurityItems.length > 0 && (
-              <SidebarGroup>
-                <SidebarGroupLabel>Keamanan &amp; UKS</SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {visibleSecurityItems.map((item) => {
-                      const Icon = item.icon
-                      const isActive =
-                        location.pathname === item.path ||
-                        location.pathname.startsWith(`${item.path}/`)
-                      return (
-                        <SidebarMenuItem key={item.path}>
-                          <SidebarMenuButton
-                            isActive={isActive}
-                            tooltip={item.title}
-                            render={<Link to={item.path} />}
-                          >
-                            <Icon aria-hidden="true" />
-                            <span>{item.title}</span>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      )
-                    })}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            )}
-
-            {visibleAdminItems.length > 0 && (
-              <SidebarGroup>
-                <SidebarGroupLabel>Administrasi Akses</SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {visibleAdminItems.map((item) => {
-                      const Icon = item.icon
-                      const isActive =
-                        location.pathname === item.path ||
-                        location.pathname.startsWith(`${item.path}/`)
-                      return (
-                        <SidebarMenuItem key={item.path}>
-                          <SidebarMenuButton
-                            isActive={isActive}
-                            tooltip={item.title}
-                            render={<Link to={item.path} />}
-                          >
-                            <Icon aria-hidden="true" />
-                            <span>{item.title}</span>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      )
-                    })}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            )}
-
-            <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-              <SidebarGroupLabel>Modul Akademik & Pondok</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {UPCOMING_MODULE_ITEMS.map((item) => {
-                    const Icon = item.icon
-                    return (
-                      <SidebarMenuItem key={item.title}>
-                        <SidebarMenuButton
-                          disabled
-                          className="cursor-not-allowed opacity-65"
-                        >
-                          <Icon aria-hidden="true" />
-                          <span className="flex-1 truncate">{item.title}</span>
-                          <Badge
-                            variant="outline"
-                            className="ml-auto h-4 px-1.5 font-mono text-[10px]"
-                          >
-                            {item.slice}
-                          </Badge>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    )
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
+            ))}
           </SidebarContent>
 
-          <SidebarFooter className="border-t border-sidebar-border p-3">
-            {user && (
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <div
-                    aria-hidden="true"
-                    className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-xs font-semibold text-primary"
-                  >
-                    {initials}
-                  </div>
-                  <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-                    <p className="truncate text-xs font-semibold">
-                      {user.name}
-                    </p>
-                    <p className="truncate font-mono text-[11px] text-muted-foreground">
-                      {user.role ? user.role.name : user.username}
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Keluar dari sesi"
-                  title="Keluar dari sesi"
-                  onClick={() => void logout()}
-                  disabled={isSubmittingLogout || isSubmittingPassword}
-                  className="group-data-[collapsible=icon]:hidden"
+          <SidebarFooter className="border-t border-sidebar-border p-2.5">
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={isSecurityActive}
+                  tooltip="Keamanan & Password"
+                  render={<Link to="/account/security" />}
                 >
-                  <LogOut aria-hidden="true" size={15} />
-                </Button>
-              </div>
+                  <KeyRound aria-hidden="true" />
+                  <span>Keamanan &amp; Password</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+            {user && (
+              <>
+                <Separator className="my-1.5 group-data-[collapsible=icon]:hidden" />
+                <div className="flex items-center justify-between gap-2 px-1 py-0.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div
+                      aria-hidden="true"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-xs font-semibold text-primary"
+                    >
+                      {initials}
+                    </div>
+                    <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+                      <p className="truncate text-xs font-semibold">
+                        {user.name}
+                      </p>
+                      <p className="truncate font-mono text-[11px] text-muted-foreground">
+                        {user.role ? user.role.name : user.username}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="Keluar dari sesi"
+                    title="Keluar dari sesi"
+                    onClick={() => void logout()}
+                    disabled={isSubmittingLogout || isSubmittingPassword}
+                    className="group-data-[collapsible=icon]:hidden"
+                  >
+                    <LogOut aria-hidden="true" size={15} />
+                  </Button>
+                </div>
+              </>
             )}
           </SidebarFooter>
 

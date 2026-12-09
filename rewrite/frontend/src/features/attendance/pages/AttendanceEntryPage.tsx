@@ -452,6 +452,22 @@ export function AttendanceEntryPage() {
                               {item.endTime} WIB
                             </Badge>
                             <Badge variant="outline">{item.groupScope}</Badge>
+                            {item.todayAttendanceSubmitted === true && (
+                              <Badge
+                                variant="outline"
+                                className="border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
+                              >
+                                Sudah Diisi
+                              </Badge>
+                            )}
+                            {item.todayAttendanceSubmitted === false && (
+                              <Badge
+                                variant="outline"
+                                className="border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                              >
+                                Belum Diisi
+                              </Badge>
+                            )}
                           </div>
                           <p className="text-sm font-semibold text-foreground">
                             {item.subjectName} — {item.className}
@@ -464,9 +480,16 @@ export function AttendanceEntryPage() {
                         <Link
                           to={`/attendance/take/${item.id}`}
                           state={{ scheduleContext: toScheduleContext(item) }}
-                          className={buttonVariants({ size: 'sm' })}
+                          className={buttonVariants({
+                            size: 'sm',
+                            variant: item.todayAttendanceSubmitted
+                              ? 'outline'
+                              : 'default',
+                          })}
                         >
-                          Buka Absensi
+                          {item.todayAttendanceSubmitted
+                            ? 'Lihat Absensi'
+                            : 'Buka Absensi'}
                           <ChevronRight aria-hidden="true" size={14} />
                         </Link>
                       </li>

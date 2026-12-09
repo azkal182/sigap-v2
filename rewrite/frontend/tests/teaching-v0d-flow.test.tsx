@@ -1039,11 +1039,11 @@ describe('App V0d teaching, homeroom, slots, schedules, conflict confirmation, a
     ).toBeTruthy()
 
     const nav = screen
-      .getByText('Pengajaran & Jadwal')
+      .getByText('Akademik')
       .closest('[data-slot="sidebar-group"]')
     expect(nav).not.toBeNull()
     expect(
-      within(nav as HTMLElement).queryByRole('link', {
+      screen.queryByRole('link', {
         name: /Rekonsiliasi Jadwal/i,
       }),
     ).toBeNull()

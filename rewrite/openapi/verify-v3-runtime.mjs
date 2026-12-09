@@ -50,6 +50,7 @@ async function check(method, template, path, expected, auth, body = null) {
 
 const PASSES = '/api/v1/security/gate-passes'
 const RETURN_TPL = '/api/v1/security/gate-passes/{id}/return'
+const EXTEND_TPL = '/api/v1/security/gate-passes/{id}/extend'
 const CORRECT_TPL = '/api/v1/security/gate-passes/{id}'
 const PREVIEW = '/api/v1/attendance/preview'
 
@@ -102,15 +103,36 @@ if (!recOut || recOut.status !== 'PERMIT' || recOut.defaultSource !== 'SECURITY_
 const outList = await check('GET', PASSES, `${PASSES}?state=OUT`, 200, guard)
 if (outList.data.length !== 1 || outList.data[0].id !== passId) throw Error('OUT list mismatch')
 
-// 4. Record return at 07:30 WIB (still overlaps 07:00-08:00 slot!) -> revision bumps to 1
-const returned = await check('POST', RETURN_TPL, `${PASSES}/${passId}/return`, 200, guard, {
+// 3b. Extend expectedReturnAt on active pass (403 for teacher, 400 when not later, 200 when later -> revision bumps to 1)
+await check('POST', EXTEND_TPL, `${PASSES}/${passId}/extend`, 403, teacher, {
   expectedRevision: 0,
+  expectedReturnAt: `${today}T10:00:00+07:00`,
+})
+await check('POST', EXTEND_TPL, `${PASSES}/${passId}/extend`, 400, guard, {
+  expectedRevision: 0,
+  expectedReturnAt: `${today}T06:20:00+07:00`,
+})
+const extendedReturnAt = `${today}T09:00:00+07:00`
+const extended = await check('POST', EXTEND_TPL, `${PASSES}/${passId}/extend`, 200, guard, {
+  expectedRevision: 0,
+  expectedReturnAt: extendedReturnAt,
+  reason: 'Perpanjang izin pulang ke rumah',
+})
+if (extended.data.revision !== 1 || !extended.data.expectedReturnAt) throw Error('extend failed')
+
+// 4. Record return at 07:30 WIB (still overlaps 07:00-08:00 slot!) -> revision bumps to 2
+const returned = await check('POST', RETURN_TPL, `${PASSES}/${passId}/return`, 200, guard, {
+  expectedRevision: 1,
   returnedAt: `${today}T07:30:00+07:00`,
 })
-if (!returned.data.returnedAt || returned.data.revision !== 1) throw Error('return failed')
-// Re-returning -> 409
+if (!returned.data.returnedAt || returned.data.revision !== 2) throw Error('return failed')
+// Re-returning -> 409; extending after return -> 409
 await check('POST', RETURN_TPL, `${PASSES}/${passId}/return`, 409, guard, {
-  expectedRevision: 1,
+  expectedRevision: 2,
+})
+await check('POST', EXTEND_TPL, `${PASSES}/${passId}/extend`, 409, guard, {
+  expectedRevision: 2,
+  expectedReturnAt: `${today}T12:00:00+07:00`,
 })
 
 // 5. Correct pass returnedAt to 06:45 WIB (before 07:00 slot starts!) -> preview no longer defaults to PERMIT
@@ -123,14 +145,14 @@ await check('PATCH', CORRECT_TPL, `${PASSES}/${passId}`, 409, guard, {
   reason: 'Stale revision check',
 })
 const corrected = await check('PATCH', CORRECT_TPL, `${PASSES}/${passId}`, 200, guard, {
-  expectedRevision: 1,
+  expectedRevision: 2,
   departedAt,
-  expectedReturnAt,
+  expectedReturnAt: extendedReturnAt,
   returnedAt: `${today}T06:45:00+07:00`,
   destination: 'Urusan keluarga (koreksi)',
   reason: 'Kembali sebelum jam pelajaran dimulai',
 })
-if (corrected.data.revision !== 2) throw Error('correction revision mismatch')
+if (corrected.data.revision !== 3) throw Error('correction revision mismatch')
 
 const previewAfterEarlyReturn = await check('GET', PREVIEW, `${PREVIEW}?scheduleId=${SCHED_1}&date=${today}`, 200, teacher)
 const recAfter = previewAfterEarlyReturn.data.records.find((r) => r.studentId === STUDENT_1)
@@ -148,4 +170,14 @@ if (opRes.data.some((r) => r.source !== 'OPERATIONAL')) {
   throw Error(`expected only OPERATIONAL gate passes, got: ${JSON.stringify(opRes.data)}`)
 }
 
-console.log('V3 security gate departure/return/correction, unified legacy mapping, and V1 attendance preview integration checks passed.')
+// 7. Active student lookup for security gate recording (scope-isolated, requires security.gate:record)
+const LOOKUP = '/api/v1/security/students/lookup'
+await check('GET', LOOKUP, `${LOOKUP}?search=Santri`, 401)
+await check('GET', LOOKUP, `${LOOKUP}?search=Santri`, 403, teacher)
+await check('GET', LOOKUP, `${LOOKUP}?search=`, 400, guard)
+const secLookup = await check('GET', LOOKUP, `${LOOKUP}?search=Santri`, 200, guard)
+if (!secLookup.data.some((s) => s.id === STUDENT_1) || secLookup.data.some((s) => s.groupScope !== 'PUTRA')) {
+  throw Error(`unexpected security student lookup result: ${JSON.stringify(secLookup.data)}`)
+}
+
+console.log('V3 security gate departure/return/correction, student lookup, unified legacy mapping, and V1 attendance preview integration checks passed.')

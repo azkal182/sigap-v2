@@ -1,10 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
-  AlertCircle,
   BedDouble,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Edit3,
   HeartPulse,
   Loader2,
@@ -14,8 +10,17 @@ import {
   RotateCcw,
   ShieldAlert,
 } from 'lucide-react'
-import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useCallback, useState } from 'react'
+import { Controller, useForm } from 'react-hook-form'
+import { toast } from 'sonner'
+import {
+  AsyncCombobox,
+  ConfirmDialog,
+  FeedbackAlert,
+  PaginationBar,
+  type AsyncComboboxOption,
+  type FeedbackMessage,
+} from '@/components/shared'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,10 +29,18 @@ import {
   CardAction,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -45,10 +58,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Textarea } from '@/components/ui/textarea'
 import { ApiClientError, type ApiPaginationMeta } from '@/lib/api-client'
 import {
   correctHealthVisit,
   createHealthVisit,
+  lookupHealthStudents,
   recordHealthVisitReturn,
   type HealthVisit,
 } from '../api/health'
@@ -91,6 +106,43 @@ export interface HealthVisitsPanelProps {
   onUnauthenticated: () => void
 }
 
+function renderStatusBadges(item: HealthVisit) {
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {item.returnedAt ? (
+        <Badge
+          variant="outline"
+          className="text-emerald-700 dark:text-emerald-300"
+        >
+          Sudah Kembali
+        </Badge>
+      ) : (
+        <Badge
+          variant="secondary"
+          className="gap-1 bg-rose-500/15 text-rose-800 dark:text-rose-300"
+        >
+          <HeartPulse aria-hidden="true" className="size-3" />
+          Masih di UKS
+        </Badge>
+      )}
+      {item.isInpatient && (
+        <Badge
+          variant="secondary"
+          className="gap-1 bg-amber-500/15 text-amber-800 dark:text-amber-300"
+        >
+          <BedDouble aria-hidden="true" className="size-3" />
+          Rawat Inap
+        </Badge>
+      )}
+      {item.source === 'LEGACY' && (
+        <Badge variant="outline" className="text-[10px]">
+          Migrasi Legacy
+        </Badge>
+      )}
+    </div>
+  )
+}
+
 export function HealthVisitsPanel({
   status,
   items,
@@ -114,16 +166,15 @@ export function HealthVisitsPanel({
   const [draftSource, setDraftSource] =
     useState<HealthVisitSourceFilter>(sourceFilter)
   const [draftSearch, setDraftSearch] = useState(search)
-  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [showCreateDialog, setShowCreateDialog] = useState(false)
+  const [selectedStudent, setSelectedStudent] =
+    useState<AsyncComboboxOption | null>(null)
   const [editing, setEditing] = useState<HealthVisit | null>(null)
+  const [confirmReturnTarget, setConfirmReturnTarget] =
+    useState<HealthVisit | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [isMutating, setIsMutating] = useState(false)
-  const [feedback, setFeedback] = useState<{
-    kind: 'success' | 'error'
-    title: string
-    message: string
-    requestId?: string | null
-  } | null>(null)
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null)
 
   const createForm = useForm<CreateHealthVisitFormValues>({
     resolver: zodResolver(createHealthVisitFormSchema),
@@ -147,6 +198,43 @@ export function HealthVisitsPanel({
     },
   })
 
+  const loadStudentOptions = useCallback(
+    async (query: string): Promise<AsyncComboboxOption[]> => {
+      try {
+        const list = await lookupHealthStudents(query)
+        return list.map((s) => ({
+          value: s.id,
+          label: `${s.name} (${s.nis})`,
+          description: [
+            s.dormitoryName,
+            s.className,
+            s.hasActiveHealthVisit ? 'Masih di UKS' : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }))
+      } catch (err) {
+        if (err instanceof ApiClientError && err.status === 401) {
+          onUnauthenticated()
+        }
+        throw err
+      }
+    },
+    [onUnauthenticated],
+  )
+
+  const openCreateDialog = () => {
+    setFeedback(null)
+    setSelectedStudent(null)
+    createForm.reset({
+      studentId: '',
+      complaint: '',
+      isInpatient: false,
+      careNote: '',
+    })
+    setShowCreateDialog(true)
+  }
+
   const handleCreate = async (values: CreateHealthVisitFormValues) => {
     if (isMutating) return
     setIsMutating(true)
@@ -158,12 +246,15 @@ export function HealthVisitsPanel({
         isInpatient: values.isInpatient,
         careNote: values.careNote.trim() ? values.careNote.trim() : null,
       })
-      setShowCreateForm(false)
+      setShowCreateDialog(false)
+      setSelectedStudent(null)
       createForm.reset()
+      const msg = `${res.data.studentName} (${res.data.studentNis}) tercatat masuk UKS.`
+      toast.success('Kunjungan UKS Tercatat', { description: msg })
       setFeedback({
         kind: 'success',
         title: 'Kunjungan UKS Tercatat',
-        message: `${res.data.studentName} (${res.data.studentNis}) tercatat masuk UKS. Pilihan awal absensi untuk slot yang bersinggungan akan mengikuti status Sakit tanpa menampilkan keluhan kepada pengajar.`,
+        message: `${msg} Pilihan awal absensi untuk slot yang bersinggungan akan mengikuti status Sakit tanpa menampilkan keluhan kepada pengajar.`,
         requestId: res.meta.requestId,
       })
       await onReload()
@@ -173,9 +264,13 @@ export function HealthVisitsPanel({
           onUnauthenticated()
           return
         }
+        toast.error('Gagal Mencatat Kunjungan UKS', {
+          description: error.message,
+        })
         setFeedback({
           kind: 'error',
-          title: `Gagal Mencatat Kunjungan UKS (${error.code})`,
+          title: 'Gagal Mencatat Kunjungan UKS',
+          code: error.code,
           message: error.message,
           requestId: error.requestId,
         })
@@ -191,8 +286,9 @@ export function HealthVisitsPanel({
     }
   }
 
-  const handleReturn = async (item: HealthVisit) => {
-    if (isMutating) return
+  const handleConfirmReturn = async () => {
+    if (!confirmReturnTarget || isMutating) return
+    const item = confirmReturnTarget
     setIsMutating(true)
     setBusyId(item.id)
     setFeedback(null)
@@ -200,22 +296,28 @@ export function HealthVisitsPanel({
       const res = await recordHealthVisitReturn(item.id, {
         expectedRevision: item.revision,
       })
+      setConfirmReturnTarget(null)
+      const msg = `${res.data.studentName} (${res.data.studentNis}) tercatat kembali ke kamar pada ${formatJakartaDateTime(res.data.returnedAt)}.`
+      toast.success('Kembali ke Kamar Tercatat', { description: msg })
       setFeedback({
         kind: 'success',
         title: 'Kembali ke Kamar Tercatat',
-        message: `${res.data.studentName} (${res.data.studentNis}) tercatat kembali ke kamar pada ${formatJakartaDateTime(res.data.returnedAt)}.`,
+        message: msg,
         requestId: res.meta.requestId,
       })
       await onReload()
     } catch (error) {
+      setConfirmReturnTarget(null)
       if (error instanceof ApiClientError) {
         if (error.status === 401) {
           onUnauthenticated()
           return
         }
+        toast.error('Gagal Mencatat Kembali', { description: error.message })
         setFeedback({
           kind: 'error',
-          title: `Gagal Mencatat Kembali (${error.code})`,
+          title: 'Gagal Mencatat Kembali',
+          code: error.code,
           message: error.message,
           requestId: error.requestId,
         })
@@ -260,20 +362,33 @@ export function HealthVisitsPanel({
         })
         return
       }
+      const returnedAt = values.returnedLocal.trim()
+        ? localInputToJakartaRfc3339(values.returnedLocal)
+        : null
+      if (values.returnedLocal.trim() && !returnedAt) {
+        setFeedback({
+          kind: 'error',
+          title: 'Waktu Kembali Tidak Valid',
+          message: 'Format waktu kembali ke kamar tidak valid.',
+        })
+        return
+      }
       const res = await correctHealthVisit(editing.id, {
         expectedRevision: editing.revision,
         arrivedAt,
-        returnedAt: localInputToJakartaRfc3339(values.returnedLocal),
+        returnedAt,
         isInpatient: values.isInpatient,
         complaint: values.complaint.trim(),
         careNote: values.careNote.trim() ? values.careNote.trim() : null,
         reason: values.reason.trim(),
       })
       setEditing(null)
+      const msg = `Kunjungan UKS ${res.data.studentName} diperbarui (revisi ${res.data.revision}).`
+      toast.success('Koreksi UKS Tersimpan', { description: msg })
       setFeedback({
         kind: 'success',
-        title: 'Koreksi Kunjungan UKS Disimpan',
-        message: `Kunjungan ${res.data.studentName} diperbarui ke revisi ${res.data.revision}. Absensi yang sudah tersimpan tidak berubah otomatis.`,
+        title: 'Koreksi Kunjungan UKS Tersimpan',
+        message: `${msg} Absensi yang sudah tersimpan tidak diubah otomatis.`,
         requestId: res.meta.requestId,
       })
       await onReload()
@@ -283,9 +398,13 @@ export function HealthVisitsPanel({
           onUnauthenticated()
           return
         }
+        toast.error('Gagal Mengoreksi Kunjungan UKS', {
+          description: error.message,
+        })
         setFeedback({
           kind: 'error',
-          title: `Gagal Menyimpan Koreksi (${error.code})`,
+          title: 'Gagal Mengoreksi Kunjungan UKS',
+          code: error.code,
           message: error.message,
           requestId: error.requestId,
         })
@@ -296,8 +415,8 @@ export function HealthVisitsPanel({
       } else {
         setFeedback({
           kind: 'error',
-          title: 'Gagal Menyimpan Koreksi',
-          message: 'Terjadi gangguan jaringan saat menyimpan koreksi UKS.',
+          title: 'Gagal Mengoreksi Kunjungan UKS',
+          message: 'Terjadi gangguan jaringan saat menyimpan koreksi.',
         })
       }
     } finally {
@@ -305,279 +424,325 @@ export function HealthVisitsPanel({
     }
   }
 
-  const currentPage = pagination?.page ?? 1
-  const totalPages = pagination?.totalPages ?? 0
+  const handleFilterSubmit = (event: React.FormEvent) => {
+    event.preventDefault()
+    onApplyFilters(draftState, draftSource, draftSearch.trim())
+  }
 
   return (
     <div className="space-y-4">
-      {feedback && (
-        <Alert
-          variant={feedback.kind === 'error' ? 'destructive' : 'default'}
-          className={
-            feedback.kind === 'success'
-              ? 'border-emerald-500/40 bg-emerald-500/5 text-foreground'
-              : 'border-destructive/30 bg-destructive/5'
-          }
-        >
-          {feedback.kind === 'success' ? (
-            <CheckCircle2 aria-hidden="true" className="text-emerald-600" />
-          ) : (
-            <AlertCircle aria-hidden="true" />
-          )}
-          <AlertTitle>{feedback.title}</AlertTitle>
-          <AlertDescription>
-            <p>{feedback.message}</p>
-            {feedback.requestId && (
-              <p className="mt-1 font-mono text-xs opacity-80">
-                ID permintaan: {feedback.requestId}
-              </p>
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
+      <FeedbackAlert feedback={feedback} onDismiss={() => setFeedback(null)} />
 
-      {showCreateForm && canRecord && (
-        <Card className="border-primary/40">
-          <CardHeader className="border-b border-border/70">
-            <CardTitle className="text-base">
-              Catat Kunjungan Masuk UKS
-            </CardTitle>
-            <CardDescription>
-              Masukkan UUID santri aktif dalam cakupan asrama Anda. Keluhan dan
-              catatan perawatan hanya terlihat oleh petugas UKS / admin berhak
-              khusus.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <form
-              onSubmit={createForm.handleSubmit((v) => void handleCreate(v))}
-              className="space-y-3"
-            >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="uks-create-student">UUID Santri Aktif</Label>
-                  <Input
-                    id="uks-create-student"
-                    placeholder="00000000-0000-4000-8000-000000009001"
-                    className="font-mono text-xs"
-                    {...createForm.register('studentId')}
-                  />
-                  {createForm.formState.errors.studentId && (
-                    <p className="text-xs text-destructive">
-                      {createForm.formState.errors.studentId.message}
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="uks-create-complaint">Keluhan (wajib)</Label>
-                  <Input
-                    id="uks-create-complaint"
-                    placeholder="Contoh: Demam dan pusing sejak pagi"
-                    {...createForm.register('complaint')}
-                  />
-                  {createForm.formState.errors.complaint && (
-                    <p className="text-xs text-destructive">
-                      {createForm.formState.errors.complaint.message}
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="uks-create-note">
-                    Catatan Perawatan (opsional)
-                  </Label>
-                  <Input
-                    id="uks-create-note"
-                    placeholder="Contoh: Kompres hangat & istirahat di UKS"
-                    {...createForm.register('careNote')}
-                  />
-                </div>
-                <div className="flex items-end pb-1">
-                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
-                    <input
-                      type="checkbox"
-                      className="size-4 rounded border-border"
-                      {...createForm.register('isInpatient')}
-                    />
-                    Rawat inap di UKS (lintas hari / menginap)
-                  </label>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" size="sm" disabled={isMutating}>
-                  {isMutating ? (
-                    <>
-                      <Loader2
-                        aria-hidden="true"
-                        size={14}
-                        className="animate-spin"
-                      />
-                      Menyimpan…
-                    </>
-                  ) : (
-                    'Simpan Kunjungan UKS'
-                  )}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={isMutating}
-                  onClick={() => setShowCreateForm(false)}
-                >
-                  Batal
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+      {/* Dialog Catat Masuk UKS */}
+      <Dialog
+        open={showCreateDialog}
+        onOpenChange={(nextOpen) => {
+          if (!isMutating) setShowCreateDialog(nextOpen)
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Catat Kunjungan Masuk UKS</DialogTitle>
+            <DialogDescription>
+              Cari nama atau NIS santri aktif dalam cakupan Anda. Keluhan hanya
+              dapat dilihat petugas UKS / admin berhak khusus.
+            </DialogDescription>
+          </DialogHeader>
 
-      {editing && canCorrect && (
-        <Card className="border-primary/40">
-          <CardHeader className="border-b border-border/70">
-            <CardTitle className="text-base">
-              Koreksi Kunjungan UKS — {editing.studentName}
-            </CardTitle>
-            <CardDescription>
-              NIS {editing.studentNis} · {editing.dormitoryName} · Revisi{' '}
-              {editing.revision}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <form
-              onSubmit={correctForm.handleSubmit((v) => void handleCorrect(v))}
-              className="space-y-3"
-            >
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <Label htmlFor="uks-corr-arrived">
-                    Waktu Masuk UKS (WIB)
+          <form
+            className="space-y-4"
+            onSubmit={createForm.handleSubmit(handleCreate)}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="uks-create-student">Cari Santri Aktif</Label>
+              <AsyncCombobox
+                id="uks-create-student"
+                value={selectedStudent?.value ?? ''}
+                selectedOption={selectedStudent}
+                loadOptions={loadStudentOptions}
+                placeholder="Ketik nama atau NIS santri..."
+                emptyMessage="Santri aktif tidak ditemukan dalam cakupan Anda."
+                disabled={isMutating}
+                invalid={Boolean(createForm.formState.errors.studentId)}
+                onSelect={(option) => {
+                  setSelectedStudent(option)
+                  createForm.setValue('studentId', option?.value ?? '', {
+                    shouldValidate: true,
+                  })
+                }}
+              />
+              {createForm.formState.errors.studentId && (
+                <p className="text-xs text-destructive">
+                  {createForm.formState.errors.studentId.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="uks-create-complaint">Keluhan (wajib)</Label>
+              <Textarea
+                id="uks-create-complaint"
+                rows={2}
+                placeholder="Contoh: Demam dan pusing sejak pagi"
+                disabled={isMutating}
+                {...createForm.register('complaint')}
+              />
+              {createForm.formState.errors.complaint && (
+                <p className="text-xs text-destructive">
+                  {createForm.formState.errors.complaint.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="uks-create-care">
+                Catatan Perawatan (opsional)
+              </Label>
+              <Textarea
+                id="uks-create-care"
+                rows={2}
+                placeholder="Contoh: Kompres hangat dan observasi"
+                disabled={isMutating}
+                {...createForm.register('careNote')}
+              />
+            </div>
+
+            <Controller
+              control={createForm.control}
+              name="isInpatient"
+              render={({ field }) => (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="uks-create-inpatient"
+                    checked={field.value}
+                    disabled={isMutating}
+                    onCheckedChange={(checked) => field.onChange(checked)}
+                  />
+                  <Label
+                    htmlFor="uks-create-inpatient"
+                    className="cursor-pointer font-normal"
+                  >
+                    Rawat inap di UKS (mencakup slot pelajaran lintas hari)
                   </Label>
-                  <Input
-                    id="uks-corr-arrived"
-                    type="datetime-local"
-                    {...correctForm.register('arrivedLocal')}
-                  />
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="uks-corr-returned">
-                    Waktu Kembali ke Kamar (WIB)
-                  </Label>
-                  <Input
-                    id="uks-corr-returned"
-                    type="datetime-local"
-                    {...correctForm.register('returnedLocal')}
-                  />
-                </div>
-                <div className="flex items-end pb-1">
-                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
-                    <input
-                      type="checkbox"
-                      className="size-4 rounded border-border"
-                      {...correctForm.register('isInpatient')}
-                    />
-                    Rawat inap di UKS
-                  </label>
-                </div>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="uks-corr-complaint">Keluhan</Label>
-                  <Input
-                    id="uks-corr-complaint"
-                    {...correctForm.register('complaint')}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="uks-corr-reason">
-                    Alasan Koreksi (wajib)
-                  </Label>
-                  <Input
-                    id="uks-corr-reason"
-                    placeholder="Contoh: Koreksi jam kembali ke kamar dari buku UKS"
-                    {...correctForm.register('reason')}
-                  />
-                  {correctForm.formState.errors.reason && (
-                    <p className="text-xs text-destructive">
-                      {correctForm.formState.errors.reason.message}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" size="sm" disabled={isMutating}>
-                  Simpan Koreksi
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
+              )}
+            />
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isMutating}
+                onClick={() => setShowCreateDialog(false)}
+              >
+                Batal
+              </Button>
+              <Button type="submit" disabled={isMutating}>
+                {isMutating && (
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                )}
+                Simpan Kunjungan UKS
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Koreksi Kunjungan UKS */}
+      <Dialog
+        open={Boolean(editing)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !isMutating) setEditing(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              Koreksi Kunjungan UKS: {editing?.studentName} (
+              {editing?.studentNis})
+            </DialogTitle>
+            <DialogDescription>
+              Memerlukan alasan koreksi wajib. Perubahan waktu tidak mengubah
+              absensi tersimpan secara otomatis.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form
+            className="space-y-4"
+            onSubmit={correctForm.handleSubmit(handleCorrect)}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="uks-corr-arrived">Waktu Masuk UKS (WIB)</Label>
+                <Input
+                  id="uks-corr-arrived"
+                  type="datetime-local"
                   disabled={isMutating}
-                  onClick={() => setEditing(null)}
-                >
-                  Batal
-                </Button>
+                  {...correctForm.register('arrivedLocal')}
+                />
               </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+              <div className="space-y-1.5">
+                <Label htmlFor="uks-corr-returned">
+                  Waktu Kembali ke Kamar (WIB)
+                </Label>
+                <Input
+                  id="uks-corr-returned"
+                  type="datetime-local"
+                  disabled={isMutating}
+                  {...correctForm.register('returnedLocal')}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="uks-corr-complaint">Keluhan (wajib)</Label>
+              <Textarea
+                id="uks-corr-complaint"
+                rows={2}
+                disabled={isMutating}
+                {...correctForm.register('complaint')}
+              />
+              {correctForm.formState.errors.complaint && (
+                <p className="text-xs text-destructive">
+                  {correctForm.formState.errors.complaint.message}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="uks-corr-care">
+                Catatan Perawatan (opsional)
+              </Label>
+              <Textarea
+                id="uks-corr-care"
+                rows={2}
+                placeholder="Catatan tindakan atau obat yang diberikan"
+                disabled={isMutating}
+                {...correctForm.register('careNote')}
+              />
+            </div>
+
+            <Controller
+              control={correctForm.control}
+              name="isInpatient"
+              render={({ field }) => (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="uks-corr-inpatient"
+                    checked={field.value}
+                    disabled={isMutating}
+                    onCheckedChange={(checked) => field.onChange(checked)}
+                  />
+                  <Label
+                    htmlFor="uks-corr-inpatient"
+                    className="cursor-pointer font-normal"
+                  >
+                    Status Rawat Inap
+                  </Label>
+                </div>
+              )}
+            />
+
+            <div className="space-y-1.5">
+              <Label htmlFor="uks-corr-reason">Alasan Koreksi (wajib)</Label>
+              <Textarea
+                id="uks-corr-reason"
+                rows={2}
+                placeholder="Contoh: Koreksi jam kembali ke kamar"
+                disabled={isMutating}
+                {...correctForm.register('reason')}
+              />
+              {correctForm.formState.errors.reason && (
+                <p className="text-xs text-destructive">
+                  {correctForm.formState.errors.reason.message}
+                </p>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isMutating}
+                onClick={() => setEditing(null)}
+              >
+                Batal
+              </Button>
+              <Button type="submit" disabled={isMutating}>
+                {isMutating && (
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                )}
+                Simpan Koreksi
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Konfirmasi Kembali ke Kamar */}
+      <ConfirmDialog
+        open={Boolean(confirmReturnTarget)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !busyId) setConfirmReturnTarget(null)
+        }}
+        title="Konfirmasi Kembali ke Kamar"
+        description={
+          confirmReturnTarget
+            ? `Catat ${confirmReturnTarget.studentName} (${confirmReturnTarget.studentNis}) telah selesai di UKS dan kembali ke kamar sekarang?`
+            : ''
+        }
+        confirmLabel="Ya, Catat Kembali"
+        isPending={Boolean(busyId)}
+        onConfirm={handleConfirmReturn}
+      />
 
       <Card>
-        <CardHeader className="border-b border-border/70">
-          <div className="min-w-0">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <HeartPulse
-                aria-hidden="true"
-                size={16}
-                className="text-primary"
-              />
-              Daftar Kunjungan UKS
+        <CardHeader>
+          <div>
+            <CardTitle className="text-base">
+              Daftar Kunjungan UKS &amp; Rawat Inap
             </CardTitle>
             <CardDescription>
-              Santri yang masih berada di UKS ditampilkan terlebih dahulu.
-              Keluhan dan catatan perawatan bersifat terbatas.
+              Santri yang masih di UKS ditampilkan paling atas. Mencakup
+              kunjungan operasional dan hasil migrasi izin kesehatan legacy.
             </CardDescription>
           </div>
-          <CardAction className="flex items-center gap-2">
-            {canRecord && (
+          <CardAction>
+            <div className="flex flex-wrap items-center gap-2">
+              {canRecord && (
+                <Button type="button" size="sm" onClick={openCreateDialog}>
+                  <Plus aria-hidden="true" className="size-4" />
+                  Catat Masuk UKS
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"
-                onClick={() => setShowCreateForm((v) => !v)}
+                variant="outline"
+                disabled={status === 'loading'}
+                onClick={() => void onReload()}
               >
-                <Plus aria-hidden="true" size={14} />
-                Catat Masuk UKS
+                <RefreshCw aria-hidden="true" className="size-3.5" />
+                Muat Ulang
               </Button>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={status === 'loading'}
-              onClick={() => void onReload()}
-            >
-              <RefreshCw
-                aria-hidden="true"
-                size={14}
-                className={status === 'loading' ? 'animate-spin' : undefined}
-              />
-              Muat Ulang
-            </Button>
+            </div>
           </CardAction>
         </CardHeader>
 
-        <CardContent className="space-y-4 pt-4">
-          <div className="grid gap-3 rounded-xl border border-border/70 bg-muted/15 p-3 sm:grid-cols-4">
+        <CardContent className="space-y-4">
+          <form
+            onSubmit={handleFilterSubmit}
+            className="grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4"
+          >
             <div className="space-y-1">
               <Label htmlFor="uks-filter-state" className="text-xs">
-                Status Kunjungan
+                Status
               </Label>
               <Select
                 value={draftState || ALL_VALUE}
-                onValueChange={(v) =>
+                onValueChange={(val) =>
                   setDraftState(
-                    v === ALL_VALUE ? '' : (v as HealthVisitStateFilter),
+                    val === ALL_VALUE ? '' : (val as HealthVisitStateFilter),
                   )
                 }
               >
@@ -588,21 +753,20 @@ export function HealthVisitsPanel({
                   <SelectItem value={ALL_VALUE}>Semua status</SelectItem>
                   <SelectItem value="ACTIVE">Masih di UKS</SelectItem>
                   <SelectItem value="INPATIENT">Rawat Inap Aktif</SelectItem>
-                  <SelectItem value="RETURNED">
-                    Sudah Kembali ke Kamar
-                  </SelectItem>
+                  <SelectItem value="RETURNED">Sudah Kembali</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+
             <div className="space-y-1">
               <Label htmlFor="uks-filter-source" className="text-xs">
                 Sumber Data
               </Label>
               <Select
                 value={draftSource || ALL_VALUE}
-                onValueChange={(v) =>
+                onValueChange={(val) =>
                   setDraftSource(
-                    v === ALL_VALUE ? '' : (v as HealthVisitSourceFilter),
+                    val === ALL_VALUE ? '' : (val as HealthVisitSourceFilter),
                   )
                 }
               >
@@ -616,26 +780,25 @@ export function HealthVisitsPanel({
                 </SelectContent>
               </Select>
             </div>
+
             <div className="space-y-1">
               <Label htmlFor="uks-filter-search" className="text-xs">
                 Cari Nama / NIS Santri
               </Label>
               <Input
                 id="uks-filter-search"
+                placeholder="Nama atau NIS santri..."
                 value={draftSearch}
                 onChange={(e) => setDraftSearch(e.target.value)}
-                placeholder="Nama santri atau NIS…"
               />
             </div>
+
             <div className="flex items-end gap-2">
               <Button
-                type="button"
+                type="submit"
                 size="sm"
                 className="flex-1"
                 disabled={status === 'loading'}
-                onClick={() =>
-                  onApplyFilters(draftState, draftSource, draftSearch.trim())
-                }
               >
                 Terapkan
               </Button>
@@ -643,6 +806,8 @@ export function HealthVisitsPanel({
                 type="button"
                 size="sm"
                 variant="outline"
+                aria-label="Reset filter"
+                title="Reset filter"
                 disabled={status === 'loading'}
                 onClick={() => {
                   setDraftState('')
@@ -651,167 +816,169 @@ export function HealthVisitsPanel({
                   onResetFilters()
                 }}
               >
-                <RotateCcw aria-hidden="true" size={14} />
+                <RotateCcw aria-hidden="true" className="size-3.5" />
               </Button>
             </div>
-          </div>
+          </form>
 
           {status === 'loading' || status === 'idle' ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
-              <Loader2 aria-hidden="true" size={16} className="animate-spin" />
-              Memuat daftar kunjungan UKS…
+            <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              <span>Memuat daftar kunjungan UKS...</span>
             </div>
           ) : status === 'forbidden' ? (
-            <Alert
-              variant="destructive"
-              className="border-destructive/30 bg-destructive/5"
-            >
+            <Alert variant="destructive">
               <ShieldAlert aria-hidden="true" />
-              <AlertTitle>
-                Akses UKS Ditolak{errorCode ? ` (${errorCode})` : ''}
-              </AlertTitle>
+              <AlertTitle>Akses UKS Ditolak</AlertTitle>
               <AlertDescription>
-                <p>
-                  {errorMessage ??
-                    'Halaman ini memerlukan permission health.visit:view dalam cakupan asrama Anda.'}
-                </p>
-                {requestId && (
-                  <p className="mt-1 font-mono text-xs opacity-90">
-                    ID permintaan: {requestId}
-                  </p>
-                )}
+                {errorMessage ??
+                  'Akun Anda tidak memiliki izin melihat catatan kesehatan UKS.'}
               </AlertDescription>
             </Alert>
           ) : status === 'error' ? (
-            <Alert
-              variant="destructive"
-              className="border-destructive/30 bg-destructive/5"
-            >
-              <AlertCircle aria-hidden="true" />
+            <Alert variant="destructive">
+              <ShieldAlert aria-hidden="true" />
               <AlertTitle>
-                Gagal Memuat Kunjungan UKS{errorCode ? ` (${errorCode})` : ''}
+                Gagal Memuat Data {errorCode ? `(${errorCode})` : ''}
               </AlertTitle>
-              <AlertDescription className="space-y-2">
-                <p>
-                  {errorMessage ??
-                    'Terjadi gangguan saat memuat daftar kunjungan UKS.'}
-                </p>
-                {requestId && (
-                  <p className="font-mono text-xs opacity-90">
-                    ID permintaan: {requestId}
-                  </p>
-                )}
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() => void onReload()}
-                >
-                  Coba Lagi
-                </Button>
+              <AlertDescription>
+                {errorMessage}
+                {requestId ? ` (ID: ${requestId})` : ''}
               </AlertDescription>
             </Alert>
           ) : items.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-10 text-center">
-              <p className="text-sm font-medium text-foreground">
-                Belum ada kunjungan UKS pada filter ini
-              </p>
+            <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+              Tidak ada catatan kunjungan UKS pada filter saat ini.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Santri</TableHead>
-                    <TableHead>Keluhan &amp; Catatan UKS</TableHead>
-                    <TableHead>Masuk / Kembali ke Kamar</TableHead>
-                    <TableHead>Status</TableHead>
-                    {(canRecord || canCorrect) && (
-                      <TableHead className="text-right">Aksi</TableHead>
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {items.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="text-xs">
-                        <p className="font-semibold">{item.studentName}</p>
-                        <p className="font-mono text-[11px] text-muted-foreground">
-                          NIS {item.studentNis} · {item.dormitoryName} (
-                          {item.groupScope})
+            <>
+              {/* Tampilan Kartu Mobile */}
+              <div className="space-y-3 md:hidden">
+                {items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="space-y-2.5 rounded-lg border bg-card p-3.5 shadow-2xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-foreground">
+                          {item.studentName}
                         </p>
-                      </TableCell>
-                      <TableCell className="max-w-xs text-xs">
-                        <p className="font-medium">{item.complaint}</p>
-                        {item.careNote && (
-                          <p className="text-muted-foreground">
-                            {item.careNote}
-                          </p>
+                        <p className="text-xs text-muted-foreground">
+                          {item.studentNis} · {item.dormitoryName}
+                        </p>
+                      </div>
+                    </div>
+
+                    {renderStatusBadges(item)}
+
+                    <div className="space-y-1 text-xs">
+                      <p className="font-medium text-foreground">
+                        {item.complaint}
+                      </p>
+                      {item.careNote && (
+                        <p className="text-muted-foreground">{item.careNote}</p>
+                      )}
+                      <p className="text-muted-foreground">
+                        Masuk: {formatJakartaDateTime(item.arrivedAt)}
+                      </p>
+                      {item.returnedAt && (
+                        <p className="text-emerald-700 dark:text-emerald-300">
+                          Kembali: {formatJakartaDateTime(item.returnedAt)}
+                        </p>
+                      )}
+                    </div>
+
+                    {(canRecord && !item.returnedAt) || canCorrect ? (
+                      <div className="flex flex-wrap gap-2 border-t pt-2.5">
+                        {canRecord && !item.returnedAt && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="flex-1"
+                            disabled={busyId === item.id || isMutating}
+                            onClick={() => setConfirmReturnTarget(item)}
+                          >
+                            <LogIn aria-hidden="true" className="size-3.5" />
+                            Catat Kembali
+                          </Button>
                         )}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        <p>Masuk: {formatJakartaDateTime(item.arrivedAt)}</p>
-                        {item.returnedAt && (
-                          <p className="text-foreground">
-                            Kembali: {formatJakartaDateTime(item.returnedAt)}
-                          </p>
+                        {canCorrect && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isMutating}
+                            onClick={() => openCorrection(item)}
+                          >
+                            <Edit3 aria-hidden="true" className="size-3.5" />
+                            Koreksi
+                          </Button>
                         )}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {item.source === 'LEGACY' && (
-                            <Badge
-                              variant="outline"
-                              className="border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"
-                            >
-                              Migrasi Legacy
-                            </Badge>
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+
+              {/* Tampilan Tabel Desktop */}
+              <div className="hidden rounded-lg border md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Santri</TableHead>
+                      <TableHead>Keluhan &amp; Perawatan</TableHead>
+                      <TableHead>Waktu Masuk / Kembali</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Aksi</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {items.map((item) => (
+                      <TableRow key={item.id}>
+                        <TableCell>
+                          <div className="font-medium">{item.studentName}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {item.studentNis} · {item.dormitoryName}
+                          </div>
+                        </TableCell>
+                        <TableCell className="max-w-xs">
+                          <div className="text-sm font-medium">
+                            {item.complaint}
+                          </div>
+                          {item.careNote && (
+                            <div className="text-xs text-muted-foreground">
+                              {item.careNote}
+                            </div>
                           )}
-                          {item.isInpatient && (
-                            <Badge
-                              variant="outline"
-                              className="gap-1 border-violet-500/40 bg-violet-500/10 text-violet-900 dark:text-violet-200"
-                            >
-                              <BedDouble aria-hidden="true" size={11} />
-                              Rawat Inap
-                            </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <div>
+                            <span className="text-muted-foreground">
+                              Masuk:{' '}
+                            </span>
+                            {formatJakartaDateTime(item.arrivedAt)}
+                          </div>
+                          {item.returnedAt && (
+                            <div>
+                              <span className="text-muted-foreground">
+                                Kembali:{' '}
+                              </span>
+                              {formatJakartaDateTime(item.returnedAt)}
+                            </div>
                           )}
-                          {item.returnedAt ? (
-                            <Badge
-                              variant="outline"
-                              className="border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200"
-                            >
-                              Sudah Kembali
-                            </Badge>
-                          ) : (
-                            <Badge
-                              variant="outline"
-                              className="border-rose-500/40 bg-rose-500/10 text-rose-900 dark:text-rose-200"
-                            >
-                              Masih di UKS
-                            </Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      {(canRecord || canCorrect) && (
+                        </TableCell>
+                        <TableCell>{renderStatusBadges(item)}</TableCell>
                         <TableCell className="text-right">
-                          <div className="flex justify-end gap-1">
+                          <div className="flex justify-end gap-1.5">
                             {canRecord && !item.returnedAt && (
                               <Button
                                 type="button"
                                 size="xs"
-                                disabled={isMutating}
-                                onClick={() => void handleReturn(item)}
+                                disabled={busyId === item.id || isMutating}
+                                onClick={() => setConfirmReturnTarget(item)}
                               >
-                                {busyId === item.id ? (
-                                  <Loader2
-                                    aria-hidden="true"
-                                    size={12}
-                                    className="animate-spin"
-                                  />
-                                ) : (
-                                  <LogIn aria-hidden="true" size={12} />
-                                )}
+                                <LogIn aria-hidden="true" className="size-3" />
                                 Catat Kembali
                               </Button>
                             )}
@@ -823,51 +990,31 @@ export function HealthVisitsPanel({
                                 disabled={isMutating}
                                 onClick={() => openCorrection(item)}
                               >
-                                <Edit3 aria-hidden="true" size={12} />
+                                <Edit3 aria-hidden="true" className="size-3" />
                                 Koreksi
                               </Button>
                             )}
                           </div>
                         </TableCell>
-                      )}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          )}
+
+          {pagination && pagination.totalPages > 0 && (
+            <PaginationBar
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              itemLabel="kunjungan"
+              disabled={status === 'loading'}
+              onPageChange={onPageChange}
+            />
           )}
         </CardContent>
-
-        {pagination && pagination.total > 0 && (
-          <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs text-muted-foreground">
-            <span>
-              Total {pagination.total} kunjungan · Halaman {currentPage} dari{' '}
-              {Math.max(totalPages, 1)}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={currentPage <= 1 || status === 'loading'}
-                onClick={() => onPageChange(currentPage - 1)}
-              >
-                <ChevronLeft aria-hidden="true" size={14} />
-                Sebelumnya
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={currentPage >= totalPages || status === 'loading'}
-                onClick={() => onPageChange(currentPage + 1)}
-              >
-                Berikutnya
-                <ChevronRight aria-hidden="true" size={14} />
-              </Button>
-            </div>
-          </CardFooter>
-        )}
       </Card>
     </div>
   )

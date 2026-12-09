@@ -158,6 +158,45 @@ describe('App V5 exams registration, grading, correction, and legacy flows', () 
             },
           })
         }
+        if (
+          url.startsWith('/api/v1/exam-registrations/students/lookup?') &&
+          method === 'GET'
+        ) {
+          return jsonResponse(200, {
+            data: [
+              {
+                id: STUDENT_1,
+                nis: '2026001',
+                name: 'Santri Putra',
+                dormitoryId: '00000000-0000-4000-8000-000000000301',
+                dormitoryName: 'Asrama Putra',
+                className: 'Kelas 1A',
+                trackId: '00000000-0000-4000-8000-000000000401',
+                trackName: 'Fan Jurumiyah',
+                groupScope: 'PUTRA',
+              },
+            ],
+            meta: { requestId: 'req-exam-student-lookup' },
+          })
+        }
+        if (
+          url.startsWith('/api/v1/exam-registrations/sks-versions/lookup?') &&
+          method === 'GET'
+        ) {
+          return jsonResponse(200, {
+            data: [
+              {
+                id: SKS_1,
+                name: 'SKS 1 — Bab Kalam',
+                sksKey: 'sks-1',
+                passingGrade: 75,
+                trackId: '00000000-0000-4000-8000-000000000401',
+                trackName: 'Fan Jurumiyah',
+              },
+            ],
+            meta: { requestId: 'req-exam-sks-lookup' },
+          })
+        }
         if (url === '/api/v1/exam-registrations' && method === 'POST') {
           const created: ExamRegistration = {
             id: REG_1,
@@ -222,30 +261,50 @@ describe('App V5 exams registration, grading, correction, and legacy flows', () 
     render(<App initialEntries={['/exams']} />)
 
     expect(
-      await screen.findByText(/Ujian SKS & Penilaian Santri/i),
+      await screen.findByRole('heading', {
+        name: /Ujian SKS & Penilaian Santri/i,
+      }),
     ).toBeTruthy()
-    expect(await screen.findByText('Migrasi Legacy')).toBeTruthy()
-    expect(screen.getByText('Percobaan #2')).toBeTruthy()
+    expect(
+      (await screen.findAllByText('Migrasi Legacy')).length,
+    ).toBeGreaterThanOrEqual(1)
+    expect(
+      screen.getAllByText('Percobaan #2').length,
+    ).toBeGreaterThanOrEqual(1)
 
     await user.click(
       await screen.findByRole('button', { name: /Daftar Ujian/i }),
     )
-    await user.type(screen.getByLabelText(/UUID Santri Aktif/i), STUDENT_1)
-    await user.type(screen.getByLabelText(/UUID Versi SKS/i), SKS_1)
+    await user.type(screen.getByLabelText(/Cari Santri Aktif/i), 'Santri Putra')
+    await user.click(
+      await screen.findByRole('option', { name: /Santri Putra \(2026001\)/i }),
+    )
+    await user.type(screen.getByLabelText(/Cari Versi SKS/i), 'SKS 1')
+    await user.click(
+      await screen.findByRole('option', { name: /SKS 1 — Bab Kalam/i }),
+    )
     await user.click(
       screen.getByRole('button', { name: /Simpan Pendaftaran/i }),
     )
 
-    expect(await screen.findByText(/Pendaftaran Ujian Tercatat/i)).toBeTruthy()
-    expect(await screen.findByText('Menunggu Nilai')).toBeTruthy()
+    expect(
+      (await screen.findAllByText(/Pendaftaran Ujian Tercatat/i)).length,
+    ).toBeGreaterThanOrEqual(1)
+    expect(
+      (await screen.findAllByText('Menunggu Nilai')).length,
+    ).toBeGreaterThanOrEqual(1)
 
-    await user.click(screen.getByRole('button', { name: /Input Nilai/i }))
+    await user.click(screen.getAllByRole('button', { name: /Input Nilai/i })[0]!)
     await user.type(screen.getByLabelText(/Nilai \(0–100\)/i), '90')
     await user.click(screen.getByRole('button', { name: /Simpan Nilai/i }))
 
     await waitFor(() =>
-      expect(screen.getByText(/Nilai Ujian Disimpan/i)).toBeTruthy(),
+      expect(
+        screen.getAllByText(/Nilai Ujian Disimpan/i).length,
+      ).toBeGreaterThanOrEqual(1),
     )
-    expect(screen.getByText('Percobaan #1')).toBeTruthy()
+    expect(
+      screen.getAllByText('Percobaan #1').length,
+    ).toBeGreaterThanOrEqual(1)
   })
 })

@@ -83,12 +83,17 @@ export function AttendanceMonitorPage() {
           status={monitor.status}
           items={monitor.items}
           pagination={monitor.pagination}
+          summary={monitor.summary}
           page={monitor.page}
+          stateFilter={monitor.stateFilter}
+          search={monitor.search}
           requestId={monitor.requestId}
           errorCode={monitor.errorCode}
           errorMessage={monitor.errorMessage}
           canViewAttendance={canViewAttendance}
           canCorrectAttendance={canCorrectAttendance}
+          onApplyFilters={monitor.applyFilters}
+          onResetFilters={monitor.resetFilters}
           onPageChange={monitor.setPage}
           onRetry={monitor.retry}
         />

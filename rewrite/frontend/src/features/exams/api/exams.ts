@@ -7,6 +7,9 @@ import {
 import type { components, operations } from '@/lib/api.generated'
 
 export type ExamRegistration = components['schemas']['ExamRegistration']
+export type ExamStudentLookupItem =
+  components['schemas']['ExamStudentLookupItem']
+export type ExamSksLookupItem = components['schemas']['ExamSksLookupItem']
 export type ExamResultSummary = components['schemas']['ExamResultSummary']
 export type ExamRegistrationListQuery = NonNullable<
   operations['listExamRegistrations']['parameters']['query']
@@ -203,6 +206,109 @@ export async function fetchExamRegistrations(
     pagination: envelope.meta.pagination,
     requestId: envelope.meta.requestId,
   }
+}
+
+export async function lookupExamStudents(
+  search: string,
+  limit = 15,
+  signal?: AbortSignal,
+): Promise<ExamStudentLookupItem[]> {
+  const params = new URLSearchParams({
+    search: search.trim(),
+    limit: String(limit),
+  })
+  const envelope = await apiRequest<unknown>(
+    `/api/v1/exam-registrations/students/lookup?${params.toString()}`,
+    { signal },
+  )
+  if (!Array.isArray(envelope.data)) {
+    throw new ApiClientError({
+      status: 502,
+      code: 'INVALID_RESPONSE',
+      message: 'Format pencarian santri ujian tidak valid.',
+      requestId: envelope.meta.requestId,
+    })
+  }
+  return envelope.data.map((raw) => {
+    if (
+      !isObject(raw) ||
+      typeof raw.id !== 'string' ||
+      typeof raw.nis !== 'string' ||
+      typeof raw.name !== 'string' ||
+      typeof raw.dormitoryId !== 'string' ||
+      typeof raw.dormitoryName !== 'string' ||
+      !isNullableString(raw.className) ||
+      !isNullableString(raw.trackId) ||
+      !isNullableString(raw.trackName) ||
+      (raw.groupScope !== 'PUTRA' && raw.groupScope !== 'PUTRI')
+    ) {
+      throw new ApiClientError({
+        status: 502,
+        code: 'INVALID_RESPONSE',
+        message: 'Format kandidat santri ujian tidak valid.',
+        requestId: envelope.meta.requestId,
+      })
+    }
+    return {
+      id: raw.id,
+      nis: raw.nis,
+      name: raw.name,
+      dormitoryId: raw.dormitoryId,
+      dormitoryName: raw.dormitoryName,
+      className: raw.className,
+      trackId: raw.trackId,
+      trackName: raw.trackName,
+      groupScope: raw.groupScope,
+    }
+  })
+}
+
+export async function lookupExamSksVersions(
+  query: { search?: string; trackId?: string; limit?: number },
+  signal?: AbortSignal,
+): Promise<ExamSksLookupItem[]> {
+  const params = new URLSearchParams()
+  if (query.search?.trim()) params.set('search', query.search.trim())
+  if (query.trackId) params.set('trackId', query.trackId)
+  if (query.limit !== undefined) params.set('limit', String(query.limit))
+  const envelope = await apiRequest<unknown>(
+    `/api/v1/exam-registrations/sks-versions/lookup?${params.toString()}`,
+    { signal },
+  )
+  if (!Array.isArray(envelope.data)) {
+    throw new ApiClientError({
+      status: 502,
+      code: 'INVALID_RESPONSE',
+      message: 'Format pencarian versi SKS tidak valid.',
+      requestId: envelope.meta.requestId,
+    })
+  }
+  return envelope.data.map((raw) => {
+    if (
+      !isObject(raw) ||
+      typeof raw.id !== 'string' ||
+      typeof raw.name !== 'string' ||
+      !isNullableString(raw.sksKey) ||
+      typeof raw.passingGrade !== 'number' ||
+      typeof raw.trackId !== 'string' ||
+      typeof raw.trackName !== 'string'
+    ) {
+      throw new ApiClientError({
+        status: 502,
+        code: 'INVALID_RESPONSE',
+        message: 'Format kandidat versi SKS tidak valid.',
+        requestId: envelope.meta.requestId,
+      })
+    }
+    return {
+      id: raw.id,
+      name: raw.name,
+      sksKey: raw.sksKey,
+      passingGrade: raw.passingGrade,
+      trackId: raw.trackId,
+      trackName: raw.trackName,
+    }
+  })
 }
 
 export async function createExamRegistration(

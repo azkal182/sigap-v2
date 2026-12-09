@@ -44,7 +44,7 @@ export function HealthVisitsPage() {
     <div className="space-y-6">
       <div className="border-b border-border/70 pb-4">
         <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-          UKS &amp; KESEHATAN SANTRI (V4)
+          UKS &amp; KESEHATAN SANTRI
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">
           Kunjungan UKS &amp; Rawat Inap

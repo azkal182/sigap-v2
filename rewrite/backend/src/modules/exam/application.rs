@@ -80,6 +80,70 @@ impl ListExamRegistrationsQuery {
     }
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExamStudentLookupQuery {
+    pub search: Option<String>,
+    pub limit: Option<i64>,
+}
+
+pub struct ValidatedExamStudentLookupQuery {
+    pub search: String,
+    pub limit: i64,
+}
+
+impl ExamStudentLookupQuery {
+    pub fn validate(self) -> Option<ValidatedExamStudentLookupQuery> {
+        let search = self.search.map(|s| s.trim().to_string())?;
+        if search.is_empty() || search.len() > 100 {
+            return None;
+        }
+        let limit = self.limit.unwrap_or(15);
+        if !(1..=25).contains(&limit) {
+            return None;
+        }
+        Some(ValidatedExamStudentLookupQuery { search, limit })
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExamSksLookupQuery {
+    pub search: Option<String>,
+    pub track_id: Option<Uuid>,
+    pub limit: Option<i64>,
+}
+
+pub struct ValidatedExamSksLookupQuery {
+    pub search: Option<String>,
+    pub track_id: Option<Uuid>,
+    pub limit: i64,
+}
+
+impl ExamSksLookupQuery {
+    pub fn validate(self) -> Option<ValidatedExamSksLookupQuery> {
+        let search = self
+            .search
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        if search.as_ref().is_some_and(|s| s.len() > 100) {
+            return None;
+        }
+        if search.is_none() && self.track_id.is_none() {
+            return None;
+        }
+        let limit = self.limit.unwrap_or(20);
+        if !(1..=50).contains(&limit) {
+            return None;
+        }
+        Some(ValidatedExamSksLookupQuery {
+            search,
+            track_id: self.track_id,
+            limit,
+        })
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateExamRegistrationInput {

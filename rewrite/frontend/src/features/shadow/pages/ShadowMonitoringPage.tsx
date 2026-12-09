@@ -77,7 +77,7 @@ export function ShadowMonitoringPage() {
     <div className="space-y-6">
       <div className="border-b border-border/70 pb-4">
         <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-          OBSERVABILITY &amp; SHADOW (V1s)
+          OBSERVABILITY &amp; SHADOW
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">
           Monitoring Shadow Testing

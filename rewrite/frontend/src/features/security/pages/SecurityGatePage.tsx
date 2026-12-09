@@ -45,13 +45,14 @@ export function SecurityGatePage() {
     <div className="space-y-6">
       <div className="border-b border-border/70 pb-4">
         <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-          KEAMANAN KELUAR–KEMBALI (V3)
+          KEAMANAN KELUAR–KEMBALI
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">
           Keamanan Keluar–Kembali Santri
         </h1>
         <p className="mt-1 text-xs text-muted-foreground">
-          Catat keluar dan kembali aktual santri, pantau santri terlambat, serta
+          Catat izin keluar sementara maupun pulang ke rumah hingga kembali ke
+          pondok, perpanjang rencana kembali, pantau santri terlambat, serta
           kelola catatan hasil migrasi izin keamanan legacy dalam satu daftar.
         </p>
       </div>
