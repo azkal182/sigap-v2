@@ -778,6 +778,9 @@ export async function fetchSchedulesList(
   if (query.teacherId) params.set('teacherId', query.teacherId)
   if (query.classId) params.set('classId', query.classId)
   if (query.active !== undefined) params.set('active', String(query.active))
+  if (query.dayOfWeek !== undefined) {
+    params.set('dayOfWeek', String(query.dayOfWeek))
+  }
   const qs = params.toString()
   const path = qs ? `/api/v1/schedules?${qs}` : '/api/v1/schedules'
 

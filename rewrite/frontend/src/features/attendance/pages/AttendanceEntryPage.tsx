@@ -52,23 +52,34 @@ interface SchedulesLoadSnapshot {
   errorMessage: string | null
 }
 
-async function resolveAllActiveSchedules(
+async function resolveTodayActiveSchedules(
+  dayOfWeek: number,
   signal: AbortSignal,
 ): Promise<SchedulesLoadSnapshot | 'unauthenticated' | null> {
   try {
     const first = await fetchSchedulesList(
-      { active: true, page: 1, limit: 100 },
+      { active: true, dayOfWeek, page: 1, limit: 100 },
       signal,
     )
     if (signal.aborted) return null
     const all = [...first.items]
-    for (let p = 2; p <= first.pagination.totalPages; p += 1) {
-      if (signal.aborted) return null
-      const next = await fetchSchedulesList(
-        { active: true, page: p, limit: 100 },
-        signal,
+    if (first.pagination.totalPages > 1) {
+      const restPages = Array.from(
+        { length: first.pagination.totalPages - 1 },
+        (_, idx) => idx + 2,
       )
-      all.push(...next.items)
+      const restResults = await Promise.all(
+        restPages.map((p) =>
+          fetchSchedulesList(
+            { active: true, dayOfWeek, page: p, limit: 100 },
+            signal,
+          ),
+        ),
+      )
+      if (signal.aborted) return null
+      for (const next of restResults) {
+        all.push(...next.items)
+      }
     }
     return {
       status: 'ready',
@@ -185,7 +196,10 @@ export function AttendanceEntryPage() {
       errorCode: null,
       errorMessage: null,
     })
-    const next = await resolveAllActiveSchedules(controller.signal)
+    const next = await resolveTodayActiveSchedules(
+      getTodayJakartaDayOfWeek(),
+      controller.signal,
+    )
     if (!mountedRef.current || controllerRef.current !== controller) return
     if (next === 'unauthenticated') {
       void refreshSession()
@@ -205,20 +219,22 @@ export function AttendanceEntryPage() {
     }
     const controller = new AbortController()
     controllerRef.current = controller
-    void resolveAllActiveSchedules(controller.signal).then((next) => {
-      if (!mountedRef.current || controllerRef.current !== controller) return
-      if (next === 'unauthenticated') {
-        void refreshSession()
-        return
-      }
-      if (next) setSnapshot(next)
-    })
+    void resolveTodayActiveSchedules(todayDayOfWeek, controller.signal).then(
+      (next) => {
+        if (!mountedRef.current || controllerRef.current !== controller) return
+        if (next === 'unauthenticated') {
+          void refreshSession()
+          return
+        }
+        if (next) setSnapshot(next)
+      },
+    )
     return () => {
       mountedRef.current = false
       controllerRef.current?.abort()
       controllerRef.current = null
     }
-  }, [shouldLoadSchedules, refreshSession])
+  }, [shouldLoadSchedules, todayDayOfWeek, refreshSession])
 
   const todaySchedules = useMemo(
     () =>
@@ -231,8 +247,6 @@ export function AttendanceEntryPage() {
         .sort((a, b) => a.slotNumber - b.slotNumber),
     [snapshot.items, todayDayOfWeek, todayDate],
   )
-
-  const otherScheduleCount = snapshot.items.length - todaySchedules.length
 
   const handleManualOpen = () => {
     const trimmed = manualScheduleId.trim()
@@ -330,7 +344,7 @@ export function AttendanceEntryPage() {
                   </CardTitle>
                   <CardDescription>
                     {snapshot.status === 'ready'
-                      ? `${todaySchedules.length} jadwal berlaku hari ini (${formatDayOfWeek(todayDayOfWeek)})${otherScheduleCount > 0 ? ` (${otherScheduleCount} jadwal aktif lain di hari berbeda atau di luar masa berlaku)` : ''}`
+                      ? `${todaySchedules.length} jadwal berlaku hari ini (${formatDayOfWeek(todayDayOfWeek)})`
                       : 'Memuat daftar jadwal aktif pengajar…'}
                   </CardDescription>
                 </div>
@@ -425,9 +439,9 @@ export function AttendanceEntryPage() {
                       {formatDayOfWeek(todayDayOfWeek)}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {otherScheduleCount > 0
-                        ? `Terdapat ${otherScheduleCount} jadwal aktif lain di hari berbeda atau di luar masa berlaku hari ini. Buka menu Jadwal Pelajaran untuk melihat seluruh jadwal.`
-                        : 'Belum ada jadwal aktif yang terhubung ke akun pengajar utama atau pengganti Anda.'}
+                      Tidak ada jadwal aktif yang berlaku untuk hari ini dalam
+                      cakupan Anda. Buka menu Jadwal Pelajaran untuk melihat
+                      jadwal di hari lain.
                     </p>
                   </div>
                 ) : (

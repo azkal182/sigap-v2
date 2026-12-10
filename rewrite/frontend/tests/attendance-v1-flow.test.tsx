@@ -1343,8 +1343,6 @@ describe('App V1 attendance entry, corrections, monitoring, student history, and
     expect(screen.queryByText(/Fiqih Masa Depan/i)).toBeNull()
     expect(screen.queryByText(/Shorof Kedaluwarsa/i)).toBeNull()
     expect(screen.queryByText(/Tafsir Interval Terbalik/i)).toBeNull()
-    expect(
-      screen.getByText(/3 jadwal aktif lain di hari berbeda atau di luar masa berlaku/i),
-    ).toBeTruthy()
+    expect(screen.getByText(/1 jadwal berlaku hari ini/i)).toBeTruthy()
   })
 })

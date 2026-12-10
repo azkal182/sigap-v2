@@ -25,6 +25,7 @@ pub struct ScheduleQuery {
     teacher_id: Option<Uuid>,
     class_id: Option<Uuid>,
     active: Option<bool>,
+    day_of_week: Option<i16>,
 }
 pub struct ValidatedScheduleQuery {
     pub page: i64,
@@ -35,6 +36,7 @@ pub struct ValidatedScheduleQuery {
     pub teacher_id: Option<Uuid>,
     pub class_id: Option<Uuid>,
     pub active: Option<bool>,
+    pub day_of_week: Option<i16>,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -73,6 +75,9 @@ impl TeacherQuery {
 }
 impl ScheduleQuery {
     pub fn validate(self) -> Option<ValidatedScheduleQuery> {
+        if self.day_of_week.is_some_and(|d| !(0..=6).contains(&d)) {
+            return None;
+        }
         let base = ListQuery {
             page: self.page,
             limit: self.limit,
@@ -88,6 +93,7 @@ impl ScheduleQuery {
             teacher_id: self.teacher_id,
             class_id: self.class_id,
             active: self.active,
+            day_of_week: self.day_of_week,
         })
     }
 }

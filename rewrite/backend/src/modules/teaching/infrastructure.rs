@@ -855,7 +855,7 @@ impl Repository for PgRepository {
             tx.commit().await.map_err(|_| ())?;
             return Ok(None);
         }
-        let filter = " FROM academic_schedule_versions s JOIN academic_classes c ON c.id=s.class_id JOIN academic_dormitories d ON d.id=c.dormitory_id JOIN academic_subjects subject ON subject.id=s.subject_id JOIN academic_teachers teacher ON teacher.id=s.teacher_id JOIN academic_schedule_slots slot ON slot.id=s.slot_id WHERE c.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1)) AND ($2='' OR position(lower($2) IN lower(c.name))>0 OR position(lower($2) IN lower(subject.name))>0 OR position(lower($2) IN lower(teacher.name))>0) AND ($3::uuid IS NULL OR d.id=$3) AND ($4::uuid IS NULL OR teacher.id=$4) AND ($5::uuid IS NULL OR c.id=$5) AND ($6::boolean IS NULL OR s.active=$6) AND (EXISTS(SELECT 1 FROM access_effective_permissions($1) p JOIN access_permissions a ON a.id=p.permission_id WHERE a.resource='dormitory.schedule' AND a.action='view') OR (EXISTS(SELECT 1 FROM access_effective_permissions($1) p JOIN access_permissions a ON a.id=p.permission_id WHERE a.resource='teacher.schedule' AND a.action='view') AND ((teacher.active AND teacher.user_id=$1) OR EXISTS(SELECT 1 FROM academic_teacher_substitute_pairs pair JOIN academic_teachers substitute ON substitute.id=pair.substitute_teacher_id WHERE pair.primary_teacher_id=teacher.id AND teacher.active AND substitute.active AND substitute.user_id=$1 AND pair.valid_from<=now() AND (pair.valid_to IS NULL OR pair.valid_to>now())))))";
+        let filter = " FROM academic_schedule_versions s JOIN academic_classes c ON c.id=s.class_id JOIN academic_dormitories d ON d.id=c.dormitory_id JOIN academic_subjects subject ON subject.id=s.subject_id JOIN academic_teachers teacher ON teacher.id=s.teacher_id JOIN academic_schedule_slots slot ON slot.id=s.slot_id WHERE c.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1)) AND ($2='' OR position(lower($2) IN lower(c.name))>0 OR position(lower($2) IN lower(subject.name))>0 OR position(lower($2) IN lower(teacher.name))>0) AND ($3::uuid IS NULL OR d.id=$3) AND ($4::uuid IS NULL OR teacher.id=$4) AND ($5::uuid IS NULL OR c.id=$5) AND ($6::boolean IS NULL OR s.active=$6) AND ($7::smallint IS NULL OR s.day_of_week=$7) AND (EXISTS(SELECT 1 FROM access_effective_permissions($1) p JOIN access_permissions a ON a.id=p.permission_id WHERE a.resource='dormitory.schedule' AND a.action='view') OR (EXISTS(SELECT 1 FROM access_effective_permissions($1) p JOIN access_permissions a ON a.id=p.permission_id WHERE a.resource='teacher.schedule' AND a.action='view') AND ((teacher.active AND teacher.user_id=$1) OR EXISTS(SELECT 1 FROM academic_teacher_substitute_pairs pair JOIN academic_teachers substitute ON substitute.id=pair.substitute_teacher_id WHERE pair.primary_teacher_id=teacher.id AND teacher.active AND substitute.active AND substitute.user_id=$1 AND pair.valid_from<=now() AND (pair.valid_to IS NULL OR pair.valid_to>now())))))";
         let total: i64 =
             sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*){filter}")))
                 .bind(actor)
@@ -864,10 +864,63 @@ impl Repository for PgRepository {
                 .bind(q.teacher_id)
                 .bind(q.class_id)
                 .bind(q.active)
+                .bind(q.day_of_week)
                 .fetch_one(&mut *tx)
                 .await
                 .map_err(|_| ())?;
-        let items:Vec<Value>=sqlx::query_scalar(sqlx::AssertSqlSafe(format!(r#"SELECT json_build_object('id',s.id,'classId',c.id,'className',c.name,'dormitoryId',d.id,'dormitoryName',d.name,'groupScope',d.group_scope,'subjectId',subject.id,'subjectName',subject.name,'teacherId',teacher.id,'teacherName',teacher.name,'slotId',slot.id,'slotNumber',slot.slot_number,'startTime',to_char(slot.start_time,'HH24:MI:SS'),'endTime',to_char(slot.end_time,'HH24:MI:SS'),'dayOfWeek',s.day_of_week,'active',s.active,'validFrom',to_char(s.valid_from,'YYYY-MM-DD"T"HH24:MI:SS.US') || CASE WHEN s.time_basis='LEGACY_UTC' THEN 'Z' ELSE '' END,'validTo',CASE WHEN s.valid_to IS NULL THEN NULL ELSE to_char(s.valid_to,'YYYY-MM-DD"T"HH24:MI:SS.US') || CASE WHEN s.time_basis='LEGACY_UTC' THEN 'Z' ELSE '' END END,'timeBasis',s.time_basis,'invalidInterval',s.valid_to IS NOT NULL AND s.valid_to<s.valid_from,'endedAt',CASE WHEN s.ended_at IS NULL THEN NULL ELSE to_char(s.ended_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') END,'effectiveFrom',CASE WHEN s.effective_from IS NULL THEN NULL ELSE to_char(s.effective_from AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') END,'sourceScheduleId',s.source_schedule_id,'todayAttendanceSubmitted',EXISTS(SELECT 1 FROM academic_attendance_sessions a WHERE a.attendance_date=(clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date AND a.class_id=c.id AND a.slot_number=slot.slot_number) OR EXISTS(SELECT 1 FROM academic_legacy_attendance_records a JOIN academic_schedule_versions av ON av.id=a.schedule_id JOIN academic_schedule_slots asl ON asl.id=av.slot_id WHERE av.class_id=c.id AND asl.slot_number=slot.slot_number AND a.source_date_key=to_char(clock_timestamp() AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD'))){filter} ORDER BY d.name,c.name,s.day_of_week,slot.start_time,s.id LIMIT $7 OFFSET $8"#))).bind(actor).bind(&q.search).bind(q.dormitory_id).bind(q.teacher_id).bind(q.class_id).bind(q.active).bind(q.limit).bind(q.offset).fetch_all(&mut *tx).await.map_err(|_| ())?;
+        let items: Vec<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            r#"WITH paged AS (
+                SELECT s.id, c.id AS class_id, c.name AS class_name, d.id AS dormitory_id, d.name AS dormitory_name, d.group_scope,
+                       subject.id AS subject_id, subject.name AS subject_name, teacher.id AS teacher_id, teacher.name AS teacher_name,
+                       slot.id AS slot_id, slot.slot_number, slot.start_time, slot.end_time,
+                       s.day_of_week, s.active, s.valid_from, s.valid_to, s.time_basis, s.ended_at, s.effective_from, s.source_schedule_id
+                {filter}
+                ORDER BY d.name, c.name, s.day_of_week, slot.start_time, s.id
+                LIMIT $8 OFFSET $9
+            ),
+            today_submitted AS (
+                SELECT DISTINCT a.class_id, a.slot_number
+                FROM academic_attendance_sessions a
+                WHERE a.attendance_date=(clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date
+                UNION
+                SELECT DISTINCT av.class_id, asl.slot_number
+                FROM academic_legacy_attendance_records a
+                JOIN academic_schedule_versions av ON av.id=a.schedule_id
+                JOIN academic_schedule_slots asl ON asl.id=av.slot_id
+                WHERE a.source_date_key=to_char(clock_timestamp() AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD')
+            )
+            SELECT json_build_object(
+                'id',p.id,'classId',p.class_id,'className',p.class_name,
+                'dormitoryId',p.dormitory_id,'dormitoryName',p.dormitory_name,'groupScope',p.group_scope,
+                'subjectId',p.subject_id,'subjectName',p.subject_name,
+                'teacherId',p.teacher_id,'teacherName',p.teacher_name,
+                'slotId',p.slot_id,'slotNumber',p.slot_number,
+                'startTime',to_char(p.start_time,'HH24:MI:SS'),'endTime',to_char(p.end_time,'HH24:MI:SS'),
+                'dayOfWeek',p.day_of_week,'active',p.active,
+                'validFrom',to_char(p.valid_from,'YYYY-MM-DD"T"HH24:MI:SS.US') || CASE WHEN p.time_basis='LEGACY_UTC' THEN 'Z' ELSE '' END,
+                'validTo',CASE WHEN p.valid_to IS NULL THEN NULL ELSE to_char(p.valid_to,'YYYY-MM-DD"T"HH24:MI:SS.US') || CASE WHEN p.time_basis='LEGACY_UTC' THEN 'Z' ELSE '' END END,
+                'timeBasis',p.time_basis,'invalidInterval',p.valid_to IS NOT NULL AND p.valid_to<p.valid_from,
+                'endedAt',CASE WHEN p.ended_at IS NULL THEN NULL ELSE to_char(p.ended_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') END,
+                'effectiveFrom',CASE WHEN p.effective_from IS NULL THEN NULL ELSE to_char(p.effective_from AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') END,
+                'sourceScheduleId',p.source_schedule_id,
+                'todayAttendanceSubmitted',(ts.class_id IS NOT NULL)
+            )
+            FROM paged p
+            LEFT JOIN today_submitted ts ON ts.class_id=p.class_id AND ts.slot_number=p.slot_number
+            ORDER BY p.dormitory_name, p.class_name, p.day_of_week, p.start_time, p.id"#
+        )))
+        .bind(actor)
+        .bind(&q.search)
+        .bind(q.dormitory_id)
+        .bind(q.teacher_id)
+        .bind(q.class_id)
+        .bind(q.active)
+        .bind(q.day_of_week)
+        .bind(q.limit)
+        .bind(q.offset)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|_| ())?;
         sqlx::query("INSERT INTO academic_teacher_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,'schedule.list','success')").bind(Uuid::new_v4()).bind(actor).bind(request).execute(&mut *tx).await.map_err(|_| ())?;
         tx.commit().await.map_err(|_| ())?;
         Ok(Some((items, total)))

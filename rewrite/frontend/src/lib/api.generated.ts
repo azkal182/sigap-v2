@@ -4417,6 +4417,7 @@ export interface operations {
                 teacherId?: string;
                 classId?: string;
                 active?: boolean;
+                dayOfWeek?: number;
             };
             header?: never;
             path?: never;
