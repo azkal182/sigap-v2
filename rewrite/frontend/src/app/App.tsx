@@ -1,10 +1,11 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import {
   BrowserRouter,
   MemoryRouter,
   Navigate,
   Route,
   Routes,
+  useLocation,
 } from 'react-router'
 import { Toaster } from '@/components/ui/sonner'
 import { AppThemeProvider } from '@/lib/theme'
@@ -18,6 +19,7 @@ import {
   ProtectedRoute,
 } from '@/features/auth'
 import { AppShell } from './AppShell'
+import { resolveDocumentTitle } from './route-titles'
 
 const DormitoriesPage = lazy(() =>
   import('@/features/academic/pages/DormitoriesPage').then((m) => ({
@@ -204,9 +206,19 @@ function RouteFallback() {
   )
 }
 
-export function AppRoutes() {
+export function DocumentTitleSync() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    document.title = resolveDocumentTitle(pathname)
+  }, [pathname])
+  return null
+}
+
+function AppRoutes() {
   return (
-    <Routes>
+    <>
+      <DocumentTitleSync />
+      <Routes>
       <Route element={<GuestRoute />}>
         <Route path="/login" element={<LoginPage />} />
       </Route>
@@ -289,7 +301,8 @@ export function AppRoutes() {
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </>
   )
 }
 
