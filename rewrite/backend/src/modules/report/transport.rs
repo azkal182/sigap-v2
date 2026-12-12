@@ -1,6 +1,7 @@
 use super::{
     application::{
         AttendanceReportQuery, HomeroomReportQuery, MonthExportQuery, ProgressReportQuery,
+        StudentMonthlyPdfQuery,
     },
     infrastructure::{self as db, ReportOutcome},
 };
@@ -131,7 +132,7 @@ pub async fn academic_progress(
             );
         }
     };
-    let Ok(Query(q)) = query else {
+    let Some(q) = query.ok().and_then(|Query(q)| q.validate()) else {
         return error(
             StatusCode::BAD_REQUEST,
             &id,
@@ -231,7 +232,7 @@ pub async fn student_monthly_pdf(
     Extension(id): Extension<RequestId>,
     headers: HeaderMap,
     path: Result<Path<Uuid>, PathRejection>,
-    query: Result<Query<MonthExportQuery>, QueryRejection>,
+    query: Result<Query<StudentMonthlyPdfQuery>, QueryRejection>,
 ) -> Response {
     let actor = match auth::authenticate(&state.pool, &headers).await {
         Ok(Some(v)) => v,

@@ -6932,6 +6932,8 @@ export interface operations {
         parameters: {
             query?: {
                 dormitoryId?: string;
+                /** @description Daftar UUID asrama dipisahkan koma (maksimal 50) untuk filter multi-asrama. */
+                dormitoryIds?: string;
                 trackId?: string;
             };
             header?: never;
@@ -6989,6 +6991,7 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                classId?: string;
             };
             header?: never;
             path: {
@@ -7019,6 +7022,7 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                classId?: string;
             };
             header?: never;
             path: {

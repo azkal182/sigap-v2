@@ -44,11 +44,19 @@ export async function fetchAttendanceReport(
 }
 
 export async function fetchAcademicProgressReport(
-  params: { dormitoryId?: string; trackId?: string } = {},
+  params: {
+    dormitoryId?: string
+    dormitoryIds?: string[]
+    trackId?: string
+  } = {},
   signal?: AbortSignal,
 ): Promise<{ data: AcademicProgressReportData; requestId: string }> {
   const qs = new URLSearchParams()
-  if (params.dormitoryId) qs.set('dormitoryId', params.dormitoryId)
+  if (params.dormitoryIds && params.dormitoryIds.length > 0) {
+    qs.set('dormitoryIds', params.dormitoryIds.join(','))
+  } else if (params.dormitoryId) {
+    qs.set('dormitoryId', params.dormitoryId)
+  }
   if (params.trackId) qs.set('trackId', params.trackId)
   const path = qs.toString()
     ? `/api/v1/reports/academic-progress?${qs.toString()}`
@@ -103,9 +111,16 @@ export async function fetchHomeroomReport(
   }
 }
 
-export function studentMonthlyPdfUrl(studentId: string, month: string): string {
-  const qs = month ? `?month=${encodeURIComponent(month)}` : ''
-  return `/api/v1/reports/student-monthly/${encodeURIComponent(studentId)}/pdf${qs}`
+export function studentMonthlyPdfUrl(
+  studentId: string,
+  month: string,
+  classId?: string | null,
+): string {
+  const qs = new URLSearchParams()
+  if (month) qs.set('month', month)
+  if (classId) qs.set('classId', classId)
+  const query = qs.toString()
+  return `/api/v1/reports/student-monthly/${encodeURIComponent(studentId)}/pdf${query ? `?${query}` : ''}`
 }
 
 export function homeroomZipUrl(classId: string, month: string): string {

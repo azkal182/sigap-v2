@@ -2071,6 +2071,7 @@ paths:
       security: [{ sessionCookie: [] }]
       parameters:
         - { name: dormitoryId, in: query, schema: { type: string, format: uuid } }
+        - { name: dormitoryIds, in: query, description: Daftar UUID asrama dipisahkan koma (maksimal 50) untuk filter multi-asrama., schema: { type: string } }
         - { name: trackId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':
@@ -2107,6 +2108,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: month, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+        - { name: classId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: Berkas PDF rapor bulanan santri.
@@ -2125,6 +2127,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: month, in: query, schema: { type: string, pattern: '^\d{4}-\d{2}$' } }
+        - { name: classId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: Berkas ZIP rapor bulanan satu kelas.

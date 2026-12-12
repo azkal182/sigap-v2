@@ -1,6 +1,7 @@
 use super::{
     application::{
-        HomeroomReportQuery, MonthExportQuery, ProgressReportQuery, ValidatedAttendanceReportQuery,
+        HomeroomReportQuery, MonthExportQuery, StudentMonthlyPdfQuery,
+        ValidatedAttendanceReportQuery, ValidatedProgressReportQuery,
     },
     domain, export,
 };
@@ -215,7 +216,7 @@ pub async fn academic_progress_report(
     pool: &PgPool,
     actor: Uuid,
     request: Uuid,
-    q: &ProgressReportQuery,
+    q: &ValidatedProgressReportQuery,
 ) -> Result<ReportOutcome<Value>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
@@ -280,11 +281,11 @@ pub async fn academic_progress_report(
            WHERE s.status = 'ACTIVE'
              AND NOT EXISTS(SELECT 1 FROM academic_migration_excluded_students x WHERE x.student_id = s.id)
              AND s.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories($1))
-             AND ($2::uuid IS NULL OR d.id = $2)
+             AND (cardinality($2::uuid[]) = 0 OR d.id = ANY($2::uuid[]))
              AND ($3::uuid IS NULL OR tr.id = $3)"#,
     )
     .bind(actor)
-    .bind(q.dormitory_id)
+    .bind(&q.dormitory_ids)
     .bind(q.track_id)
     .fetch_all(&mut *tx)
     .await?;
@@ -759,7 +760,7 @@ pub async fn export_student_monthly_pdf(
     actor: Uuid,
     request: Uuid,
     student_id: Uuid,
-    q: &MonthExportQuery,
+    q: &StudentMonthlyPdfQuery,
 ) -> Result<ReportOutcome<(String, Vec<u8>)>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
@@ -790,27 +791,49 @@ pub async fn export_student_monthly_pdf(
         r#"WITH bounds AS (
              SELECT
                $5::text::date::timestamp AS m_start_ts,
-               ($5::text::date + INTERVAL '1 month')::timestamp AS m_next_ts
+               ($5::text::date + INTERVAL '1 month')::timestamp AS m_next_ts,
+               (to_char((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM') = substr($5::text, 1, 7)) AS is_current_month
            ),
            hist_cls AS (
              SELECT ch.class_id
              FROM academic_student_class_history ch, bounds b
              WHERE ch.student_id = $2
+               AND ($6::uuid IS NULL OR ch.class_id = $6)
                AND ch.start_at < b.m_next_ts
                AND (ch.end_at IS NULL OR ch.end_at >= b.m_start_ts)
-             ORDER BY ch.start_at ASC, ch.id ASC
+             ORDER BY ch.start_at DESC, ch.id DESC
              LIMIT 1
+           ),
+           resolved AS (
+             SELECT
+               s.id,
+               s.nis,
+               s.dormitory_id,
+               CASE
+                 WHEN $6::uuid IS NOT NULL THEN
+                   CASE
+                     WHEN EXISTS(SELECT 1 FROM hist_cls) THEN $6::uuid
+                     WHEN (SELECT is_current_month FROM bounds)
+                       AND s.class_id = $6::uuid
+                       AND s.status = 'ACTIVE'
+                       AND NOT EXISTS(SELECT 1 FROM academic_student_class_history ch2 WHERE ch2.student_id = s.id)
+                     THEN $6::uuid
+                     ELSE NULL
+                   END
+                 ELSE COALESCE((SELECT class_id FROM hist_cls), s.class_id)
+               END AS resolved_class_id
+             FROM academic_students s
+             WHERE s.id = $2
+               AND NOT EXISTS(SELECT 1 FROM academic_migration_excluded_students x WHERE x.student_id = s.id)
            )
-           SELECT s.id, s.nis, COALESCE((SELECT class_id FROM hist_cls), s.class_id) AS resolved_class_id
-           FROM academic_students s
-           LEFT JOIN academic_classes rc
-             ON rc.id = COALESCE((SELECT class_id FROM hist_cls), s.class_id)
+           SELECT r.id, r.nis, r.resolved_class_id
+           FROM resolved r
+           LEFT JOIN academic_classes rc ON rc.id = r.resolved_class_id
            LEFT JOIN academic_class_homeroom_assignments ha
              ON ha.class_id = rc.id
              AND ha.valid_to IS NULL
-           WHERE s.id = $2
-             AND NOT EXISTS(SELECT 1 FROM academic_migration_excluded_students x WHERE x.student_id = s.id)
-             AND COALESCE(rc.dormitory_id, s.dormitory_id) IN (SELECT dormitory_id FROM access_manageable_dormitories($1))
+           WHERE ($6::uuid IS NULL OR r.resolved_class_id IS NOT NULL)
+             AND COALESCE(rc.dormitory_id, r.dormitory_id) IN (SELECT dormitory_id FROM access_manageable_dormitories($1))
              AND (
                $3::boolean
                OR ($4::uuid IS NOT NULL AND ha.teacher_id = $4)
@@ -821,6 +844,7 @@ pub async fn export_student_monthly_pdf(
     .bind(has_report_perm)
     .bind(teacher_id)
     .bind(&month_start)
+    .bind(q.class_id)
     .fetch_optional(&mut *tx)
     .await?;
 
@@ -900,13 +924,22 @@ async fn build_detailed_student_pdf_bytes(
                AND ($2::uuid IS NULL OR ch.class_id = $2)
                AND ch.start_at < b.m_next_ts
                AND (ch.end_at IS NULL OR ch.end_at >= b.m_start_ts)
-             ORDER BY ch.start_at ASC, ch.id ASC
+             ORDER BY ch.start_at DESC, ch.id DESC
              LIMIT 1
            )
            SELECT
              s.name, s.nis, s.group_scope, d.name AS dormitory_name,
              c.id AS class_id, c.name AS class_name,
              tr.id AS track_id, tr.name AS track_name,
+             (
+               SELECT ht.name
+               FROM academic_class_homeroom_assignments ha
+               JOIN academic_teachers ht ON ht.id = ha.teacher_id
+               WHERE ha.class_id = c.id AND ha.valid_to IS NULL
+               ORDER BY ha.valid_from DESC, ha.id DESC
+               LIMIT 1
+             ) AS homeroom_teacher_name,
+             to_char((clock_timestamp() AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS printed_date,
              COALESCE(NULLIF(tr.target_days, 0), 180) AS target_days,
              GREATEST(
                0,
@@ -922,8 +955,8 @@ async fn build_detailed_student_pdf_bytes(
              ) AS days_studied
            FROM academic_students s
            CROSS JOIN bounds b
-           LEFT JOIN academic_dormitories d ON d.id = s.dormitory_id
            LEFT JOIN academic_classes c ON c.id = COALESCE($2, (SELECT class_id FROM hist), s.class_id)
+           LEFT JOIN academic_dormitories d ON d.id = COALESCE(c.dormitory_id, s.dormitory_id)
            LEFT JOIN academic_tracks tr ON tr.id = c.track_id
            WHERE s.id = $1"#,
     )
@@ -941,6 +974,8 @@ async fn build_detailed_student_pdf_bytes(
     let class_name: Option<String> = info.try_get("class_name")?;
     let track_id: Option<Uuid> = info.try_get("track_id")?;
     let track_name: Option<String> = info.try_get("track_name")?;
+    let homeroom_teacher_name: Option<String> = info.try_get("homeroom_teacher_name")?;
+    let printed_date: String = info.try_get("printed_date")?;
     let target_days: i32 = info.try_get("target_days")?;
     let days_studied: i64 = info.try_get("days_studied")?;
 
@@ -1056,8 +1091,8 @@ async fn build_detailed_student_pdf_bytes(
 
     let total_sks = sks_rows.len() as i64;
     let mut passed_sks = 0i64;
-    let mut sks_lines = Vec::with_capacity(sks_rows.len());
-    for (idx, r) in sks_rows.iter().enumerate() {
+    let mut pdf_sks_rows = Vec::with_capacity(sks_rows.len());
+    for r in &sks_rows {
         let sks_name: String = r.try_get("sks_name")?;
         let kkm: f64 = r.try_get("kkm")?;
         let score: Option<f64> = r.try_get("score")?;
@@ -1065,85 +1100,48 @@ async fn build_detailed_student_pdf_bytes(
         if passed == Some(true) {
             passed_sks += 1;
         }
-        let status_label = match passed {
-            Some(true) => "LULUS",
-            Some(false) => "BELUM LULUS",
-            None => "BELUM UJIAN",
-        };
-        let score_label = match score {
-            Some(v) => format!("{v:.1}"),
-            None => "-".to_string(),
-        };
-        let short_name: String = sks_name.chars().take(34).collect();
-        sks_lines.push(format!(
-            "{:>2}. {:<34} | KKM {:>4.0} | Nilai {:>5} | {}",
-            idx + 1,
-            short_name,
+        pdf_sks_rows.push(export::ReportSksRow {
+            sks_name,
             kkm,
-            score_label,
-            status_label
-        ));
+            score,
+            passed,
+        });
     }
 
     let total_att = p + s + pm + a;
     let target_status = domain::target_status(days_studied, i64::from(target_days));
-    let mut lines = vec![
-        format!("Periode Laporan : {month}"),
-        format!("Nama Santri     : {name}"),
-        format!("NIS / Kelompok  : {nis} ({group_scope})"),
-        format!(
-            "Asrama / Kelas  : {} | {}",
-            dorm_name.as_deref().unwrap_or("-"),
-            class_name.as_deref().unwrap_or("-")
-        ),
-        format!(
-            "Fan / Target    : {} | {} hari / {} hari ({})",
-            track_name.as_deref().unwrap_or("-"),
-            days_studied,
-            target_days,
-            target_status
-        ),
-        String::new(),
-        "=== RINGKASAN KEHADIRAN BULANAN ===".to_string(),
-        format!("Hadir: {p} | Sakit: {s} | Izin: {pm} | Alpa: {a}"),
-        format!(
-            "Total Pertemuan: {total_att} | Persentase Hadir: {}%",
-            domain::percent_1dp(p, total_att)
-        ),
-        String::new(),
-        format!(
-            "=== RINCIAN SKS & NILAI (s.d. {month}) : {passed_sks}/{total_sks} ({}%) ===",
-            domain::percent_1dp(passed_sks, total_sks)
-        ),
-    ];
+    let attendance_days: Vec<export::ReportAttendanceDayRow> = by_date
+        .into_iter()
+        .map(|(date, slots)| export::ReportAttendanceDayRow { date, slots })
+        .collect();
 
-    if sks_lines.is_empty() {
-        lines.push("Belum ada daftar SKS pada fan ini untuk periode terpilih.".to_string());
-    } else {
-        lines.extend(sks_lines);
-    }
+    let pdf_data = export::StudentReportPdfData {
+        month: month.to_string(),
+        period_label: export::format_indonesian_month(month),
+        printed_date_label: export::format_indonesian_date(&printed_date),
+        student_name: name,
+        nis,
+        group_scope,
+        dormitory_name: dorm_name,
+        class_name,
+        track_name,
+        homeroom_teacher_name,
+        days_studied,
+        target_days,
+        target_status,
+        present: p,
+        sick: s,
+        permit: pm,
+        absent: a,
+        attendance_percent: domain::percent_1dp(p, total_att),
+        passed_sks,
+        total_sks,
+        sks_percent: domain::percent_1dp(passed_sks, total_sks),
+        sks_rows: pdf_sks_rows,
+        attendance_days,
+    };
 
-    lines.push(String::new());
-    lines.push(format!(
-        "=== MATRIKS KEHADIRAN PER TANGGAL & SLOT ({month}) ==="
-    ));
-    lines.push("Keterangan: H=Hadir, S=Sakit, I=Izin, A=Alpa".to_string());
-    if by_date.is_empty() {
-        lines.push("Belum ada catatan kehadiran pada bulan ini.".to_string());
-    } else {
-        for (dt, slots) in &by_date {
-            let slot_str: Vec<String> = slots
-                .iter()
-                .map(|(sl, code)| format!("S{sl}:{code}"))
-                .collect();
-            lines.push(format!("{dt} | {}", slot_str.join("  ")));
-        }
-    }
-
-    Ok(export::build_simple_pdf(
-        "SIGAP - Rapor Bulanan Akademik Santri",
-        &lines,
-    ))
+    Ok(export::build_formal_student_report_pdf(&pdf_data))
 }
 
 pub async fn export_homeroom_zip(

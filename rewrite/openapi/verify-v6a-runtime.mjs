@@ -97,11 +97,17 @@ if (attRes.data.byDormitory.length !== 1 || attRes.data.byDormitory[0].groupScop
   throw Error(`expected PUTRA-only scope in attendance report: ${JSON.stringify(attRes.data.byDormitory)}`)
 }
 
-// 3. Academic progress report (scoped to Asrama Putra 1: 1 active student)
+// 3. Academic progress report (scoped to Asrama Putra 1: 1 active student) + multi-asrama dormitoryIds filter
 const progRes = await checkJson(PROG, PROG, 200, reporter)
 if (progRes.data.summary.totalStudents !== 1 || progRes.data.summary.telat < 1) {
   throw Error(`unexpected academic progress report: ${JSON.stringify(progRes.data.summary)}`)
 }
+const dormPutraId = progRes.data.byDormitory[0]?.dormitoryId
+const progMultiRes = await checkJson(PROG, `${PROG}?dormitoryIds=${dormPutraId},00000000-0000-4000-8000-000000000302`, 200, reporter)
+if (progMultiRes.data.summary.totalStudents !== 1 || progMultiRes.data.byDormitory.length !== 1) {
+  throw Error(`multi-dormitory filter leaked out-of-scope dormitory or mismatched count: ${JSON.stringify(progMultiRes.data)}`)
+}
+await checkJson(PROG, `${PROG}?dormitoryIds=not-a-uuid`, 400, reporter)
 
 // 4. Homeroom report accessible directly by active homeroom teacher (WITHOUT dormitory.report:view!)
 const homeRes = await checkJson(HOME, `${HOME}?month=${month}`, 200, homeroom)
@@ -124,7 +130,7 @@ if (!pdfBuf.subarray(0, 8).toString('ascii').startsWith('%PDF-1.4')) {
 }
 // Audit #4: verify detailed SKS + score + attendance date/slot matrix in student PDF
 const pdfText = pdfBuf.toString('latin1')
-for (const token of ['RINCIAN SKS & NILAI', 'SKS 1', '90.0', 'LULUS', 'SKS 2', 'BELUM UJIAN', 'MATRIKS KEHADIRAN PER TANGGAL & SLOT', 'S1:H', 'S1:S']) {
+for (const token of ['RINCIAN SKS & NILAI', 'SKS 1', '90.0', 'LULUS', 'SKS 2', 'BELUM UJIAN', 'MATRIKS KEHADIRAN PER TANGGAL & JAM', 'Jam 1:H', 'Jam 1:S']) {
   if (!pdfText.includes(token)) {
     throw Error(`Student PDF missing expected detailed content "${token}"`)
   }
@@ -143,7 +149,7 @@ if (zipBuf[0] !== 0x50 || zipBuf[1] !== 0x4b || zipBuf[2] !== 0x03 || zipBuf[3] 
   throw Error('invalid ZIP header')
 }
 const zipText = zipBuf.toString('latin1')
-for (const token of ['RINCIAN SKS & NILAI', 'SKS 1', '90.0', 'MATRIKS KEHADIRAN PER TANGGAL & SLOT', 'S1:H']) {
+for (const token of ['RINCIAN SKS & NILAI', 'SKS 1', '90.0', 'MATRIKS KEHADIRAN PER TANGGAL & JAM', 'Jam 1:H']) {
   if (!zipText.includes(token)) {
     throw Error(`Homeroom ZIP PDF missing expected detailed content "${token}"`)
   }
@@ -159,7 +165,7 @@ const movedRow = histHome.data.students.find((s) => s.studentId === STUDENT_MOVE
 if (!movedRow || movedRow.passedSks !== 1) {
   throw Error(`Historical report (2026-06) failed for moved student: ${JSON.stringify(histHome.data.students)}`)
 }
-const histPdfRes = await fetch(`${base}/api/v1/reports/student-monthly/${STUDENT_MOVED}/pdf?month=2026-06`, {
+const histPdfRes = await fetch(`${base}/api/v1/reports/student-monthly/${STUDENT_MOVED}/pdf?month=2026-06&classId=${CLASS_PUTRA}`, {
   headers: { cookie: homeroom.cookie },
 })
 if (histPdfRes.status !== 200) throw Error(`Expected 200 historical PDF for cross-dormitory moved student, got ${histPdfRes.status}`)
@@ -167,6 +173,11 @@ const histPdfText = Buffer.from(await histPdfRes.arrayBuffer()).toString('latin1
 if (!histPdfText.includes('85.0') || histPdfText.includes('92.0')) {
   throw Error('Historical PDF leaked future exam score (92.0) or missed 2026-06 score (85.0)')
 }
+if (!histPdfText.includes('Asrama Putra') || histPdfText.includes('Asrama Putra 2')) {
+  throw Error('Historical PDF should print historical class dormitory (Asrama Putra), not current dormitory (Asrama Putra 2)')
+}
+// Reject classId that the student did NOT belong to in that month
+await checkJson(PDF, `/api/v1/reports/student-monthly/${STUDENT_MOVED}/pdf?month=2026-06&classId=${CLASS_ARCHIVE}`, 404, reporter)
 // Current month PDF for moved student (now in Asrama Putra 2) MUST be denied 404 to Asrama Putra 1 homeroom!
 await checkJson(PDF, `/api/v1/reports/student-monthly/${STUDENT_MOVED}/pdf?month=${month}`, 404, homeroom)
 
