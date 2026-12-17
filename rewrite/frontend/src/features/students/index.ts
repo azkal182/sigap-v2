@@ -60,9 +60,6 @@ export {
   useStudentsList,
   type StudentsQueryStatus,
 } from './hooks/use-students-list'
-export { CreateStudentPage } from './pages/CreateStudentPage'
-export { StudentDetailPage } from './pages/StudentDetailPage'
-export { StudentsPage } from './pages/StudentsPage'
 export {
   STUDENT_GROUP_LABELS,
   STUDENT_STATUS_LABELS,

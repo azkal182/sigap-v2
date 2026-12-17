@@ -17,4 +17,3 @@ export type {
   UpsertExamResultRequest,
 } from './api/exams'
 export { StudentAcademicProgressPanel } from './components/StudentAcademicProgressPanel'
-export { ExamsPage } from './pages/ExamsPage'

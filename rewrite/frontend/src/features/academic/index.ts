@@ -51,10 +51,6 @@ export type {
   UpdateSubjectRequest,
   UpdateTrackRequest,
 } from './api/academic'
-export { DormitoriesPage } from './pages/DormitoriesPage'
-export { DormitoryDetailPage } from './pages/DormitoryDetailPage'
-export { EnrollmentsPage } from './pages/EnrollmentsPage'
-export { SksReconciliationPage } from './pages/SksReconciliationPage'
 export {
   formatAcademicTime,
   type EnrollmentBatchMode,

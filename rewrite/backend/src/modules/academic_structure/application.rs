@@ -184,7 +184,7 @@ pub async fn transfer(
     if c.students.is_empty()
         || c.students.len() > 100
         || ids.len() != c.students.len()
-        || !crate::modules::student::valid_business_date(c.date)
+        || !crate::shared::time::valid_business_date(c.date)
     {
         return Err(TransferFailure::Invalid);
     }
@@ -356,9 +356,9 @@ pub async fn create_sks(repo: &impl Repository, c: CreateSks<'_>) -> Result<Uuid
     if c.name.trim().len() < 3
         || c.name.len() > 255
         || !(0..=100).contains(&c.grade)
-        || !crate::modules::student::valid_business_date(c.start)
+        || !crate::shared::time::valid_business_date(c.start)
         || c.end
-            .is_some_and(|v| !crate::modules::student::valid_business_date(v) || v < c.start)
+            .is_some_and(|v| !crate::shared::time::valid_business_date(v) || v < c.start)
     {
         return Err(CreateFailure::Invalid);
     }
@@ -455,7 +455,7 @@ pub async fn version_sks(
     if c.name.trim().len() < 3
         || c.name.len() > 255
         || !(0..=100).contains(&c.grade)
-        || !crate::modules::student::valid_business_date(c.start)
+        || !crate::shared::time::valid_business_date(c.start)
     {
         return Err(TransferFailure::Invalid);
     }
@@ -510,7 +510,7 @@ pub async fn move_dormitory(
     if c.students.is_empty()
         || c.students.len() > 100
         || ids.len() != c.students.len()
-        || !crate::modules::student::valid_business_date(c.date)
+        || !crate::shared::time::valid_business_date(c.date)
     {
         return Err(TransferFailure::Invalid);
     }

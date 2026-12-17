@@ -115,27 +115,7 @@ pub struct CreateStudent<'a> {
     pub request: Uuid,
 }
 
-pub fn valid_business_date(value: &str) -> bool {
-    if !value.is_ascii()
-        || value.len() != 10
-        || value.as_bytes()[4] != b'-'
-        || value.as_bytes()[7] != b'-'
-    {
-        return false;
-    }
-    let (Ok(year), Ok(month), Ok(day)) = (
-        value[0..4].parse::<i32>(),
-        value[5..7].parse::<u8>(),
-        value[8..10].parse::<u8>(),
-    ) else {
-        return false;
-    };
-    year > 0
-        && time::Month::try_from(month)
-            .ok()
-            .and_then(|m| time::Date::from_calendar_date(year, m, day).ok())
-            .is_some()
-}
+pub use crate::shared::time::valid_business_date;
 
 pub struct ExitStudent<'a> {
     pub actor: Uuid,

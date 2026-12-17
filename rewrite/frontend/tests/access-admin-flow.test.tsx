@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/app/App'
-import { MyAccessProvider, UserDetailPage } from '@/features/access'
+import { MyAccessProvider } from '@/features/access'
+import { UserDetailPage } from '@/features/access/pages/UserDetailPage'
 import { AuthSessionProvider } from '@/features/auth'
 import { setCsrfToken } from '@/lib/api-client'
 
@@ -639,7 +640,7 @@ describe('App V0a account and role administration flows', () => {
     await user.click(
       within(rolesSection).getByRole('link', { name: /buat role/i }),
     )
-    const roleNameInput = await screen.findByLabelText(/nama role/i)
+    const roleNameInput = await screen.findByLabelText(/^nama role$/i)
     expect(screen.queryByText(/cakupan asrama role/i)).toBeNull()
     await user.type(roleNameInput, 'KOORDINATOR_PUTRA')
     await user.click(screen.getByRole('checkbox', { name: 'student:view' }))

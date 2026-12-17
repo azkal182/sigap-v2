@@ -39,11 +39,6 @@ export {
 export type { AttendanceScheduleContext } from './components/AttendanceTakePanel'
 export { StudentAttendanceHistoryPanel } from './components/StudentAttendanceHistoryPanel'
 export { useStudentAttendanceHistory } from './hooks/use-student-attendance-history'
-export { AttendanceCorrectionsPage } from './pages/AttendanceCorrectionsPage'
-export { AttendanceEntryPage } from './pages/AttendanceEntryPage'
-export { AttendanceMonitorPage } from './pages/AttendanceMonitorPage'
-export { AttendanceTakePage } from './pages/AttendanceTakePage'
-export { TeacherAttendancePage } from './pages/TeacherAttendancePage'
 export {
   ATTENDANCE_STATUS_LABELS,
   ATTENDANCE_STATUS_OPTIONS,

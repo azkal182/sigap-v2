@@ -215,15 +215,88 @@ describe('App V6a academic reports dashboard, target SKS, and homeroom PDF/ZIP l
     expect(await screen.findByText(/Asrama Putra \(PUTRA\)/i)).toBeTruthy()
 
     await user.click(screen.getByRole('tab', { name: /Target & SKS/i }))
-    expect(await screen.findByText('Fan Jurumiyah')).toBeTruthy()
+    expect((await screen.findAllByText('Fan Jurumiyah')).length).toBeGreaterThanOrEqual(2)
     expect(screen.getAllByText('72.5%').length).toBeGreaterThanOrEqual(2)
 
     await user.click(screen.getByRole('tab', { name: /Wali Kelas & Rapor/i }))
-    expect(await screen.findByText('Santri Putra')).toBeTruthy()
-    expect(screen.getByText('Waspada')).toBeTruthy()
+    expect((await screen.findAllByText('Santri Putra')).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('Waspada').length).toBeGreaterThanOrEqual(2)
     expect(
       screen.getByRole('link', { name: /Unduh ZIP Kelas/i }),
     ).toBeTruthy()
-    expect(screen.getByRole('link', { name: /PDF/i })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /^PDF$/i })).toBeTruthy()
+    expect(
+      screen.getByRole('link', { name: /Unduh Rapor PDF/i }),
+    ).toBeTruthy()
+  })
+
+  it('defaults attendance:view-only teachers directly to homeroom tab without hitting 403 on attendance report', async () => {
+    const requestedUrls: string[] = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async (input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        requestedUrls.push(url)
+        if (url.endsWith('/health/ready')) return readyResponse()
+        if (url.endsWith('/api/v1/auth/me')) return authMeResponse()
+        if (url.endsWith('/api/v1/access/me')) {
+          return jsonResponse(200, {
+            data: {
+              allDormitories: false,
+              permissions: [
+                {
+                  id: '00000000-0000-4000-8000-000000008099',
+                  resource: 'attendance',
+                  action: 'view',
+                },
+              ],
+              groupScopes: ['PUTRA'],
+              dormitories: [
+                {
+                  id: '00000000-0000-4000-8000-000000000301',
+                  name: 'Asrama Putra',
+                  groupScope: 'PUTRA',
+                },
+              ],
+            },
+            meta: { requestId: '00000000-0000-4000-8000-000000009994' },
+          })
+        }
+        if (url.startsWith('/api/v1/reports/homeroom')) {
+          return jsonResponse(403, {
+            error: {
+              code: 'FORBIDDEN',
+              message: 'Akses ditolak.',
+              details: [],
+            },
+            meta: { requestId: 'req-rep-home-403' },
+          })
+        }
+        return jsonResponse(404, {
+          error: { code: 'NOT_FOUND', message: `Unexpected ${url}` },
+          meta: { requestId: 'req-404' },
+        })
+      },
+    )
+
+    render(<App initialEntries={['/reports']} />)
+
+    expect(
+      await screen.findByText(/Laporan Wali Kelas Tidak Tersedia/i),
+    ).toBeTruthy()
+    expect(screen.queryByRole('tab', { name: /Kehadiran/i })).toBeNull()
+    expect(screen.queryByRole('tab', { name: /Target & SKS/i })).toBeNull()
+    expect(
+      screen.getByRole('tab', { name: /Wali Kelas & Rapor/i }),
+    ).toBeTruthy()
+    expect(
+      requestedUrls.some((u) => u.includes('/api/v1/reports/attendance')),
+    ).toBe(false)
+    expect(
+      requestedUrls.some((u) =>
+        u.includes('/api/v1/reports/academic-progress'),
+      ),
+    ).toBe(false)
+    expect(screen.queryByText(/Gagal Memuat Laporan/i)).toBeNull()
   })
 })

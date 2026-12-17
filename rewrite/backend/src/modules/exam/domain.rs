@@ -1,5 +1,4 @@
-pub use crate::modules::security::domain::parse_rfc3339;
-use time::{Date, Month};
+pub use crate::shared::time::{parse_rfc3339, valid_business_date as valid_iso_date};
 
 pub fn valid_status_filter(value: &str) -> bool {
     matches!(value, "PENDING" | "COMPLETED" | "CANCELLED")
@@ -16,26 +15,6 @@ pub fn valid_score(score: f64) -> bool {
 pub fn valid_reason(value: &str) -> bool {
     let trimmed = value.trim();
     !trimmed.is_empty() && trimmed.len() <= 1000
-}
-
-pub fn valid_iso_date(value: &str) -> bool {
-    let b = value.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
-        return false;
-    }
-    let Ok(year) = value[0..4].parse::<i32>() else {
-        return false;
-    };
-    let Ok(month) = value[5..7].parse::<u8>() else {
-        return false;
-    };
-    let Ok(day) = value[8..10].parse::<u8>() else {
-        return false;
-    };
-    Month::try_from(month)
-        .ok()
-        .and_then(|m| Date::from_calendar_date(year, m, day).ok())
-        .is_some()
 }
 
 pub fn is_passed(score: f64, passing_grade: i32) -> bool {

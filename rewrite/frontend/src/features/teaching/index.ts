@@ -51,11 +51,6 @@ export type {
   UpdateTeacherRequest,
 } from './api/teaching'
 export { ClassHomeroomManager } from './components/ClassHomeroomManager'
-export { ScheduleReconciliationPage } from './pages/ScheduleReconciliationPage'
-export { ScheduleSlotsPage } from './pages/ScheduleSlotsPage'
-export { SchedulesPage } from './pages/SchedulesPage'
-export { TeacherDetailPage } from './pages/TeacherDetailPage'
-export { TeachersPage } from './pages/TeachersPage'
 export {
   DAY_OF_WEEK_LABELS,
   DAY_OF_WEEK_OPTIONS,

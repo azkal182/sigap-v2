@@ -6,12 +6,13 @@ import {
   ChevronRight,
   Eye,
   Filter,
-  Info,
   Loader2,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
+  SlidersHorizontal,
 } from 'lucide-react'
+import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -110,6 +111,22 @@ export function AuditEventsListPanel({
 
   const outcomeValue = useWatch({ control, name: 'outcome' }) ?? ''
   const limitValue = useWatch({ control, name: 'limit' }) ?? '25'
+  const [advancedOpen, setAdvancedOpen] = useState(
+    () =>
+      filters.actorId.length > 0 ||
+      filters.targetId.length > 0 ||
+      filters.limit !== 25,
+  )
+
+  const hasAdvancedActive =
+    filters.actorId.length > 0 ||
+    filters.targetId.length > 0 ||
+    filters.limit !== 25
+  const showAdvanced =
+    advancedOpen ||
+    hasAdvancedActive ||
+    Boolean(errors.actorId) ||
+    Boolean(errors.targetId)
 
   const onSubmit = (values: AuditFilterFormValues) => {
     onApplyFilters({
@@ -199,272 +216,300 @@ export function AuditEventsListPanel({
   }
 
   return (
-    <section aria-label="Daftar audit aktivitas" className="space-y-5">
-      <Alert className="bg-muted/35">
-        <Info aria-hidden="true" />
-        <AlertTitle>Batas Data &amp; Pencatatan Akses Audit</AlertTitle>
-        <AlertDescription>
-          Setiap pembacaan daftar dan detail audit ikut dicatat sebagai event{' '}
-          <code className="font-mono text-xs">audit.list</code> /{' '}
-          <code className="font-mono text-xs">audit.detail</code>. Hanya
-          metadata aman yang ditampilkan; rincian sensitif dan data UKS tidak
-          disertakan pada fase ini.
-        </AlertDescription>
-      </Alert>
-
+    <section aria-label="Daftar audit aktivitas" className="space-y-4">
       <Card className="shadow-sm">
-        <CardHeader className="border-b border-border/70 pb-4">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Activity aria-hidden="true" size={20} />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <CardTitle className="text-lg font-semibold">
-                    Catatan Event Audit Aktivitas
-                  </CardTitle>
-                  {status === 'ready' && (
-                    <Badge variant="secondary">
-                      {pagination.total} Event
-                    </Badge>
-                  )}
-                </div>
-                <CardDescription className="mt-0.5">
-                  Urutan terbaru (zona waktu Asia/Jakarta) dari autentikasi,
-                  akses santri, administrasi akses, dan akses audit.
-                </CardDescription>
-              </div>
+        <CardHeader className="flex flex-col gap-3 border-b border-border/70 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Activity aria-hidden="true" size={18} />
             </div>
-
-            {status === 'error' && (
-              <CardAction>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void onRetry()}
-                >
-                  <RefreshCw aria-hidden="true" size={14} />
-                  Muat ulang
-                </Button>
-              </CardAction>
-            )}
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-base font-semibold">
+                  Catatan Event Audit
+                </CardTitle>
+                {status === 'ready' && (
+                  <Badge variant="secondary">
+                    {pagination.total} Event
+                  </Badge>
+                )}
+              </div>
+              <CardDescription className="mt-0.5 text-xs">
+                Urutan terbaru (Asia/Jakarta). Setiap pembacaan daftar &amp;
+                detail ikut tercatat di log audit.
+              </CardDescription>
+            </div>
           </div>
+
+          <CardAction className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={status === 'loading'}
+              onClick={() => void onRetry()}
+            >
+              <RefreshCw
+                aria-hidden="true"
+                size={14}
+                className={status === 'loading' ? 'animate-spin' : undefined}
+              />
+              Muat Ulang
+            </Button>
+          </CardAction>
         </CardHeader>
 
-        <CardContent className="space-y-4 pt-3">
+        <CardContent className="space-y-4 pt-4">
           <form
-            className="grid gap-3 rounded-xl border border-border/80 bg-muted/30 p-3.5 sm:grid-cols-12"
+            className="space-y-3 rounded-xl border border-border/80 bg-muted/25 p-3.5"
             onSubmit={(e) => void handleSubmit(onSubmit)(e)}
             noValidate
           >
-            <div className="space-y-1.5 sm:col-span-4">
-              <Label htmlFor="audit-action-filter">Aksi</Label>
-              <Input
-                id="audit-action-filter"
-                type="text"
-                placeholder="mis. login, student.list, user.access"
-                className="h-9 bg-background font-mono text-xs"
-                aria-invalid={Boolean(errors.action)}
-                aria-describedby={
-                  errors.action ? 'audit-action-error' : undefined
-                }
-                disabled={status === 'loading'}
-                {...register('action')}
-              />
-              {errors.action?.message && (
-                <p
-                  id="audit-action-error"
-                  className="text-xs font-medium text-destructive"
-                >
-                  {errors.action.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5 sm:col-span-3">
-              <Label htmlFor="audit-outcome-filter">Hasil</Label>
-              <Select
-                value={outcomeValue || '__all__'}
-                onValueChange={(value) => {
-                  if (value === null) {
-                    return
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
+              <div className="space-y-1.5 lg:col-span-3">
+                <Label htmlFor="audit-action-filter" className="text-xs">
+                  Aksi
+                </Label>
+                <Input
+                  id="audit-action-filter"
+                  type="text"
+                  placeholder="mis. login, student.list"
+                  className="h-9 bg-background font-mono text-xs"
+                  aria-invalid={Boolean(errors.action)}
+                  aria-describedby={
+                    errors.action ? 'audit-action-error' : undefined
                   }
-                  setValue(
-                    'outcome',
-                    value === '__all__'
-                      ? ''
-                      : (value as AuditFilterFormValues['outcome']),
-                    { shouldValidate: true },
-                  )
-                }}
-                disabled={status === 'loading'}
-              >
-                <SelectTrigger
-                  id="audit-outcome-filter"
-                  className="w-full bg-background data-[size=default]:h-9"
-                >
-                  <SelectValue>
-                    {outcomeValue
-                      ? AUDIT_OUTCOME_LABELS[outcomeValue]
-                      : 'Semua Hasil'}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">Semua Hasil</SelectItem>
-                  {AUDIT_OUTCOME_OPTIONS.map((opt) => (
-                    <SelectItem key={opt} value={opt}>
-                      {AUDIT_OUTCOME_LABELS[opt]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                  disabled={status === 'loading'}
+                  {...register('action')}
+                />
+                {errors.action?.message && (
+                  <p
+                    id="audit-action-error"
+                    className="text-xs font-medium text-destructive"
+                  >
+                    {errors.action.message}
+                  </p>
+                )}
+              </div>
 
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="audit-from-filter">Dari (WIB)</Label>
-              <Input
-                id="audit-from-filter"
-                type="date"
-                className="h-9 bg-background"
-                aria-invalid={Boolean(errors.from)}
-                aria-describedby={errors.from ? 'audit-from-error' : undefined}
-                disabled={status === 'loading'}
-                {...register('from')}
-              />
-              {errors.from?.message && (
-                <p
-                  id="audit-from-error"
-                  className="text-xs font-medium text-destructive"
+              <div className="space-y-1.5 lg:col-span-2">
+                <Label htmlFor="audit-outcome-filter" className="text-xs">
+                  Hasil
+                </Label>
+                <Select
+                  value={outcomeValue || '__all__'}
+                  onValueChange={(value) => {
+                    if (value === null) {
+                      return
+                    }
+                    setValue(
+                      'outcome',
+                      value === '__all__'
+                        ? ''
+                        : (value as AuditFilterFormValues['outcome']),
+                      { shouldValidate: true },
+                    )
+                  }}
+                  disabled={status === 'loading'}
                 >
-                  {errors.from.message}
-                </p>
-              )}
-            </div>
+                  <SelectTrigger
+                    id="audit-outcome-filter"
+                    className="w-full bg-background data-[size=default]:h-9"
+                  >
+                    <SelectValue>
+                      {outcomeValue
+                        ? AUDIT_OUTCOME_LABELS[outcomeValue]
+                        : 'Semua Hasil'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">Semua Hasil</SelectItem>
+                    {AUDIT_OUTCOME_OPTIONS.map((opt) => (
+                      <SelectItem key={opt} value={opt}>
+                        {AUDIT_OUTCOME_LABELS[opt]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <div className="space-y-1.5 sm:col-span-3">
-              <Label htmlFor="audit-to-filter">Sampai (WIB)</Label>
-              <Input
-                id="audit-to-filter"
-                type="date"
-                className="h-9 bg-background"
-                aria-invalid={Boolean(errors.to)}
-                aria-describedby={errors.to ? 'audit-to-error' : undefined}
-                disabled={status === 'loading'}
-                {...register('to')}
-              />
-              {errors.to?.message && (
-                <p
-                  id="audit-to-error"
-                  className="text-xs font-medium text-destructive"
-                >
-                  {errors.to.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5 sm:col-span-4">
-              <Label htmlFor="audit-actor-filter">ID Aktor (UUID)</Label>
-              <Input
-                id="audit-actor-filter"
-                type="text"
-                placeholder="UUID pengguna aktor…"
-                className="h-9 bg-background font-mono text-xs"
-                aria-invalid={Boolean(errors.actorId)}
-                aria-describedby={
-                  errors.actorId ? 'audit-actor-error' : undefined
-                }
-                disabled={status === 'loading'}
-                {...register('actorId')}
-              />
-              {errors.actorId?.message && (
-                <p
-                  id="audit-actor-error"
-                  className="text-xs font-medium text-destructive"
-                >
-                  {errors.actorId.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5 sm:col-span-4">
-              <Label htmlFor="audit-target-filter">ID Target (UUID)</Label>
-              <Input
-                id="audit-target-filter"
-                type="text"
-                placeholder="UUID objek target (jika tercatat)…"
-                className="h-9 bg-background font-mono text-xs"
-                aria-invalid={Boolean(errors.targetId)}
-                aria-describedby={
-                  errors.targetId ? 'audit-target-error' : undefined
-                }
-                disabled={status === 'loading'}
-                {...register('targetId')}
-              />
-              {errors.targetId?.message && (
-                <p
-                  id="audit-target-error"
-                  className="text-xs font-medium text-destructive"
-                >
-                  {errors.targetId.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="audit-limit-filter">Baris / Hal.</Label>
-              <Select
-                value={limitValue}
-                onValueChange={(value) => {
-                  if (value === null) {
-                    return
+              <div className="space-y-1.5 lg:col-span-2">
+                <Label htmlFor="audit-from-filter" className="text-xs">
+                  Dari (WIB)
+                </Label>
+                <Input
+                  id="audit-from-filter"
+                  type="date"
+                  className="h-9 bg-background"
+                  aria-invalid={Boolean(errors.from)}
+                  aria-describedby={
+                    errors.from ? 'audit-from-error' : undefined
                   }
-                  setValue('limit', value as AuditFilterFormValues['limit'], {
-                    shouldValidate: true,
-                  })
-                }}
-                disabled={status === 'loading'}
-              >
-                <SelectTrigger
-                  id="audit-limit-filter"
-                  className="w-full bg-background data-[size=default]:h-9"
-                >
-                  <SelectValue>{limitValue}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {AUDIT_PAGE_SIZE_OPTIONS.map((size) => (
-                    <SelectItem key={size} value={String(size)}>
-                      {size}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                  disabled={status === 'loading'}
+                  {...register('from')}
+                />
+                {errors.from?.message && (
+                  <p
+                    id="audit-from-error"
+                    className="text-xs font-medium text-destructive"
+                  >
+                    {errors.from.message}
+                  </p>
+                )}
+              </div>
 
-            <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
-              <Button
-                type="submit"
-                className="flex-1"
-                disabled={status === 'loading'}
-              >
-                <Filter aria-hidden="true" size={14} />
-                Terapkan
-              </Button>
-              {hasActiveFilters && (
+              <div className="space-y-1.5 lg:col-span-2">
+                <Label htmlFor="audit-to-filter" className="text-xs">
+                  Sampai (WIB)
+                </Label>
+                <Input
+                  id="audit-to-filter"
+                  type="date"
+                  className="h-9 bg-background"
+                  aria-invalid={Boolean(errors.to)}
+                  aria-describedby={errors.to ? 'audit-to-error' : undefined}
+                  disabled={status === 'loading'}
+                  {...register('to')}
+                />
+                {errors.to?.message && (
+                  <p
+                    id="audit-to-error"
+                    className="text-xs font-medium text-destructive"
+                  >
+                    {errors.to.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-3">
+                <Button
+                  type="submit"
+                  size="sm"
+                  className="h-9 flex-1"
+                  disabled={status === 'loading'}
+                >
+                  <Filter aria-hidden="true" size={14} />
+                  Terapkan
+                </Button>
                 <Button
                   type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  onClick={handleReset}
-                  disabled={status === 'loading'}
-                  aria-label="Reset filter audit"
-                  title="Reset filter audit"
+                  size="sm"
+                  variant={showAdvanced ? 'secondary' : 'outline'}
+                  className="h-9"
+                  aria-expanded={showAdvanced}
+                  onClick={() => setAdvancedOpen((prev) => !prev)}
                 >
-                  <RotateCcw aria-hidden="true" size={14} />
+                  <SlidersHorizontal aria-hidden="true" size={14} />
+                  <span className="sr-only sm:not-sr-only">Lanjutan</span>
                 </Button>
-              )}
+                {hasActiveFilters && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-9 shrink-0"
+                    onClick={handleReset}
+                    disabled={status === 'loading'}
+                    aria-label="Reset filter audit"
+                    title="Reset filter audit"
+                  >
+                    <RotateCcw aria-hidden="true" size={14} />
+                  </Button>
+                )}
+              </div>
             </div>
+
+            {showAdvanced && (
+              <div className="grid gap-3 border-t border-border/60 pt-3 sm:grid-cols-2 lg:grid-cols-12">
+                <div className="space-y-1.5 lg:col-span-5">
+                  <Label htmlFor="audit-actor-filter" className="text-xs">
+                    ID Aktor (UUID)
+                  </Label>
+                  <Input
+                    id="audit-actor-filter"
+                    type="text"
+                    placeholder="UUID pengguna aktor…"
+                    className="h-9 bg-background font-mono text-xs"
+                    aria-invalid={Boolean(errors.actorId)}
+                    aria-describedby={
+                      errors.actorId ? 'audit-actor-error' : undefined
+                    }
+                    disabled={status === 'loading'}
+                    {...register('actorId')}
+                  />
+                  {errors.actorId?.message && (
+                    <p
+                      id="audit-actor-error"
+                      className="text-xs font-medium text-destructive"
+                    >
+                      {errors.actorId.message}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5 lg:col-span-5">
+                  <Label htmlFor="audit-target-filter" className="text-xs">
+                    ID Target (UUID)
+                  </Label>
+                  <Input
+                    id="audit-target-filter"
+                    type="text"
+                    placeholder="UUID objek target (jika tercatat)…"
+                    className="h-9 bg-background font-mono text-xs"
+                    aria-invalid={Boolean(errors.targetId)}
+                    aria-describedby={
+                      errors.targetId ? 'audit-target-error' : undefined
+                    }
+                    disabled={status === 'loading'}
+                    {...register('targetId')}
+                  />
+                  {errors.targetId?.message && (
+                    <p
+                      id="audit-target-error"
+                      className="text-xs font-medium text-destructive"
+                    >
+                      {errors.targetId.message}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5 lg:col-span-2">
+                  <Label htmlFor="audit-limit-filter" className="text-xs">
+                    Baris / Hal.
+                  </Label>
+                  <Select
+                    value={limitValue}
+                    onValueChange={(value) => {
+                      if (value === null) {
+                        return
+                      }
+                      setValue(
+                        'limit',
+                        value as AuditFilterFormValues['limit'],
+                        {
+                          shouldValidate: true,
+                        },
+                      )
+                    }}
+                    disabled={status === 'loading'}
+                  >
+                    <SelectTrigger
+                      id="audit-limit-filter"
+                      className="w-full bg-background data-[size=default]:h-9"
+                    >
+                      <SelectValue>{limitValue}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {AUDIT_PAGE_SIZE_OPTIONS.map((size) => (
+                        <SelectItem key={size} value={String(size)}>
+                          {size}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
           </form>
 
           {status === 'error' && (
@@ -544,74 +589,153 @@ export function AuditEventsListPanel({
           )}
 
           {status === 'ready' && events.length > 0 && (
-            <div className="overflow-hidden rounded-xl border border-border">
-              <Table>
-                <TableHeader className="bg-muted/45">
-                  <TableRow>
-                    <TableHead>Waktu (WIB)</TableHead>
-                    <TableHead>Sumber</TableHead>
-                    <TableHead>Aksi</TableHead>
-                    <TableHead>Hasil</TableHead>
-                    <TableHead>ID Aktor</TableHead>
-                    <TableHead>ID Target</TableHead>
-                    <TableHead className="text-right">Detail</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {events.map((event) => (
-                    <TableRow key={event.id}>
-                      <TableCell className="text-xs font-medium text-foreground">
-                        {formatOccurredAtJakarta(event.occurredAt)}
-                      </TableCell>
-                      <TableCell>
+            <>
+              {/* Mobile cards */}
+              <div className="space-y-2.5 md:hidden">
+                {events.map((event) => (
+                  <div
+                    key={event.id}
+                    className="space-y-2.5 rounded-xl border border-border/80 bg-card p-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <AuditSourceBadge source={event.source} />
-                      </TableCell>
-                      <TableCell className="font-mono text-xs font-medium text-foreground">
-                        {event.action}
-                      </TableCell>
-                      <TableCell>
                         <AuditOutcomeBadge outcome={event.outcome} />
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">
-                        {event.actorId ? (
-                          <span title={event.actorId}>
-                            {event.actorId.slice(0, 8)}…
-                          </span>
-                        ) : (
-                          <span className="font-sans italic">Anonim</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">
-                        {event.targetId ? (
-                          <span title={event.targetId}>
-                            {event.targetId.slice(0, 8)}…
-                          </span>
-                        ) : (
-                          <span>—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Link
-                          to={`/admin/audit-events/${event.id}`}
-                          className={buttonVariants({
-                            size: 'xs',
-                            variant: 'outline',
-                          })}
-                        >
-                          <Eye aria-hidden="true" size={13} />
-                          Detail
-                        </Link>
-                      </TableCell>
+                      </div>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">
+                        {formatOccurredAtJakarta(event.occurredAt)}
+                      </span>
+                    </div>
+
+                    <p className="font-mono text-xs font-semibold break-all text-foreground">
+                      {event.action}
+                    </p>
+
+                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/30 p-2 text-[11px]">
+                      <div className="min-w-0">
+                        <p className="text-[10px] text-muted-foreground">
+                          ID Aktor
+                        </p>
+                        <p className="truncate font-mono text-foreground">
+                          {event.actorId ? (
+                            <span title={event.actorId}>
+                              {event.actorId.slice(0, 8)}…
+                            </span>
+                          ) : (
+                            <span className="font-sans italic text-muted-foreground">
+                              Anonim
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] text-muted-foreground">
+                          ID Target
+                        </p>
+                        <p className="truncate font-mono text-foreground">
+                          {event.targetId ? (
+                            <span title={event.targetId}>
+                              {event.targetId.slice(0, 8)}…
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <Link
+                      to={`/admin/audit-events/${event.id}`}
+                      className={`${buttonVariants({
+                        size: 'sm',
+                        variant: 'outline',
+                      })} w-full`}
+                    >
+                      <Eye aria-hidden="true" size={14} />
+                      Lihat Detail
+                    </Link>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden overflow-x-auto rounded-xl border border-border md:block">
+                <Table>
+                  <TableHeader className="bg-muted/45">
+                    <TableRow>
+                      <TableHead className="whitespace-nowrap">
+                        Waktu (WIB)
+                      </TableHead>
+                      <TableHead>Sumber</TableHead>
+                      <TableHead>Aksi</TableHead>
+                      <TableHead>Hasil</TableHead>
+                      <TableHead>ID Aktor</TableHead>
+                      <TableHead>ID Target</TableHead>
+                      <TableHead className="text-right">Detail</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {events.map((event) => (
+                      <TableRow key={event.id}>
+                        <TableCell className="whitespace-nowrap text-xs font-medium text-foreground">
+                          {formatOccurredAtJakarta(event.occurredAt)}
+                        </TableCell>
+                        <TableCell>
+                          <AuditSourceBadge source={event.source} />
+                        </TableCell>
+                        <TableCell className="font-mono text-xs font-medium text-foreground">
+                          {event.action}
+                        </TableCell>
+                        <TableCell>
+                          <AuditOutcomeBadge outcome={event.outcome} />
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {event.actorId ? (
+                            <span
+                              title={event.actorId}
+                              className="rounded bg-muted/60 px-1.5 py-0.5"
+                            >
+                              {event.actorId.slice(0, 8)}…
+                            </span>
+                          ) : (
+                            <span className="font-sans italic">Anonim</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {event.targetId ? (
+                            <span
+                              title={event.targetId}
+                              className="rounded bg-muted/60 px-1.5 py-0.5"
+                            >
+                              {event.targetId.slice(0, 8)}…
+                            </span>
+                          ) : (
+                            <span>—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Link
+                            to={`/admin/audit-events/${event.id}`}
+                            className={buttonVariants({
+                              size: 'xs',
+                              variant: 'outline',
+                            })}
+                          >
+                            <Eye aria-hidden="true" size={13} />
+                            Detail
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
         </CardContent>
 
-        <CardFooter className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="space-y-0.5 text-xs text-muted-foreground">
+        <CardFooter className="flex flex-col items-stretch justify-between gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center">
+          <div className="text-xs text-muted-foreground">
             {status === 'loading' ? (
               <p>Memuat halaman {page}…</p>
             ) : status === 'ready' ? (
@@ -624,15 +748,10 @@ export function AuditEventsListPanel({
                 <strong className="text-foreground">
                   {pagination.totalPages}
                 </strong>{' '}
-                ({pagination.total} total event)
+                • {pagination.total} event
               </p>
             ) : (
               <p>Metadata halaman tidak tersedia.</p>
-            )}
-            {status === 'ready' && requestId && (
-              <p className="font-mono text-[11px]">
-                ID permintaan: {requestId}
-              </p>
             )}
           </div>
 
@@ -641,6 +760,7 @@ export function AuditEventsListPanel({
               type="button"
               size="sm"
               variant="outline"
+              className="flex-1 sm:flex-none"
               disabled={!canGoPrev || status === 'loading'}
               onClick={() => onPageChange(page - 1)}
             >
@@ -651,6 +771,7 @@ export function AuditEventsListPanel({
               type="button"
               size="sm"
               variant="outline"
+              className="flex-1 sm:flex-none"
               disabled={!canGoNext || status === 'loading'}
               onClick={() => onPageChange(page + 1)}
             >

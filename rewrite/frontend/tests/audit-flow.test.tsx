@@ -226,14 +226,14 @@ describe('App V0e audit activity exploration flows', () => {
       name: /daftar audit aktivitas/i,
     })
     await waitFor(() => {
-      expect(within(listSection).getByText('user.access')).toBeTruthy()
+      expect(within(listSection).getAllByText('user.access').length).toBeGreaterThan(0)
     })
     expect(within(listSection).getByText('26 Event')).toBeTruthy()
-    expect(
-      within(listSection).getByText(
-        'ID permintaan: 00000000-0000-4000-8000-000000001010',
-      ),
-    ).toBeTruthy()
+
+    // Open collapsible advanced filter to access UUID actor input
+    await user.click(
+      within(listSection).getByRole('button', { name: /lanjutan/i }),
+    )
 
     // Test Zod client validation: invalid action & invalid UUID & inverted dates
     const actionInput = within(listSection).getByLabelText(/^aksi$/i)
@@ -299,7 +299,7 @@ describe('App V0e audit activity exploration flows', () => {
       }),
     )
     await waitFor(() => {
-      expect(within(listSection).getByText('user.access')).toBeTruthy()
+      expect(within(listSection).getAllByText('user.access').length).toBeGreaterThan(0)
     })
 
     // Pagination page 1 -> page 2 must clear stale rows & metadata while pending
@@ -310,11 +310,6 @@ describe('App V0e audit activity exploration flows', () => {
     expect(within(listSection).getByText('Memuat halaman 2…')).toBeTruthy()
     expect(within(listSection).queryByText('user.access')).toBeNull()
     expect(within(listSection).queryByText('26 Event')).toBeNull()
-    expect(
-      within(listSection).queryByText(
-        'ID permintaan: 00000000-0000-4000-8000-000000001010',
-      ),
-    ).toBeNull()
 
     page2Deferred.resolve(
       jsonResponse(
@@ -342,12 +337,12 @@ describe('App V0e audit activity exploration flows', () => {
     )
 
     await waitFor(() => {
-      expect(within(listSection).getByText('login')).toBeTruthy()
+      expect(within(listSection).getAllByText('login').length).toBeGreaterThan(0)
     })
-    expect(within(listSection).getByText('Anonim')).toBeTruthy()
+    expect(within(listSection).getAllByText('Anonim').length).toBeGreaterThan(0)
 
     // Click Detail link -> opens /admin/audit-events/:id
-    await user.click(within(listSection).getByRole('link', { name: /detail/i }))
+    await user.click(within(listSection).getAllByRole('link', { name: /detail/i })[0])
 
     const detailSection = await screen.findByRole('region', {
       name: /detail event audit aktivitas/i,

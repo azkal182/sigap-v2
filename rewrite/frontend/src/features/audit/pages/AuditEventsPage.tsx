@@ -23,18 +23,16 @@ export function AuditEventsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-2 border-b border-border/70 pb-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-            AUDIT &amp; KEAMANAN
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Penelusuran Audit Aktivitas
-          </h1>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Memerlukan izin audit:view serta cakupan Putra, Putri, dan seluruh
-          asrama
+      <div className="border-b border-border/70 pb-4">
+        <p className="text-xs font-semibold tracking-wider text-primary uppercase">
+          AUDIT &amp; KEAMANAN
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+          Penelusuran Audit Aktivitas
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Log aktivitas autentikasi, akses santri, administrasi akses, dan
+          pembacaan audit (WIB). Hanya metadata aman yang ditampilkan.
         </p>
       </div>
 

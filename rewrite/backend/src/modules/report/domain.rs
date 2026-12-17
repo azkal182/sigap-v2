@@ -1,4 +1,4 @@
-pub use crate::modules::exam::domain::valid_iso_date;
+pub use crate::shared::time::valid_business_date as valid_iso_date;
 
 pub fn valid_year_month(value: &str) -> bool {
     let b = value.as_bytes();

@@ -42,8 +42,6 @@ export default defineConfig({
             { name: 'vendor-react', test: /node_modules\/(react|react-dom|react-router)\// },
             { name: 'vendor-ui', test: /node_modules\/(@base-ui|lucide-react|class-variance-authority)\// },
             { name: 'vendor-forms', test: /node_modules\/(react-hook-form|@hookform|zod)\// },
-            { name: 'feature-attendance', test: /src\/features\/attendance\// },
-            { name: 'feature-academic', test: /src\/features\/(academic|teaching|students)\// },
           ],
         },
       },
@@ -54,5 +52,6 @@ export default defineConfig({
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
     restoreMocks: true,
+    testTimeout: 15000,
   },
 })

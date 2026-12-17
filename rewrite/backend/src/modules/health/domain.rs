@@ -1,4 +1,4 @@
-pub use crate::modules::security::domain::parse_rfc3339;
+pub use crate::shared::time::parse_rfc3339;
 
 pub fn valid_complaint(value: &str) -> bool {
     let trimmed = value.trim();

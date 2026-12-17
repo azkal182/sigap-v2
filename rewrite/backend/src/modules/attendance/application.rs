@@ -72,11 +72,11 @@ impl TeacherAttendanceQuery {
         if self
             .from
             .as_deref()
-            .is_some_and(|v| !crate::modules::student::valid_business_date(v))
+            .is_some_and(|v| !crate::shared::time::valid_business_date(v))
             || self
                 .to
                 .as_deref()
-                .is_some_and(|v| !crate::modules::student::valid_business_date(v))
+                .is_some_and(|v| !crate::shared::time::valid_business_date(v))
             || matches!((&self.from, &self.to), (Some(a), Some(b)) if a > b)
         {
             return None;
@@ -91,7 +91,7 @@ impl TeacherAttendanceQuery {
 }
 impl CorrectionListQuery {
     pub fn validate(&self) -> Option<(i64, i64, i64)> {
-        if !crate::modules::student::valid_business_date(&self.date) {
+        if !crate::shared::time::valid_business_date(&self.date) {
             return None;
         }
         MonitorQuery {
@@ -172,7 +172,7 @@ impl CorrectionInput {
 }
 impl SubmitInput {
     pub fn valid(&self) -> bool {
-        crate::modules::student::valid_business_date(&self.date)
+        crate::shared::time::valid_business_date(&self.date)
             && !self.records.is_empty()
             && self.records.len() <= 500
             && self.records.iter().all(|r| {
@@ -286,7 +286,7 @@ pub async fn preview(
     request: Uuid,
     query: &PreviewQuery,
 ) -> Result<serde_json::Value, SubmitFailure> {
-    if !crate::modules::student::valid_business_date(&query.date) {
+    if !crate::shared::time::valid_business_date(&query.date) {
         repo.invalid(actor, request, "attendance.preview").await?;
         return Err(SubmitFailure::Invalid);
     }

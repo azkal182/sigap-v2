@@ -52,6 +52,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useMyAccess } from '@/features/access'
 import { useAuthSession } from '@/features/auth'
 import { ApiClientError } from '@/lib/api-client'
 import {
@@ -93,8 +94,35 @@ function targetBadge(status: 'AMAN' | 'WASPADA' | 'TELAT') {
 
 export function AcademicReportsPage() {
   const { refreshSession } = useAuthSession()
+  const { status: accessStatus, hasPermission } = useMyAccess()
+
+  const canFallbackOnError = accessStatus === 'error'
+  const isAccessReady = accessStatus === 'ready'
+  const canViewAttendance =
+    canFallbackOnError ||
+    (isAccessReady && hasPermission('report-attend', 'view'))
+  const canViewProgress =
+    canFallbackOnError ||
+    (isAccessReady && hasPermission('dormitory.report', 'view'))
+  const canViewHomeroom =
+    canFallbackOnError ||
+    (isAccessReady &&
+      (hasPermission('dormitory.report', 'view') ||
+        hasPermission('attendance', 'view')))
+  const hasAnyReportAccess =
+    canViewAttendance || canViewProgress || canViewHomeroom
 
   const [tab, setTab] = useState<ReportTab>('attendance')
+  const activeTab: ReportTab =
+    (tab === 'attendance' && canViewAttendance) ||
+    (tab === 'progress' && canViewProgress) ||
+    (tab === 'homeroom' && canViewHomeroom)
+      ? tab
+      : canViewAttendance
+        ? 'attendance'
+        : canViewProgress
+          ? 'progress'
+          : 'homeroom'
 
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -119,6 +147,9 @@ export function AcademicReportsPage() {
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [homeroomUnavailableNote, setHomeroomUnavailableNote] = useState<
+    string | null
+  >(null)
   const [attData, setAttData] = useState<AttendanceReportData | null>(null)
   const [progData, setProgData] = useState<AcademicProgressReportData | null>(
     null,
@@ -136,11 +167,14 @@ export function AcademicReportsPage() {
   }, [dateFrom, dateTo, month, selectedClassId])
 
   useEffect(() => {
+    if (accessStatus === 'loading' || !hasAnyReportAccess) {
+      return
+    }
     const controller = new AbortController()
     let active = true
     const run = async () => {
       try {
-        if (tab === 'attendance') {
+        if (activeTab === 'attendance') {
           const res = await fetchAttendanceReport(
             {
               dateFrom: appliedDateFrom || undefined,
@@ -152,7 +186,7 @@ export function AcademicReportsPage() {
           setAttData(res.data)
           setDateFrom((prev) => prev || res.data.dateFrom)
           setDateTo((prev) => prev || res.data.dateTo)
-        } else if (tab === 'progress') {
+        } else if (activeTab === 'progress') {
           const res = await fetchAcademicProgressReport(
             {
               dormitoryIds:
@@ -190,7 +224,10 @@ export function AcademicReportsPage() {
           setMonth((prev) => prev || res.data.month)
           setSelectedClassId((prev) => prev || res.data.selectedClassId || '')
         }
-        if (active) setError(null)
+        if (active) {
+          setError(null)
+          setHomeroomUnavailableNote(null)
+        }
       } catch (err) {
         if (
           !active ||
@@ -202,6 +239,17 @@ export function AcademicReportsPage() {
         if (err instanceof ApiClientError) {
           if (err.status === 401) {
             void refreshSession()
+            return
+          }
+          if (
+            err.status === 403 &&
+            activeTab === 'homeroom' &&
+            !canViewProgress
+          ) {
+            setError(null)
+            setHomeroomUnavailableNote(
+              'Anda tidak tercatat sebagai wali kelas aktif pada bulan ini. Laporan Wali Kelas hanya tersedia bagi wali kelas aktif atau petugas berizin laporan asrama.',
+            )
             return
           }
           setError(`${err.message} (${err.code})`)
@@ -218,7 +266,10 @@ export function AcademicReportsPage() {
       controller.abort()
     }
   }, [
-    tab,
+    accessStatus,
+    hasAnyReportAccess,
+    canViewProgress,
+    activeTab,
     appliedDateFrom,
     appliedDateTo,
     appliedMonth,
@@ -260,29 +311,53 @@ export function AcademicReportsPage() {
           </p>
         </div>
 
-        <Tabs
-          value={tab}
-          onValueChange={(next) => {
-            setLoading(true)
-            setTab(next as typeof tab)
-          }}
-        >
-          <TabsList className="h-auto flex-wrap">
-            <TabsTrigger value="attendance">
-              <BarChart3 aria-hidden="true" className="size-3.5" />
-              Kehadiran
-            </TabsTrigger>
-            <TabsTrigger value="progress">
-              <Target aria-hidden="true" className="size-3.5" />
-              Target &amp; SKS
-            </TabsTrigger>
-            <TabsTrigger value="homeroom">
-              <Users aria-hidden="true" className="size-3.5" />
-              Wali Kelas &amp; Rapor
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        {hasAnyReportAccess && (
+          <Tabs
+            value={activeTab}
+            onValueChange={(next) => {
+              setLoading(true)
+              setError(null)
+              setHomeroomUnavailableNote(null)
+              setTab(next as typeof tab)
+            }}
+          >
+            <TabsList className="h-auto flex-wrap">
+              {canViewAttendance && (
+                <TabsTrigger value="attendance">
+                  <BarChart3 aria-hidden="true" className="size-3.5" />
+                  Kehadiran
+                </TabsTrigger>
+              )}
+              {canViewProgress && (
+                <TabsTrigger value="progress">
+                  <Target aria-hidden="true" className="size-3.5" />
+                  Target &amp; SKS
+                </TabsTrigger>
+              )}
+              {canViewHomeroom && (
+                <TabsTrigger value="homeroom">
+                  <Users aria-hidden="true" className="size-3.5" />
+                  Wali Kelas &amp; Rapor
+                </TabsTrigger>
+              )}
+            </TabsList>
+          </Tabs>
+        )}
       </div>
+
+      {accessStatus !== 'loading' && !hasAnyReportAccess && (
+        <Alert
+          variant="destructive"
+          className="border-destructive/30 bg-destructive/5"
+        >
+          <AlertCircle aria-hidden="true" />
+          <AlertTitle>Akses Laporan Tidak Tersedia</AlertTitle>
+          <AlertDescription>
+            Akun Anda belum memiliki izin untuk membuka laporan kehadiran,
+            progres SKS, atau rapor wali kelas.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {error && (
         <Alert
@@ -295,7 +370,15 @@ export function AcademicReportsPage() {
         </Alert>
       )}
 
-      {tab === 'attendance' && (
+      {homeroomUnavailableNote && (
+        <Alert className="bg-muted/40">
+          <Users aria-hidden="true" />
+          <AlertTitle>Laporan Wali Kelas Tidak Tersedia</AlertTitle>
+          <AlertDescription>{homeroomUnavailableNote}</AlertDescription>
+        </Alert>
+      )}
+
+      {hasAnyReportAccess && activeTab === 'attendance' && (
         <Card>
           <CardHeader className="border-b border-border/70">
             <div>
@@ -520,7 +603,7 @@ export function AcademicReportsPage() {
         </Card>
       )}
 
-      {tab === 'progress' && (
+      {hasAnyReportAccess && activeTab === 'progress' && (
         <Card>
           <CardHeader className="border-b border-border/70">
             <div>
@@ -1044,7 +1127,9 @@ export function AcademicReportsPage() {
         </Card>
       )}
 
-      {tab === 'homeroom' && (
+      {hasAnyReportAccess &&
+        activeTab === 'homeroom' &&
+        !homeroomUnavailableNote && (
         <Card>
           <CardHeader className="flex flex-col gap-3 border-b border-border/70 sm:flex-row sm:items-start sm:justify-between">
             <div className="space-y-1">
