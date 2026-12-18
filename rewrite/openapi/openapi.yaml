@@ -1356,6 +1356,36 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/students/{id}/external-member:
+    patch:
+      operationId: updateStudentExternalMember
+      description: Menetapkan atau mengubah ID Anggota integrasi secara manual untuk santri dalam cakupan dengan permission student:edit.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Origin' }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [externalMemberId]
+              properties:
+                externalMemberId: { type: [string, 'null'], maxLength: 255 }
+      responses:
+        '200':
+          description: ID Anggota integrasi diperbarui.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/UpdateStudentResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/students/{id}/reactivate:
     post:
       operationId: reactivateStudent
@@ -3756,6 +3786,26 @@ components:
               required: [groupScopes, dormitoryIds, permissionIds, directDormitoryIds, permissionOverrides]
               properties:
                 allDormitories: { type: boolean }
+                teacherAssignment:
+                  description: Informasi penugasan pengajar yang terhubung ke akun ini (bila ada), dibatasi pada cakupan pengelola.
+                  oneOf:
+                    - type: object
+                      required: [teacherId, name, active, dormitories, outOfScopeDormitoryCount]
+                      properties:
+                        teacherId: { type: string, format: uuid }
+                        name: { type: string }
+                        active: { type: boolean }
+                        dormitories:
+                          type: array
+                          items:
+                            type: object
+                            required: [id, name, groupScope]
+                            properties:
+                              id: { type: string, format: uuid }
+                              name: { type: string }
+                              groupScope: { type: string, enum: [PUTRA, PUTRI] }
+                        outOfScopeDormitoryCount: { type: integer, minimum: 0 }
+                    - type: 'null'
                 scopeReview:
                   type: array
                   description: Pengecualian yang dapat ditinjau actor dalam cakupannya.

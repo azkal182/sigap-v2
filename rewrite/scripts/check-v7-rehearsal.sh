@@ -57,8 +57,8 @@ src_cid=$(docker run -d --rm --network none \
   postgres:16)
 
 for _ in $(seq 1 40); do
-  docker exec "$tgt_cid" pg_isready -U sigap_rehearsal -d sigap_rehearsal >/dev/null 2>&1 &&
-  docker exec "$src_cid" pg_isready -U postgres >/dev/null 2>&1 && break
+  docker exec "$tgt_cid" pg_isready -h 127.0.0.1 -U sigap_rehearsal -d sigap_rehearsal >/dev/null 2>&1 &&
+  docker exec "$src_cid" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
   sleep 0.5
 done
 

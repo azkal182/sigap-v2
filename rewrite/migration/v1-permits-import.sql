@@ -2,7 +2,7 @@
 BEGIN;
 SELECT pg_advisory_xact_lock(hashtextextended('sigap-v1-permit-import',0));
 DO $$ BEGIN
- IF current_database() NOT IN ('sigap_test','sigap_rewrite_dev') THEN RAISE EXCEPTION 'Unexpected target'; END IF;
+ IF current_database() NOT IN ('sigap_test','sigap_rewrite_dev') AND current_database() IS DISTINCT FROM NULLIF(current_setting('sigap.authorized_target_db', true), '') THEN RAISE EXCEPTION 'Unexpected target'; END IF;
  IF EXISTS(SELECT 1 FROM legacy_v1."Permit" p LEFT JOIN academic_students s ON s.legacy_id=p."studentId" LEFT JOIN identity_users u ON u.legacy_id=p."createdByUserId" WHERE s.id IS NULL OR u.id IS NULL OR EXISTS(SELECT 1 FROM academic_migration_excluded_students x WHERE x.student_id=s.id)) THEN RAISE EXCEPTION 'Unresolved permit references'; END IF;
  IF EXISTS(SELECT 1 FROM legacy_v1."Permit" p JOIN academic_legacy_permit_snapshots x ON x.legacy_id=p.id WHERE x.source_values IS DISTINCT FROM to_jsonb(p)) OR EXISTS(SELECT 1 FROM academic_legacy_permit_snapshots x LEFT JOIN legacy_v1."Permit" p ON p.id=x.legacy_id WHERE p.id IS NULL) OR EXISTS(SELECT 1 FROM legacy_v1."Permit" p JOIN academic_legacy_permits a ON a.legacy_id=p.id LEFT JOIN academic_legacy_permit_snapshots x ON x.legacy_id=p.id WHERE x.legacy_id IS NULL) OR EXISTS(SELECT 1 FROM academic_legacy_permit_snapshots x LEFT JOIN academic_legacy_permits a ON a.legacy_id=x.legacy_id WHERE a.id IS NULL) THEN RAISE EXCEPTION 'Permit source drift or untracked target'; END IF;
 END $$;

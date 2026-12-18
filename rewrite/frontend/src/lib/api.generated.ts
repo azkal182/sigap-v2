@@ -710,6 +710,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/students/{id}/external-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Menetapkan atau mengubah ID Anggota integrasi secara manual untuk santri dalam cakupan dengan permission student:edit. */
+        patch: operations["updateStudentExternalMember"];
+        trace?: never;
+    };
     "/api/v1/students/{id}/reactivate": {
         parameters: {
             query?: never;
@@ -2563,6 +2580,21 @@ export interface components {
         AdminUserDetailResponse: {
             data: components["schemas"]["AdminUser"] & {
                 allDormitories?: boolean;
+                /** @description Informasi penugasan pengajar yang terhubung ke akun ini (bila ada), dibatasi pada cakupan pengelola. */
+                teacherAssignment?: {
+                    /** Format: uuid */
+                    teacherId: string;
+                    name: string;
+                    active: boolean;
+                    dormitories: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                        /** @enum {string} */
+                        groupScope: "PUTRA" | "PUTRI";
+                    }[];
+                    outOfScopeDormitoryCount: number;
+                } | null;
                 /** @description Pengecualian yang dapat ditinjau actor dalam cakupannya. */
                 scopeReview?: {
                     /** Format: uuid */
@@ -5762,6 +5794,45 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Identitas diperbarui. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStudentResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateStudentExternalMember: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Harus sama dengan SIGAP_WEB_ORIGIN. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CsrfToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    externalMemberId: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description ID Anggota integrasi diperbarui. */
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];

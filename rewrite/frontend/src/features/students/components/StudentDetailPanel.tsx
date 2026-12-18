@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   BookOpenCheck,
   Building2,
@@ -285,6 +286,18 @@ export function StudentDetailPanel({
         </CardHeader>
 
         <CardContent className="space-y-6 pt-3">
+          {!student.externalMemberId && (
+            <Alert className="border-amber-500/50 bg-amber-500/10">
+              <AlertTriangle aria-hidden="true" />
+              <AlertTitle>ID Anggota Integrasi Belum Diisi</AlertTitle>
+              <AlertDescription>
+                Santri ini belum memiliki ID Anggota integrasi, sehingga
+                sinkronisasi otomatis identitas anggota belum dapat berjalan.
+                Anda dapat mengisinya secara manual pada panel Tindakan di
+                bawah.
+              </AlertDescription>
+            </Alert>
+          )}
           <dl className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
             <div className="rounded-xl border border-border/80 bg-muted/35 p-4">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -312,7 +325,16 @@ export function StudentDetailPanel({
                 <span>ID Anggota Integrasi</span>
               </dt>
               <dd className="mt-1.5 font-mono text-sm font-medium text-foreground">
-                {student.externalMemberId ?? 'Belum ditautkan'}
+                {student.externalMemberId ? (
+                  student.externalMemberId
+                ) : (
+                  <Badge
+                    variant="outline"
+                    className="border-amber-500/50 bg-amber-500/10 font-sans text-xs text-amber-800 dark:text-amber-300"
+                  >
+                    Belum ditautkan
+                  </Badge>
+                )}
               </dd>
             </div>
 

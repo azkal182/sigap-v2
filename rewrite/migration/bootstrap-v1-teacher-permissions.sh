@@ -25,7 +25,7 @@ else
 fi
 docker exec "$preview" pg_dump -U sigap_rewrite_dev -d sigap_rewrite_dev -Fc --no-owner --no-privileges > "$backup_path" || { printf 'Preview backup failed.\n' >&2; exit 1; }
 test_cid=$(docker run -d --rm --network none --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=512m -e POSTGRES_USER=sigap_test -e POSTGRES_DB=sigap_test -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16)
-for _ in $(seq 1 60); do docker exec "$test_cid" pg_isready -U sigap_test -d sigap_test >/dev/null 2>&1 && break; sleep 1; done
+for _ in $(seq 1 60); do docker exec "$test_cid" pg_isready -h 127.0.0.1 -U sigap_test -d sigap_test >/dev/null 2>&1 && break; sleep 1; done
 docker exec -i "$test_cid" pg_restore -U sigap_test -d sigap_test --no-owner --no-privileges < "$backup_path" >"$work/restore.out" 2>"$work/restore.err" || { printf 'Backup restore verification failed.\n' >&2; exit 1; }
 apply_clone() { docker exec -i "$test_cid" psql -X -q -v ON_ERROR_STOP=1 -U sigap_test -d sigap_test < "$root/rewrite/migration/v1-preview-teacher-permissions.sql" >"$work/rehearsal.out" 2>"$work/rehearsal.err"; }
 apply_clone || { printf 'Role mapping rehearsal rejected.\n' >&2; exit 1; }

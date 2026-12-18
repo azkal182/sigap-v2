@@ -3,7 +3,7 @@
 BEGIN;
 SELECT pg_advisory_xact_lock(hashtextextended('sigap-v0d-schedules-import', 0));
 DO $$ BEGIN
- IF current_database() NOT IN ('sigap_test','sigap_rewrite_dev') THEN RAISE EXCEPTION 'Unexpected target'; END IF;
+ IF current_database() NOT IN ('sigap_test','sigap_rewrite_dev') AND current_database() IS DISTINCT FROM NULLIF(current_setting('sigap.authorized_target_db', true), '') THEN RAISE EXCEPTION 'Unexpected target'; END IF;
  IF EXISTS (SELECT 1 FROM legacy_v0d.slots x LEFT JOIN academic_dormitories d ON d.legacy_id=x.dormitory_id WHERE d.id IS NULL OR x.start_time !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' OR x.end_time !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' OR x.start_time>=x.end_time)
  OR EXISTS (SELECT 1 FROM legacy_v0d.schedules s LEFT JOIN academic_classes c ON c.legacy_id=s.class_id LEFT JOIN academic_subjects j ON j.legacy_id=s.subject_id LEFT JOIN academic_teachers t ON t.legacy_id=s.teacher_id LEFT JOIN legacy_v0d.slots x ON x.id=s.slot_id LEFT JOIN academic_dormitories d ON d.legacy_id=x.dormitory_id WHERE c.id IS NULL OR j.id IS NULL OR t.id IS NULL OR x.id IS NULL OR d.id IS NULL OR s.day_of_week NOT BETWEEN 0 AND 6) THEN
   RAISE EXCEPTION 'Unresolved schedule references or invalid slot/day';

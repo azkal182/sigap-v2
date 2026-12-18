@@ -1573,4 +1573,187 @@ describe('App V0a account and role administration flows', () => {
     await user.click(resetGroupButtons[0])
     expect(screen.getByText('1 diatur')).toBeTruthy()
   })
+
+  it('warns when an active user has empty scope and pre-fills groupScopes + dormitories from teacherAssignment before saving access', async () => {
+    const TEACHER_USER_ID = '00000000-0000-4000-8000-000000000890'
+    const TEACHER_RECORD_ID = '00000000-0000-4000-8000-000000000891'
+
+    let teacherUserDetail = {
+      id: TEACHER_USER_ID,
+      username: 'ustadz-ali',
+      name: 'Ustadz Ali',
+      enabled: true,
+      role: { id: PENGAJAR_ROLE_ID, name: 'PENGAJAR' },
+      allDormitories: false,
+      teacherAssignment: {
+        teacherId: TEACHER_RECORD_ID,
+        name: 'Ustadz Ali',
+        active: true,
+        dormitories: [
+          {
+            id: DORM_PUTRA_ID,
+            name: 'Asrama Zaid',
+            groupScope: 'PUTRA' as const,
+          },
+        ],
+        outOfScopeDormitoryCount: 0,
+      },
+      scopeReview: [] as Array<{
+        dormitoryId: string
+        reason: 'GROUP_NOT_ASSIGNED'
+      }>,
+      groupScopes: [] as Array<'PUTRA' | 'PUTRI'>,
+      dormitoryIds: [] as string[],
+      permissionIds: [PERM_STUDENT_VIEW_ID],
+      directDormitoryIds: [] as string[],
+      permissionOverrides: [] as Array<{
+        permissionId: string
+        allow: boolean
+      }>,
+    }
+
+    const accessPayloads: Array<Record<string, unknown>> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = init?.method ?? 'GET'
+
+        if (url.endsWith('/health/ready')) {
+          return readyResponse()
+        }
+        if (url.endsWith('/api/v1/auth/me')) {
+          return adminSessionResponse()
+        }
+        if (url.endsWith('/api/v1/access/me')) {
+          return jsonResponse(
+            200,
+            {
+              data: {
+                permissions: FULL_ADMIN_PERMISSIONS,
+                groupScopes: ['PUTRA', 'PUTRI'],
+                dormitories: ADMIN_DORMITORIES,
+                allDormitories: true,
+              },
+              meta: { requestId: '00000000-0000-4000-8000-000000000990' },
+            },
+            '00000000-0000-4000-8000-000000000990',
+          )
+        }
+        if (url.endsWith('/api/v1/admin/catalog/roles')) {
+          return jsonResponse(
+            200,
+            {
+              data: [
+                { id: ADMIN_ROLE_ID, name: 'ADMIN' },
+                { id: PENGAJAR_ROLE_ID, name: 'PENGAJAR' },
+              ],
+              meta: { requestId: '00000000-0000-4000-8000-000000000991' },
+            },
+            '00000000-0000-4000-8000-000000000991',
+          )
+        }
+        if (url.endsWith('/api/v1/admin/catalog/permissions')) {
+          return jsonResponse(
+            200,
+            {
+              data: FULL_ADMIN_PERMISSIONS,
+              meta: { requestId: '00000000-0000-4000-8000-000000000992' },
+            },
+            '00000000-0000-4000-8000-000000000992',
+          )
+        }
+        if (url.endsWith('/api/v1/admin/catalog/dormitories')) {
+          return jsonResponse(
+            200,
+            {
+              data: ADMIN_DORMITORIES,
+              meta: { requestId: '00000000-0000-4000-8000-000000000993' },
+            },
+            '00000000-0000-4000-8000-000000000993',
+          )
+        }
+        if (
+          url.endsWith(`/api/v1/users/${TEACHER_USER_ID}`) &&
+          method === 'GET'
+        ) {
+          return jsonResponse(
+            200,
+            {
+              data: teacherUserDetail,
+              meta: { requestId: '00000000-0000-4000-8000-000000000994' },
+            },
+            '00000000-0000-4000-8000-000000000994',
+          )
+        }
+        if (
+          url.endsWith(`/api/v1/users/${TEACHER_USER_ID}/access`) &&
+          method === 'PUT'
+        ) {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<
+            string,
+            unknown
+          >
+          accessPayloads.push(parsed)
+          teacherUserDetail = {
+            ...teacherUserDetail,
+            groupScopes: (parsed.groups as Array<'PUTRA' | 'PUTRI'>) ?? [],
+            dormitoryIds: (parsed.dormitoryIds as string[]) ?? [],
+            directDormitoryIds: (parsed.dormitoryIds as string[]) ?? [],
+          }
+          return jsonResponse(
+            200,
+            {
+              data: { updated: true },
+              meta: { requestId: '00000000-0000-4000-8000-000000000995' },
+            },
+            '00000000-0000-4000-8000-000000000995',
+          )
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`)
+      },
+    )
+
+    const user = userEvent.setup()
+    render(<App initialEntries={[`/admin/users/${TEACHER_USER_ID}`]} />)
+
+    expect(
+      await screen.findByText(/cakupan kelompok & asrama masih kosong/i),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(/terhubung ke data pengajar/i),
+    ).toBeTruthy()
+    expect(screen.getByText('Asrama Zaid (Putra)')).toBeTruthy()
+
+    await user.click(
+      screen.getByRole('button', {
+        name: /gunakan asrama & kelompok pengajar/i,
+      }),
+    )
+    expect(
+      screen.getByRole('button', {
+        name: /cakupan pengajar sudah dipilih/i,
+      }),
+    ).toBeTruthy()
+
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: /mengganti seluruh role, kelompok/i,
+      }),
+    )
+    await user.click(
+      screen.getByRole('button', { name: /simpan perubahan akses/i }),
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Hak Akses & Cakupan Diperbarui')).toBeTruthy()
+    })
+    expect(accessPayloads[0]?.groups).toEqual(['PUTRA'])
+    expect(accessPayloads[0]?.dormitoryIds).toEqual([DORM_PUTRA_ID])
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/cakupan kelompok & asrama masih kosong/i),
+      ).toBeNull()
+    })
+  })
 })

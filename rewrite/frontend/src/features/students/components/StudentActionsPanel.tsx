@@ -42,6 +42,7 @@ import {
   exitStudent,
   reactivateStudent,
   refreshStudentIdentity,
+  updateStudentExternalMember,
   type Student,
   type StudentExitType,
   type StudentPlacementClass,
@@ -139,11 +140,25 @@ export function StudentActionsPanel({
     useState<ExitStudentFormValues | null>(null)
   const [feedback, setFeedback] = useState<StudentMutationFeedback | null>(null)
   const [runningAction, setRunningAction] = useState<
-    null | 'refresh' | 'placement' | 'exit' | 'reactivate'
+    null | 'refresh' | 'externalMember' | 'placement' | 'exit' | 'reactivate'
+  >(null)
+  const [manualMemberId, setManualMemberId] = useState(
+    student.externalMemberId ?? '',
+  )
+  const [memberIdValidationError, setMemberIdValidationError] = useState<
+    string | null
   >(null)
 
   const controllerRef = useRef<AbortController | null>(null)
   const mountedRef = useRef(true)
+
+  const memberKey = `${student.id}:${student.externalMemberId ?? ''}`
+  const [prevMemberKey, setPrevMemberKey] = useState(memberKey)
+  if (prevMemberKey !== memberKey) {
+    setPrevMemberKey(memberKey)
+    setManualMemberId(student.externalMemberId ?? '')
+    setMemberIdValidationError(null)
+  }
 
   useEffect(() => {
     mountedRef.current = true
@@ -267,6 +282,76 @@ export function StudentActionsPanel({
             'Layanan identitas anggota eksternal belum dikonfigurasi atau sedang tidak tersedia. Data hasil migrasi tetap dapat dilihat.',
           notFoundMessage:
             'Santri atau identitas anggota tidak ditemukan pada sumber eksternal atau di luar cakupan Anda.',
+        }),
+      )
+    } finally {
+      if (controllerRef.current === controller) {
+        controllerRef.current = null
+      }
+      if (mountedRef.current) {
+        setRunningAction(null)
+      }
+    }
+  }
+
+  const handleSaveExternalMemberId = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault()
+    if (isMutating) {
+      return
+    }
+    const trimmed = manualMemberId.trim()
+    if (trimmed.length > 255) {
+      setMemberIdValidationError(
+        'ID Anggota maksimal terdiri dari 255 karakter.',
+      )
+      return
+    }
+    setMemberIdValidationError(null)
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    setRunningAction('externalMember')
+    setFeedback(null)
+
+    try {
+      const response = await updateStudentExternalMember(
+        student.id,
+        { externalMemberId: trimmed.length > 0 ? trimmed : null },
+        controller.signal,
+      )
+      if (!mountedRef.current || controllerRef.current !== controller) {
+        return
+      }
+      await onMutationSuccess({
+        kind: 'success',
+        title: trimmed
+          ? 'ID Anggota Integrasi Diperbarui'
+          : 'ID Anggota Integrasi Dikosongkan',
+        message: trimmed
+          ? `ID Anggota integrasi berhasil disimpan sebagai ${trimmed}.`
+          : 'ID Anggota integrasi telah dikosongkan.',
+        requestId: response.meta.requestId || null,
+      })
+    } catch (error) {
+      if (
+        controller.signal.aborted ||
+        (error instanceof DOMException && error.name === 'AbortError')
+      ) {
+        return
+      }
+      if (!mountedRef.current) {
+        return
+      }
+      if (error instanceof ApiClientError && error.status === 401) {
+        onUnauthenticated()
+        return
+      }
+      setFeedback(
+        buildErrorFeedback(error, 'Gagal Menyimpan ID Anggota', {
+          conflictMessage:
+            'ID Anggota tersebut sudah digunakan oleh santri lain. Periksa kembali agar tetap unik.',
         }),
       )
     } finally {
@@ -495,10 +580,72 @@ export function StudentActionsPanel({
 
           {!student.externalMemberId && (
             <p className="text-xs text-muted-foreground">
-              Penyegaran identitas otomatis tidak aktif karena santri belum
-              memiliki ID Anggota integrasi. Nama/NIS tidak dapat diubah manual.
+              Penyegaran identitas otomatis belum aktif karena ID Anggota
+              integrasi masih kosong. Isi ID Anggota secara manual di bawah ini
+              jika sudah tersedia dari sistem keanggotaan.
             </p>
           )}
+
+          <form
+            onSubmit={(event) => void handleSaveExternalMemberId(event)}
+            noValidate
+            className="space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4"
+          >
+            <div>
+              <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                Edit Manual ID Anggota Integrasi
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Tetapkan atau ubah ID Anggota eksternal santri. Kosongkan isian
+                lalu simpan bila ingin melepas tautan.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="flex-1 space-y-1.5">
+                <Label htmlFor="student-external-member-id">
+                  ID Anggota Eksternal
+                </Label>
+                <Input
+                  id="student-external-member-id"
+                  type="text"
+                  value={manualMemberId}
+                  onChange={(e) => {
+                    setManualMemberId(e.target.value)
+                    setMemberIdValidationError(null)
+                  }}
+                  placeholder="Contoh: AGT-2026-0001"
+                  disabled={isMutating}
+                />
+              </div>
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                disabled={
+                  isMutating ||
+                  manualMemberId.trim() === (student.externalMemberId ?? '')
+                }
+              >
+                {runningAction === 'externalMember' ? (
+                  <>
+                    <Loader2
+                      aria-hidden="true"
+                      size={14}
+                      className="animate-spin"
+                    />
+                    Menyimpan…
+                  </>
+                ) : (
+                  'Simpan ID Anggota'
+                )}
+              </Button>
+            </div>
+            {memberIdValidationError && (
+              <p className="text-xs font-medium text-destructive">
+                {memberIdValidationError}
+              </p>
+            )}
+          </form>
 
           {/* Action selector buttons when multiple actions apply */}
           {canPlaceInitially && canExit && (

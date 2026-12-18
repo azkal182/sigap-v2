@@ -3,7 +3,7 @@ BEGIN;
 SELECT set_config('sigap.v0b_source_sha', :'source_sha256', true);
 SELECT pg_advisory_xact_lock(hashtextextended('sigap-v0b-history-import',0));
 DO $$ BEGIN
- IF current_database() NOT IN ('sigap_test','sigap_rewrite_dev') THEN RAISE EXCEPTION 'Unexpected migration target'; END IF;
+ IF current_database() NOT IN ('sigap_test','sigap_rewrite_dev') AND current_database() IS DISTINCT FROM NULLIF(current_setting('sigap.authorized_target_db', true), '') THEN RAISE EXCEPTION 'Unexpected migration target'; END IF;
  IF EXISTS(SELECT 1 FROM legacy_v0b."Student" l LEFT JOIN academic_students s ON s.legacy_id=l.id WHERE s.id IS NULL) THEN RAISE EXCEPTION 'Unresolved legacy students'; END IF;
  IF EXISTS(SELECT 1 FROM legacy_v0b."History" h LEFT JOIN academic_students s ON s.legacy_id=h."studentId" LEFT JOIN academic_classes c ON c.legacy_id=h."classId" WHERE s.id IS NULL OR c.id IS NULL)
  OR EXISTS(SELECT 1 FROM legacy_v0b."DormitoryHistory" h LEFT JOIN academic_students s ON s.legacy_id=h."studentId" LEFT JOIN academic_dormitories d ON d.legacy_id=h."dormitoryId" WHERE s.id IS NULL OR d.id IS NULL) THEN RAISE EXCEPTION 'Unresolved legacy history references'; END IF;

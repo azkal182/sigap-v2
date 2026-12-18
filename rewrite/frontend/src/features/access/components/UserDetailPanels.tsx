@@ -5,6 +5,7 @@ import {
   Building2,
   Eye,
   EyeOff,
+  GraduationCap,
   KeyRound,
   Loader2,
   Power,
@@ -104,7 +105,12 @@ export function UserDetailPanels({
   const isSelf = currentUserId === userDetail.id
   const setBanner = onBannerChange
   const scopeReview = userDetail.scopeReview ?? []
+  const teacherAssignment = userDetail.teacherAssignment ?? null
   const effectiveAllDormitories = userDetail.allDormitories ?? false
+  const hasEmptyEffectiveScope =
+    !effectiveAllDormitories &&
+    (userDetail.groupScopes.length === 0 ||
+      userDetail.dormitoryIds.length === 0)
 
   // Profile state
   const [confirmUsernameRevocation, setConfirmUsernameRevocation] =
@@ -477,6 +483,48 @@ export function UserDetailPanels({
     )
   }
 
+  const teacherPrefillCandidate = useMemo(() => {
+    if (!teacherAssignment) {
+      return { groups: [] as GroupScope[], dormitoryIds: [] as string[] }
+    }
+    const groups = Array.from(
+      new Set(
+        teacherAssignment.dormitories
+          .map((dorm) => dorm.groupScope)
+          .filter((scope) => actorGroupScopes.includes(scope)),
+      ),
+    )
+    const dormitoryIds = teacherAssignment.dormitories
+      .filter((dorm) => actorGroupScopes.includes(dorm.groupScope))
+      .map((dorm) => dorm.id)
+    return { groups, dormitoryIds }
+  }, [teacherAssignment, actorGroupScopes])
+
+  const isTeacherAssignmentAlreadySelected =
+    teacherPrefillCandidate.groups.every((g) => selectedGroups.includes(g)) &&
+    teacherPrefillCandidate.dormitoryIds.every((id) =>
+      selectedDirectDormitories.includes(id),
+    )
+
+  const prefillTeacherAssignmentScope = () => {
+    if (
+      selectedAllDormitories ||
+      isSelf ||
+      !canEditUser ||
+      teacherPrefillCandidate.dormitoryIds.length === 0
+    ) {
+      return
+    }
+    setSelectedGroups((prev) =>
+      Array.from(new Set([...prev, ...teacherPrefillCandidate.groups])),
+    )
+    setSelectedDirectDormitories((prev) =>
+      Array.from(
+        new Set([...prev, ...teacherPrefillCandidate.dormitoryIds]),
+      ),
+    )
+  }
+
   const setOverrideChoice = (permissionId: string, choice: OverrideChoice) => {
     setOverrideMap((prev) => {
       if (choice === 'inherit') {
@@ -772,6 +820,19 @@ export function UserDetailPanels({
                 </Badge>
               </div>
             </div>
+
+            {userDetail.enabled && hasEmptyEffectiveScope && (
+              <Alert className="border-amber-500/50 bg-amber-500/10">
+                <AlertTriangle aria-hidden="true" />
+                <AlertTitle>Cakupan Kelompok &amp; Asrama Masih Kosong</AlertTitle>
+                <AlertDescription>
+                  Akun ini aktif untuk login, tetapi belum memiliki cakupan
+                  kelompok (Putra/Putri) atau asrama sehingga jadwal, santri,
+                  dan absensi belum akan muncul. Tetapkan cakupan pada panel{' '}
+                  <strong>Role, Cakupan &amp; Hak Akses</strong> di bawah.
+                </AlertDescription>
+              </Alert>
+            )}
 
             {userDetail.enabled ? (
               showDeactivateConfirm ? (
@@ -1121,6 +1182,95 @@ export function UserDetailPanels({
               </div>
             </div>
           </div>
+
+          {teacherAssignment && (
+            <div
+              aria-label="Penugasan pengajar terkait"
+              className="space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <GraduationCap
+                    aria-hidden="true"
+                    size={15}
+                    className="text-primary"
+                  />
+                  <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                    Penugasan Pengajar Terkait
+                  </h3>
+                </div>
+                <Badge
+                  variant={teacherAssignment.active ? 'secondary' : 'outline'}
+                >
+                  {teacherAssignment.active
+                    ? 'Pengajar Aktif'
+                    : 'Pengajar Nonaktif'}
+                </Badge>
+              </div>
+
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-foreground">
+                    Terhubung ke data pengajar{' '}
+                    <strong>{teacherAssignment.name}</strong>
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {teacherAssignment.dormitories.length > 0 ? (
+                      teacherAssignment.dormitories.map((dorm) => (
+                        <Badge
+                          key={dorm.id}
+                          variant="outline"
+                          className="gap-1 text-xs"
+                        >
+                          <Building2 aria-hidden="true" size={11} />
+                          {dorm.name} ({GROUP_SCOPE_LABELS[dorm.groupScope]})
+                        </Badge>
+                      ))
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        Belum ada asrama mengajar dalam cakupan Anda.
+                      </span>
+                    )}
+                    {teacherAssignment.outOfScopeDormitoryCount > 0 && (
+                      <Badge variant="outline" className="text-xs">
+                        +{teacherAssignment.outOfScopeDormitoryCount} asrama di
+                        luar cakupan Anda
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                {!isSelf &&
+                  canEditUser &&
+                  !selectedAllDormitories &&
+                  teacherPrefillCandidate.dormitoryIds.length > 0 && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant={
+                        isTeacherAssignmentAlreadySelected
+                          ? 'secondary'
+                          : 'outline'
+                      }
+                      disabled={
+                        anyMutationRunning || isTeacherAssignmentAlreadySelected
+                      }
+                      onClick={prefillTeacherAssignmentScope}
+                    >
+                      {isTeacherAssignmentAlreadySelected
+                        ? 'Cakupan Pengajar Sudah Dipilih'
+                        : 'Gunakan Asrama & Kelompok Pengajar'}
+                    </Button>
+                  )}
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                Penugasan asrama pengajar tidak otomatis memberi hak akses
+                akun. Gunakan tombol di atas untuk menyalin pilihan kelompok dan
+                asrama ke formulir, lalu klik <strong>Simpan Perubahan Akses</strong>.
+              </p>
+            </div>
+          )}
 
           {/* Scope Review Panel (legacy inactive dormitory grants requiring explicit review) */}
           <div

@@ -4,7 +4,8 @@
 BEGIN;
 SELECT pg_advisory_xact_lock(hashtextextended('sigap-v0d-teachers-import', 0));
 DO $$ BEGIN
-    IF current_database() NOT IN ('sigap_test', 'sigap_rewrite_dev') THEN
+    IF current_database() NOT IN ('sigap_test', 'sigap_rewrite_dev')
+       AND current_database() IS DISTINCT FROM NULLIF(current_setting('sigap.authorized_target_db', true), '') THEN
         RAISE EXCEPTION 'Unexpected migration target';
     END IF;
     IF EXISTS (

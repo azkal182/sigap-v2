@@ -737,3 +737,77 @@ pub async fn refresh_identity(
         Err(e) => identity_error(e, &id),
     }
 }
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateExternalMemberInput {
+    external_member_id: Option<String>,
+}
+
+pub async fn update_external_member(
+    State(state): State<AppState>,
+    Extension(id): Extension<RequestId>,
+    headers: HeaderMap,
+    path: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<UpdateExternalMemberInput>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let initial = match auth::authenticate(&state.pool, &headers).await {
+        Ok(Some(u)) => u,
+        Ok(None) => {
+            return error(
+                StatusCode::UNAUTHORIZED,
+                &id,
+                "UNAUTHENTICATED",
+                "Sesi tidak valid.",
+            );
+        }
+        Err(_) => return unavailable(&id),
+    };
+    let (user, session_hash, csrf_hash) =
+        match auth::authenticate_write(&state.pool, &headers, state.web_origin.as_deref()).await {
+            Ok(Some(v)) => v,
+            Ok(None) => return error(StatusCode::FORBIDDEN, &id, "FORBIDDEN", "Akses ditolak."),
+            Err(_) => return unavailable(&id),
+        };
+    if initial != user {
+        return error(StatusCode::FORBIDDEN, &id, "FORBIDDEN", "Akses ditolak.");
+    }
+    match super::application::authorize(
+        &state.student_repository,
+        Some(user),
+        request_uuid(&id),
+        "edit",
+        "student.update_external_member",
+    )
+    .await
+    {
+        Ok(()) => {}
+        Err(super::application::ReadFailure::Forbidden) => {
+            return error(StatusCode::FORBIDDEN, &id, "FORBIDDEN", "Akses ditolak.");
+        }
+        Err(_) => return unavailable(&id),
+    }
+    let Ok(Path(student)) = path else {
+        return invalid(&id);
+    };
+    let Ok(Json(input)) = body else {
+        return invalid(&id);
+    };
+    let member_id = input
+        .external_member_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    let command = super::application::UpdateExternalMember {
+        actor: user,
+        session_hash: &session_hash,
+        csrf_hash: &csrf_hash,
+        student,
+        member_id,
+        request: request_uuid(&id),
+    };
+    write_response(
+        super::application::update_external_member(&state.student_repository, command).await,
+        &id,
+    )
+}

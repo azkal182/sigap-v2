@@ -34,6 +34,9 @@ export type CreateStudentResult =
 export type PlaceStudentRequest = components['schemas']['PlaceStudentRequest']
 export type ExitStudentRequest = components['schemas']['ExitStudentRequest']
 export type StudentExitType = ExitStudentRequest['exitType']
+export type UpdateStudentExternalMemberRequest = NonNullable<
+  operations['updateStudentExternalMember']['requestBody']
+>['content']['application/json']
 export type UpdateStudentResult =
   components['schemas']['UpdateStudentResponse']['data']
 
@@ -583,6 +586,25 @@ export async function reactivateStudent(
     `/api/v1/students/${encodeURIComponent(id)}/reactivate`,
     {
       method: 'POST',
+      body: payload,
+      signal,
+    },
+  )
+  return {
+    data: parseUpdatedResult(envelope.data, envelope.meta.requestId),
+    meta: { requestId: envelope.meta.requestId },
+  }
+}
+
+export async function updateStudentExternalMember(
+  id: string,
+  payload: UpdateStudentExternalMemberRequest,
+  signal?: AbortSignal,
+): Promise<ApiSuccessEnvelope<UpdateStudentResult>> {
+  const envelope = await apiRequest<unknown>(
+    `/api/v1/students/${encodeURIComponent(id)}/external-member`,
+    {
+      method: 'PATCH',
       body: payload,
       signal,
     },

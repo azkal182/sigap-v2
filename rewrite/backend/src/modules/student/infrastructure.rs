@@ -437,6 +437,51 @@ pub async fn refresh_identity(
     Ok(MutationOutcome::Updated)
 }
 
+pub async fn update_external_member(
+    pool: &PgPool,
+    c: super::application::UpdateExternalMember<'_>,
+) -> Result<super::application::MutationOutcome, sqlx::Error> {
+    use super::application::MutationOutcome;
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('sigap-access-admin-v1',0))")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("SELECT id FROM identity_sessions WHERE user_id=$1 AND token_hash=$2 FOR UPDATE")
+        .bind(c.actor)
+        .bind(c.session_hash)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let scope = SCOPE.replace("p.action='view'", "p.action='edit'");
+    let q = format!(
+        "SELECT s.id FROM academic_students s JOIN identity_users u ON u.id=$1 WHERE s.id=$4 AND {scope} AND EXISTS(SELECT 1 FROM identity_sessions ss WHERE ss.user_id=u.id AND ss.token_hash=$2 AND ss.csrf_hash=$3 AND ss.revoked_at IS NULL AND ss.expires_at>now()) FOR UPDATE OF s"
+    );
+    let exists = sqlx::query_scalar::<_, Uuid>(sqlx::AssertSqlSafe(q))
+        .bind(c.actor)
+        .bind(c.session_hash)
+        .bind(c.csrf_hash)
+        .bind(c.student)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if exists.is_none() {
+        tx.rollback().await?;
+        return Ok(MutationOutcome::NotFound);
+    }
+    sqlx::query("UPDATE academic_students SET external_member_id=$2 WHERE id=$1")
+        .bind(c.student)
+        .bind(c.member_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("INSERT INTO student_mutation_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'student.update_external_member','success',$4)")
+        .bind(Uuid::new_v4())
+        .bind(c.actor)
+        .bind(c.request)
+        .bind(c.student)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(MutationOutcome::Updated)
+}
+
 #[derive(Clone)]
 pub(crate) struct PgRepository {
     pub pool: PgPool,
@@ -555,5 +600,13 @@ impl super::application::Repository for PgRepository {
         c: super::application::RefreshIdentity<'_>,
     ) -> Result<super::application::MutationOutcome, super::application::RepositoryError> {
         refresh_identity(&self.pool, c).await.map_err(repo_error)
+    }
+    async fn update_external_member(
+        &self,
+        c: super::application::UpdateExternalMember<'_>,
+    ) -> Result<super::application::MutationOutcome, super::application::RepositoryError> {
+        update_external_member(&self.pool, c)
+            .await
+            .map_err(repo_error)
     }
 }

@@ -23,6 +23,9 @@ export type AdminUserDetail =
 export type ScopeReviewItem = NonNullable<
   AdminUserDetail['scopeReview']
 >[number]
+export type AdminUserTeacherAssignment = NonNullable<
+  AdminUserDetail['teacherAssignment']
+>
 export type PermissionOverride =
   AdminUserDetail['permissionOverrides'][number]
 export type RoleDetail = components['schemas']['RoleDetailResponse']['data']
@@ -214,12 +217,56 @@ function parseOptionalBoolean(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null
 }
 
+function parseTeacherAssignment(
+  value: unknown,
+): AdminUserTeacherAssignment | null | undefined {
+  if (value === undefined || value === null) {
+    return null
+  }
+  if (
+    !isObject(value) ||
+    !isNonEmptyString(value.teacherId) ||
+    !isNonEmptyString(value.name) ||
+    typeof value.active !== 'boolean' ||
+    !Array.isArray(value.dormitories) ||
+    typeof value.outOfScopeDormitoryCount !== 'number' ||
+    !Number.isInteger(value.outOfScopeDormitoryCount) ||
+    value.outOfScopeDormitoryCount < 0
+  ) {
+    return undefined
+  }
+  const dormitories: AdminUserTeacherAssignment['dormitories'] = []
+  for (const dorm of value.dormitories) {
+    if (
+      !isObject(dorm) ||
+      !isNonEmptyString(dorm.id) ||
+      !isNonEmptyString(dorm.name) ||
+      (dorm.groupScope !== 'PUTRA' && dorm.groupScope !== 'PUTRI')
+    ) {
+      return undefined
+    }
+    dormitories.push({
+      id: dorm.id,
+      name: dorm.name,
+      groupScope: dorm.groupScope,
+    })
+  }
+  return {
+    teacherId: value.teacherId,
+    name: value.name,
+    active: value.active,
+    dormitories,
+    outOfScopeDormitoryCount: value.outOfScopeDormitoryCount,
+  }
+}
+
 function parseAdminUserDetail(value: unknown): AdminUserDetail | null {
   const base = parseAdminUserSummary(value)
   if (!base || !isObject(value)) {
     return null
   }
   const allDormitories = parseOptionalBoolean(value.allDormitories)
+  const teacherAssignment = parseTeacherAssignment(value.teacherAssignment)
   const scopeReview = parseScopeReview(value.scopeReview)
   const groupScopes = parseGroupScopes(value.groupScopes)
   const dormitoryIds = parseStringArray(value.dormitoryIds)
@@ -229,6 +276,7 @@ function parseAdminUserDetail(value: unknown): AdminUserDetail | null {
 
   if (
     allDormitories === null ||
+    teacherAssignment === undefined ||
     !scopeReview ||
     !groupScopes ||
     !dormitoryIds ||
@@ -242,6 +290,7 @@ function parseAdminUserDetail(value: unknown): AdminUserDetail | null {
   return {
     ...base,
     allDormitories,
+    teacherAssignment,
     scopeReview,
     groupScopes,
     dormitoryIds,

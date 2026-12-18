@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   AlertCircle,
+  AlertTriangle,
   Building2,
   ChevronLeft,
   ChevronRight,
@@ -391,7 +392,19 @@ export function StudentListPanel({
 
           {/* Data Table */}
           {status === 'ready' && students.length > 0 && (
-            <div className="overflow-hidden rounded-xl border border-border">
+            <>
+              {students.some((student) => !student.externalMemberId) && (
+                <Alert className="border-amber-500/50 bg-amber-500/10">
+                  <AlertTriangle aria-hidden="true" />
+                  <AlertTitle>Ada Santri Tanpa ID Anggota Integrasi</AlertTitle>
+                  <AlertDescription>
+                    Sebagian santri pada daftar ini belum memiliki ID Anggota
+                    integrasi. Buka halaman <strong>Detail</strong> santri
+                    untuk mengisi atau memperbaiki ID Anggota secara manual.
+                  </AlertDescription>
+                </Alert>
+              )}
+              <div className="overflow-hidden rounded-xl border border-border">
               <Table>
                 <TableHeader className="bg-muted/45">
                   <TableRow>
@@ -414,9 +427,18 @@ export function StudentListPanel({
                         <div className="font-medium text-foreground">
                           {student.name}
                         </div>
-                        {student.externalMemberId && (
+                        {student.externalMemberId ? (
                           <div className="font-mono text-[11px] text-muted-foreground">
                             ID Anggota: {student.externalMemberId}
+                          </div>
+                        ) : (
+                          <div className="mt-0.5">
+                            <Badge
+                              variant="outline"
+                              className="border-amber-500/50 bg-amber-500/10 text-[10px] text-amber-800 dark:text-amber-300"
+                            >
+                              ID Anggota Kosong
+                            </Badge>
                           </div>
                         )}
                       </TableCell>
@@ -480,6 +502,7 @@ export function StudentListPanel({
                 </TableBody>
               </Table>
             </div>
+            </>
           )}
         </CardContent>
 

@@ -25,7 +25,7 @@ port=$(docker port "$preview_cid" 5432/tcp)
 if [ "$mode" = --test ]; then
  docker exec "$preview_cid" pg_dump -U sigap_rewrite_dev -d sigap_rewrite_dev -Fc --no-owner --no-privileges > "$work/preview.dump"
  test_cid=$(docker run -d --rm --network none --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=512m -e POSTGRES_USER=sigap_test -e POSTGRES_DB=sigap_test -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16)
- for _ in $(seq 1 60); do docker exec "$test_cid" pg_isready -U sigap_test -d sigap_test >/dev/null 2>&1 && break; sleep 1; done
+ for _ in $(seq 1 60); do docker exec "$test_cid" pg_isready -h 127.0.0.1 -U sigap_test -d sigap_test >/dev/null 2>&1 && break; sleep 1; done
  docker exec -i "$test_cid" pg_restore -U sigap_test -d sigap_test --no-owner --no-privileges < "$work/preview.dump" >"$work/restore-target.out" 2>"$work/restore-target.err" || { printf 'Preview clone restore failed.\n' >&2; exit 1; }
  target_cid=$test_cid; target_user=sigap_test; target_db=sigap_test
  exists=$(docker exec "$target_cid" psql -X -q -A -t -U "$target_user" -d "$target_db" -c "SELECT to_regclass('academic_student_class_history') IS NOT NULL")
@@ -38,7 +38,7 @@ fi
 exists=$(docker exec "$target_cid" psql -X -q -A -t -U "$target_user" -d "$target_db" -c "SELECT count(*) FROM pg_namespace WHERE nspname='legacy_v0b'")
 [ "$exists" = 0 ] || { printf 'Target staging exists; import refused.\n' >&2; exit 1; }
 source_cid=$(docker run -d --rm --network none --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=2g -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16)
-for _ in $(seq 1 60); do docker exec "$source_cid" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+for _ in $(seq 1 60); do docker exec "$source_cid" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break; sleep 1; done
 docker exec "$source_cid" createdb -U postgres legacy
 docker exec -i "$source_cid" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d legacy < "$source_path" >"$work/restore-source.out" 2>"$work/restore-source.err" || { printf 'Backup restore failed.\n' >&2; exit 1; }
 docker exec -i "$target_cid" psql -X -q -v ON_ERROR_STOP=1 -U "$target_user" -d "$target_db" >"$work/stage.out" 2>"$work/stage.err" <<'SQL'

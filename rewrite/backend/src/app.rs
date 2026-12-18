@@ -498,6 +498,10 @@ pub fn router(state: AppState) -> Router {
             axum::routing::post(crate::modules::student::transport::refresh_identity),
         )
         .route(
+            "/api/v1/students/{id}/external-member",
+            axum::routing::patch(crate::modules::student::transport::update_external_member),
+        )
+        .route(
             "/api/v1/students/{id}/reactivate",
             axum::routing::post(crate::modules::student::transport::reactivate_student),
         )

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "notes": "Synthetic example manifest (zero PII). Copy to rewrite/.local-backups/ and fill real local account identifiers before running reconcile-and-activate.sh.",
+  "autoOnboardSingleGroupActiveTeachers": true,
+  "accounts": [
+    {
+      "matchBy": "username",
+      "identifier": "contoh-operator-putra",
+      "enable": true,
+      "roleName": "OPERATOR_DORM",
+      "groupScopes": ["PUTRA"],
+      "allDormitories": false,
+      "dormitoryNames": ["Asrama Contoh A"],
+      "reason": "Rekonsiliasi operator asrama putra (contoh sintetis)"
+    },
+    {
+      "matchBy": "username",
+      "identifier": "contoh-duplikat-nonaktif",
+      "enable": false,
+      "groupScopes": [],
+      "allDormitories": false,
+      "dormitoryNames": [],
+      "reason": "Akun duplikat hasil rekonsiliasi A0 tetap dinonaktifkan"
+    }
+  ]
+}

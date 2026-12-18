@@ -86,7 +86,7 @@ impl Repository for PgRepository {
             tx.commit().await.map_err(|_| ())?;
             return Ok(None);
         }
-        let condition = "(v.time_basis='LEGACY_UNKNOWN' OR (v.valid_to IS NOT NULL AND v.valid_to<v.valid_from) OR v.track_id IS NULL OR v.sks_key IS NULL OR v.sks_key='') AND ($1='' OR position(lower($1) in lower(v.name))>0)";
+        let condition = "v.deleted_at IS NULL AND (v.time_basis='LEGACY_UNKNOWN' OR (v.valid_to IS NOT NULL AND v.valid_to<v.valid_from) OR v.track_id IS NULL OR v.sks_key IS NULL OR v.sks_key='') AND ($1='' OR position(lower($1) in lower(v.name))>0)";
         let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM academic_sks_versions v WHERE {condition}"
         )))
@@ -138,7 +138,7 @@ impl Repository for PgRepository {
             tx.rollback().await.map_err(|_| ())?;
             return Ok(VersionOutcome::NotFound);
         }
-        let valid:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM academic_sks_versions v WHERE v.id=$1 AND v.track_id IS NOT NULL AND v.sks_key IS NOT NULL AND v.sks_key<>'' AND v.time_basis='ASIA_JAKARTA' AND v.deleted_at IS NULL AND v.valid_from<$2::text::date::timestamp AND (v.valid_to IS NULL OR v.valid_to >= $2::text::date::timestamp) AND NOT EXISTS(SELECT 1 FROM academic_sks_versions x WHERE x.id<>v.id AND x.track_id=v.track_id AND x.sks_key=v.sks_key AND (x.time_basis='LEGACY_UNKNOWN' OR (x.valid_to IS NOT NULL AND x.valid_to<x.valid_from) OR (x.deleted_at IS NULL AND (v.valid_to IS NULL OR x.valid_from<=v.valid_to) AND (x.valid_to IS NULL OR x.valid_to >= $2::text::date::timestamp)))))").bind(c.id).bind(c.start).fetch_one(&mut *tx).await.map_err(|_|())?;
+        let valid:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM academic_sks_versions v WHERE v.id=$1 AND v.track_id IS NOT NULL AND v.sks_key IS NOT NULL AND v.sks_key<>'' AND v.time_basis='ASIA_JAKARTA' AND v.deleted_at IS NULL AND v.valid_from<$2::text::date::timestamp AND (v.valid_to IS NULL OR v.valid_to >= $2::text::date::timestamp) AND NOT EXISTS(SELECT 1 FROM academic_sks_versions x WHERE x.id<>v.id AND x.track_id=v.track_id AND x.sks_key=v.sks_key AND (x.time_basis='LEGACY_UNKNOWN' OR (x.deleted_at IS NULL AND x.valid_to IS NOT NULL AND x.valid_to<x.valid_from) OR (x.deleted_at IS NULL AND (v.valid_to IS NULL OR x.valid_from<=v.valid_to) AND (x.valid_to IS NULL OR x.valid_to >= $2::text::date::timestamp)))))").bind(c.id).bind(c.start).fetch_one(&mut *tx).await.map_err(|_|())?;
         if !valid {
             tx.rollback().await.map_err(|_| ())?;
             return Ok(VersionOutcome::Conflict);

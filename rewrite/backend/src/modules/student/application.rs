@@ -159,6 +159,15 @@ pub struct RefreshIdentity<'a> {
     pub request: Uuid,
 }
 
+pub struct UpdateExternalMember<'a> {
+    pub actor: Uuid,
+    pub session_hash: &'a [u8],
+    pub csrf_hash: &'a [u8],
+    pub student: Uuid,
+    pub member_id: Option<&'a str>,
+    pub request: Uuid,
+}
+
 /// Domain-facing persistence port. Implementations enforce scope and atomic writes.
 #[derive(Debug)]
 pub enum RepositoryError {
@@ -221,6 +230,10 @@ pub trait Repository {
     async fn refresh_identity(
         &self,
         c: RefreshIdentity<'_>,
+    ) -> Result<MutationOutcome, RepositoryError>;
+    async fn update_external_member(
+        &self,
+        c: UpdateExternalMember<'_>,
     ) -> Result<MutationOutcome, RepositoryError>;
 }
 
@@ -418,6 +431,26 @@ pub async fn place(repo: &impl Repository, c: ReactivateStudent<'_>) -> Result<(
         request,
         action,
         repo.reactivate_student(c).await,
+    )
+    .await
+}
+
+pub async fn update_external_member(
+    repo: &impl Repository,
+    c: UpdateExternalMember<'_>,
+) -> Result<(), WriteFailure> {
+    if c.member_id
+        .is_some_and(|v| v.is_empty() || v.len() > 255 || v.chars().any(char::is_control))
+    {
+        return Err(WriteFailure::Invalid);
+    }
+    let (actor, request) = (c.actor, c.request);
+    mutation_result(
+        repo,
+        actor,
+        request,
+        "student.update_external_member",
+        repo.update_external_member(c).await,
     )
     .await
 }

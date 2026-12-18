@@ -897,4 +897,214 @@ describe('App V0 students list, filters, pagination, detail, and scope errors', 
       ),
     ).toBeTruthy()
   })
+
+  it('displays missing externalMemberId warnings on student list/detail and allows manual editing with 409 conflict handling', async () => {
+    const STUDENT_ID = '00000000-0000-4000-8000-000000000690'
+    let studentRecord = {
+      id: STUDENT_ID,
+      nis: 'A20260099',
+      externalMemberId: null as string | null,
+      name: 'Zaid Tanpa ID Anggota',
+      groupScope: 'PUTRA' as const,
+      status: 'ACTIVE' as const,
+      dormitory: {
+        id: '00000000-0000-4000-8000-000000000301',
+        name: 'Asrama Al-Faruq',
+      },
+      class: null,
+    }
+
+    let attempt = 0
+    const patchBodies: Array<Record<string, unknown>> = []
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = init?.method ?? 'GET'
+
+        if (url.endsWith('/health/ready')) {
+          return readyResponse()
+        }
+        if (url.endsWith('/api/v1/auth/me')) {
+          return authenticatedMeResponse()
+        }
+        if (url.endsWith('/api/v1/access/me')) {
+          return jsonResponse(
+            200,
+            {
+              data: {
+                permissions: [
+                  {
+                    id: '00000000-0000-4000-8000-000000000201',
+                    resource: 'student',
+                    action: 'view',
+                  },
+                  {
+                    id: '00000000-0000-4000-8000-000000000202',
+                    resource: 'student',
+                    action: 'edit',
+                  },
+                ],
+                groupScopes: ['PUTRA'],
+                dormitories: [
+                  {
+                    id: '00000000-0000-4000-8000-000000000301',
+                    name: 'Asrama Al-Faruq',
+                    groupScope: 'PUTRA',
+                  },
+                ],
+              },
+              meta: { requestId: '00000000-0000-4000-8000-000000000260' },
+            },
+            '00000000-0000-4000-8000-000000000260',
+          )
+        }
+        if (url.includes('/api/v1/students?') && method === 'GET') {
+          return jsonResponse(
+            200,
+            {
+              data: [studentRecord],
+              meta: {
+                requestId: '00000000-0000-4000-8000-000000000261',
+                pagination: { page: 1, limit: 25, total: 1, totalPages: 1 },
+              },
+            },
+            '00000000-0000-4000-8000-000000000261',
+          )
+        }
+        if (
+          url.endsWith(`/api/v1/students/${STUDENT_ID}`) &&
+          method === 'GET'
+        ) {
+          return jsonResponse(
+            200,
+            {
+              data: studentRecord,
+              meta: { requestId: '00000000-0000-4000-8000-000000000262' },
+            },
+            '00000000-0000-4000-8000-000000000262',
+          )
+        }
+        if (
+          url.endsWith(`/api/v1/students/${STUDENT_ID}/history`) ||
+          url.endsWith(`/api/v1/students/${STUDENT_ID}/history?page=1&limit=10`)
+        ) {
+          return jsonResponse(
+            200,
+            {
+              data: [],
+              meta: {
+                requestId: '00000000-0000-4000-8000-000000000263',
+                pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
+              },
+            },
+            '00000000-0000-4000-8000-000000000263',
+          )
+        }
+        if (url.includes(`/api/v1/students/${STUDENT_ID}/attendance-history`)) {
+          return jsonResponse(
+            200,
+            {
+              data: [],
+              meta: {
+                requestId: '00000000-0000-4000-8000-000000000264',
+                pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
+              },
+            },
+            '00000000-0000-4000-8000-000000000264',
+          )
+        }
+        if (url.endsWith('/api/v1/student-placement-options')) {
+          return jsonResponse(
+            200,
+            {
+              data: { dormitories: [], classes: [] },
+              meta: { requestId: '00000000-0000-4000-8000-000000000265' },
+            },
+            '00000000-0000-4000-8000-000000000265',
+          )
+        }
+        if (
+          url.endsWith(`/api/v1/students/${STUDENT_ID}/external-member`) &&
+          method === 'PATCH'
+        ) {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<
+            string,
+            unknown
+          >
+          patchBodies.push(parsed)
+          attempt += 1
+          if (attempt === 1) {
+            return jsonResponse(
+              409,
+              {
+                error: {
+                  code: 'CONFLICT',
+                  message: 'ID Anggota sudah dipakai santri lain.',
+                  details: [],
+                },
+                meta: { requestId: '00000000-0000-4000-8000-000000000266' },
+              },
+              '00000000-0000-4000-8000-000000000266',
+            )
+          }
+          studentRecord = {
+            ...studentRecord,
+            externalMemberId: (parsed.externalMemberId as string | null) ?? null,
+          }
+          return jsonResponse(
+            200,
+            {
+              data: { updated: true },
+              meta: { requestId: '00000000-0000-4000-8000-000000000267' },
+            },
+            '00000000-0000-4000-8000-000000000267',
+          )
+        }
+        throw new Error(`Unexpected fetch URL: ${method} ${url}`)
+      },
+    )
+
+    const user = userEvent.setup()
+
+    // 1. Check list view warnings
+    const listView = render(<App initialEntries={['/students']} />)
+    expect(
+      await screen.findByText(/ada santri tanpa id anggota integrasi/i),
+    ).toBeTruthy()
+    expect(screen.getByText('ID Anggota Kosong')).toBeTruthy()
+    listView.unmount()
+
+    // 2. Check detail view warning & manual edit (409 conflict then success)
+    render(<App initialEntries={[`/students/${STUDENT_ID}`]} />)
+    expect(
+      await screen.findByText(/id anggota integrasi belum diisi/i),
+    ).toBeTruthy()
+
+    const memberInput = await screen.findByLabelText(/id anggota eksternal/i)
+    await user.type(memberInput, 'AGT-DUPLIKAT')
+    await user.click(screen.getByRole('button', { name: /simpan id anggota/i }))
+
+    expect(
+      await screen.findByText(/gagal menyimpan id anggota/i),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(/id anggota tersebut sudah digunakan oleh santri lain/i),
+    ).toBeTruthy()
+
+    await user.clear(memberInput)
+    await user.type(memberInput, 'AGT-2026-0099')
+    await user.click(screen.getByRole('button', { name: /simpan id anggota/i }))
+
+    expect(
+      await screen.findByText(/id anggota integrasi diperbarui/i),
+    ).toBeTruthy()
+    expect(patchBodies[1]?.externalMemberId).toBe('AGT-2026-0099')
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/id anggota integrasi belum diisi/i),
+      ).toBeNull()
+    })
+    expect(screen.getByText('AGT-2026-0099')).toBeTruthy()
+  })
 })

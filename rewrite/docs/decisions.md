@@ -76,9 +76,12 @@ Keputusan terbaru: santri legacy yang sama sekali tidak memiliki asrama langsung
 
 Pengguna menetapkan bahwa perubahan fan, mata pelajaran, dan SKS yang digunakan beberapa asrama memerlukan akses ke seluruh asrama terkait. Untuk permintaan perpindahan banyak santri, satu kegagalan validasi membatalkan seluruh perpindahan dalam permintaan. Hak operasi dan kelompok pengguna tetap diperiksa server; perubahan dan audit harus atomik.
 
-### Versi SKS legacy bermasalah V0c (3 Desember 2026)
+### Versi SKS legacy bermasalah V0c (3 Desember 2026, diperbarui 17 Desember 2026)
 
-Pengguna menetapkan SKS legacy dengan interval terbalik atau zona sumber yang tidak diketahui ditahan untuk rekonsiliasi sebelum pembuatan versi terkait. Jangan memperbaiki atau menafsirkan tanggal historis secara otomatis.
+Keputusan awal (3 Desember 2026) menahan SKS legacy dengan `LEGACY_UNKNOWN` atau interval terbalik. Berdasarkan hasil audit kode legacy (`prisma/schema.prisma` `DateTime` + `AppReactDatepicker`/`new Date()` UTC, dibuktikan oleh `153` dari `206` baris SKS jam `17:00:00` = `00:00:00 WIB`), pada **17 Desember 2026** pengguna menyetujui:
+1. Seluruh timestamp SKS legacy (`validFrom`, `validTo`, `deletedAt`) ditafsirkan sebagai UTC dan dikonversi ke **`ASIA_JAKARTA`** saat impor (`v0c-structure-import.sql`) maupun migrasi bertahap (`20261217000001_sks_legacy_utc_to_jakarta.sql`).
+2. Baris SKS yang sudah diarsipkan (`deleted_at IS NOT NULL`, termasuk `27` baris historis berinterval terbalik dari bug `oneMsBefore` legacy) tidak dimasukkan ke antrean `/api/v1/sks/reconciliation` dan tidak memblokir pembuatan versi lanjutan (`POST /api/v1/sks/{id}/versions`) atas penggantinya yang aktif.
+3. Antrean `/api/v1/schedules/reconciliation` hanya menampilkan jadwal berstatus `active = true` yang bermasalah (tidak menampilkan arsip jadwal nonaktif yang sudah ditutup, sambil tetap mempertahankan nilai historisnya di database).
 
 ### Akses pengajar dan penggantian jadwal V0d (4 Desember 2026)
 
