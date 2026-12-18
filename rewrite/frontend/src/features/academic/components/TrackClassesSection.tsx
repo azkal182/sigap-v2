@@ -29,7 +29,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { ClassHomeroomManager } from '@/features/teaching'
+import { useMyAccess } from '@/features/access'
+import {
+  ClassHomeroomManager,
+  TEACHER_VIEW_PERMISSIONS,
+  TeacherSearchSelect,
+} from '@/features/teaching'
 import { ApiClientError } from '@/lib/api-client'
 import {
   createAcademicClass,
@@ -130,6 +135,10 @@ function CreateClassBody({
   onChanged: (toastMessage: string) => Promise<void>
   onUnauthenticated: () => void
 }) {
+  const access = useMyAccess()
+  const canBrowseTeachers =
+    access.status !== 'ready' ||
+    access.hasAnyPermission(TEACHER_VIEW_PERMISSIONS)
   const [isMutating, setIsMutating] = useState(false)
   const [errorState, setErrorState] = useState<ClassDialogError | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
@@ -145,8 +154,10 @@ function CreateClassBody({
 
   const form = useForm<CreateClassFormValues>({
     resolver: zodResolver(createClassFormSchema),
-    defaultValues: { name: '', teacherName: '' },
+    defaultValues: { name: '', teacherName: '', homeroomTeacherId: '' },
   })
+  const homeroomTeacherId =
+    useWatch({ control: form.control, name: 'homeroomTeacherId' }) ?? ''
 
   const submitForm = async (values: CreateClassFormValues) => {
     if (isMutating) return
@@ -157,16 +168,20 @@ function CreateClassBody({
     setErrorState(null)
 
     const trimmedName = values.name.trim()
+    const selectedTeacherId = values.homeroomTeacherId.trim()
     try {
       await createAcademicClass(
         dormitoryId,
         {
           name: trimmedName,
           trackId,
-          teacherName:
-            values.teacherName.trim().length > 0
-              ? values.teacherName.trim()
-              : null,
+          teacherName: null,
+          ...(canBrowseTeachers
+            ? {
+                homeroomTeacherId:
+                  selectedTeacherId.length > 0 ? selectedTeacherId : null,
+              }
+            : {}),
         },
         controller.signal,
       )
@@ -190,8 +205,11 @@ function CreateClassBody({
           return
         }
         setErrorState({
-          kind: 'error',
-          title: 'Gagal Menambahkan Kelas',
+          kind: error.status === 409 ? 'warning' : 'error',
+          title:
+            error.status === 409
+              ? 'Pemilihan Wali Kelas Ditolak'
+              : 'Gagal Menambahkan Kelas',
           message: error.message,
           code: error.code,
           requestId: error.requestId,
@@ -236,27 +254,43 @@ function CreateClassBody({
         )}
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="new-class-teacher">
-          Label Wali Kelas (Teks Arsip, Opsional)
-        </Label>
-        <Input
-          id="new-class-teacher"
-          placeholder="Contoh: Ustadz Ahmad"
-          aria-invalid={Boolean(form.formState.errors.teacherName)}
-          disabled={isMutating}
-          {...form.register('teacherName')}
-        />
-        <p className="text-xs text-muted-foreground">
-          Catatan teks opsional. Penugasan akun pengajar resmi diatur melalui
-          tombol <strong>Wali Kelas</strong> pada kelas terkait.
-        </p>
-        {form.formState.errors.teacherName?.message && (
-          <p className="text-xs text-destructive">
-            {form.formState.errors.teacherName.message}
+      {canBrowseTeachers ? (
+        <div className="space-y-1.5">
+          <TeacherSearchSelect
+            id="new-class-homeroom"
+            label="Wali Kelas (Pengajar Aktif, Opsional)"
+            value={homeroomTeacherId}
+            dormitoryId={dormitoryId}
+            activeOnly
+            placeholder="Belum ada wali kelas (opsional)"
+            emptyLabel="Belum ada pengajar aktif di asrama ini"
+            disabled={isMutating}
+            errorMessage={form.formState.errors.homeroomTeacherId?.message}
+            onChange={(teacherId) => {
+              form.setValue('homeroomTeacherId', teacherId, {
+                shouldValidate: true,
+              })
+            }}
+            onUnauthenticated={() => {
+              onClose()
+              onUnauthenticated()
+            }}
+          />
+          <p className="text-xs text-muted-foreground">
+            Menampilkan pengajar aktif yang ditugaskan pada asrama ini. Satu
+            pengajar hanya dapat menjadi wali kelas aktif pada satu kelas.
           </p>
-        )}
-      </div>
+        </div>
+      ) : (
+        <Alert className="border-border/80 bg-muted/40">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription className="text-xs text-muted-foreground">
+            Pemilihan wali kelas saat membuat kelas memerlukan izin lihat data
+            pengajar (<code>teaching.teachers.view</code>). Kelas tetap dapat
+            dibuat tanpa wali kelas terlebih dahulu.
+          </AlertDescription>
+        </Alert>
+      )}
 
       <DialogFooter className="pt-2">
         <Button
@@ -279,16 +313,22 @@ function CreateClassBody({
 }
 
 function EditClassBody({
+  dormitoryId,
   cls,
   onClose,
   onChanged,
   onUnauthenticated,
 }: {
+  dormitoryId: string
   cls: AcademicStructureClass
   onClose: () => void
   onChanged: (toastMessage: string) => Promise<void>
   onUnauthenticated: () => void
 }) {
+  const access = useMyAccess()
+  const canBrowseTeachers =
+    access.status !== 'ready' ||
+    access.hasAnyPermission(TEACHER_VIEW_PERMISSIONS)
   const [isMutating, setIsMutating] = useState(false)
   const [errorState, setErrorState] = useState<ClassDialogError | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
@@ -307,11 +347,14 @@ function EditClassBody({
     defaultValues: {
       name: cls.name,
       teacherName: cls.teacherName ?? '',
+      homeroomTeacherId: cls.homeroomTeacherId ?? '',
       active: cls.active === true,
     },
   })
 
   const activeValue = useWatch({ control: form.control, name: 'active' }) ?? true
+  const homeroomTeacherId =
+    useWatch({ control: form.control, name: 'homeroomTeacherId' }) ?? ''
 
   const submitForm = async (values: UpdateClassFormValues) => {
     if (isMutating) return
@@ -322,16 +365,22 @@ function EditClassBody({
     setErrorState(null)
 
     const trimmedName = values.name.trim()
+    const selectedTeacherId = values.homeroomTeacherId.trim()
     try {
       await updateAcademicClass(
         cls.id,
         {
           name: trimmedName,
-          teacherName:
-            values.teacherName.trim().length > 0
-              ? values.teacherName.trim()
-              : null,
+          teacherName: cls.teacherName ?? null,
           active: values.active,
+          ...(canBrowseTeachers
+            ? {
+                homeroomTeacherId:
+                  values.active && selectedTeacherId.length > 0
+                    ? selectedTeacherId
+                    : null,
+              }
+            : {}),
         },
         controller.signal,
       )
@@ -354,15 +403,14 @@ function EditClassBody({
           onUnauthenticated()
           return
         }
-        const message =
-          error.status === 409
-            ? 'Kelas tidak dapat dinonaktifkan karena masih memiliki santri aktif atau riwayat belajar yang masih berstatus STUDYING.'
-            : error.message
+        const message = error.message
         setErrorState({
           kind: error.status === 409 ? 'warning' : 'error',
           title:
             error.status === 409
-              ? 'Penonaktifan Kelas Ditolak'
+              ? values.active
+                ? 'Pemilihan Wali Kelas Ditolak'
+                : 'Penonaktifan Kelas Ditolak'
               : 'Gagal Memperbarui Kelas',
           message,
           code: error.code,
@@ -407,55 +455,78 @@ function EditClassBody({
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`edit-class-teacher-${cls.id}`}>
-            Label Wali Kelas (Teks Arsip)
-          </Label>
-          <Input
-            id={`edit-class-teacher-${cls.id}`}
-            placeholder="Kosongkan jika belum ada"
-            aria-invalid={Boolean(form.formState.errors.teacherName)}
-            disabled={isMutating}
-            {...form.register('teacherName')}
-          />
-          {form.formState.errors.teacherName?.message && (
-            <p className="text-xs text-destructive">
-              {form.formState.errors.teacherName.message}
-            </p>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`edit-class-active-${cls.id}`}>Status Kelas</Label>
-          <div>
-            <Select
-              value={activeValue ? 'active' : 'inactive'}
-              onValueChange={(val) => {
-                if (val === 'active' || val === 'inactive') {
-                  form.setValue('active', val === 'active', {
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`edit-class-active-${cls.id}`}>Status Kelas</Label>
+        <div>
+          <Select
+            value={activeValue ? 'active' : 'inactive'}
+            onValueChange={(val) => {
+              if (val === 'active' || val === 'inactive') {
+                const nextActive = val === 'active'
+                form.setValue('active', nextActive, {
+                  shouldValidate: true,
+                })
+                if (!nextActive) {
+                  form.setValue('homeroomTeacherId', '', {
                     shouldValidate: true,
                   })
                 }
-              }}
-              disabled={isMutating}
-            >
-              <SelectTrigger
-                id={`edit-class-active-${cls.id}`}
-                className="w-full"
-              >
-                <SelectValue>
-                  {activeValue ? 'Aktif' : 'Nonaktif'}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="active">Aktif</SelectItem>
-                <SelectItem value="inactive">Nonaktif</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+              }
+            }}
+            disabled={isMutating}
+          >
+            <SelectTrigger id={`edit-class-active-${cls.id}`} className="w-full">
+              <SelectValue>{activeValue ? 'Aktif' : 'Nonaktif'}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="active">Aktif</SelectItem>
+              <SelectItem value="inactive">Nonaktif</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
+
+      {canBrowseTeachers ? (
+        <div className="space-y-1.5">
+          <TeacherSearchSelect
+            id={`edit-class-homeroom-${cls.id}`}
+            label="Wali Kelas (Pengajar Aktif, Opsional)"
+            value={activeValue ? homeroomTeacherId : ''}
+            selectedLabelFallback={cls.homeroomTeacherName}
+            dormitoryId={dormitoryId}
+            activeOnly
+            placeholder="Belum ada wali kelas"
+            emptyLabel="Belum ada pengajar aktif di asrama ini"
+            disabled={isMutating || !activeValue}
+            errorMessage={form.formState.errors.homeroomTeacherId?.message}
+            onChange={(teacherId) => {
+              form.setValue('homeroomTeacherId', teacherId, {
+                shouldValidate: true,
+              })
+            }}
+            onUnauthenticated={() => {
+              onClose()
+              onUnauthenticated()
+            }}
+          />
+          <p className="text-xs text-muted-foreground">
+            {!activeValue
+              ? 'Penugasan wali kelas aktif otomatis ditutup saat kelas dinonaktifkan.'
+              : cls.teacherName
+                ? `Teks arsip legacy: ${cls.teacherName}. Kosongkan pilihan bila ingin melepas wali kelas.`
+                : 'Kosongkan pilihan bila kelas belum memiliki wali kelas aktif.'}
+          </p>
+        </div>
+      ) : (
+        <Alert className="border-border/80 bg-muted/40">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription className="text-xs text-muted-foreground">
+            Wali kelas aktif saat ini:{' '}
+            <strong>{cls.homeroomTeacherName ?? 'Belum tertaut'}</strong>.
+            Mengubah wali kelas memerlukan izin lihat data pengajar.
+          </AlertDescription>
+        </Alert>
+      )}
 
       <DialogFooter className="pt-2">
         <Button
@@ -590,11 +661,12 @@ export function TrackClassesSection({
               <DialogHeader>
                 <DialogTitle>Ubah Data Kelas</DialogTitle>
                 <DialogDescription>
-                  Perbarui nama, label wali kelas arsip, atau status aktif kelas.
+                  Perbarui nama, wali kelas aktif, atau status aktif kelas.
                 </DialogDescription>
               </DialogHeader>
               {editingClass ? (
                 <EditClassBody
+                  dormitoryId={dormitoryId}
                   cls={editingClass}
                   onClose={() => setEditingClass(null)}
                   onChanged={onChanged}
@@ -630,7 +702,21 @@ export function TrackClassesSection({
                       {classStatusBadge(cls.active)}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Label wali kelas arsip: {cls.teacherName ?? 'Belum diisi'}
+                      {cls.homeroomTeacherName ? (
+                        <>
+                          Wali kelas:{' '}
+                          <span className="font-medium text-foreground">
+                            {cls.homeroomTeacherName}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          Wali kelas: Belum tertaut pengajar
+                          {cls.teacherName
+                            ? ` (teks arsip: ${cls.teacherName})`
+                            : ''}
+                        </>
+                      )}
                     </p>
                   </div>
 

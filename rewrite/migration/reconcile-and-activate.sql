@@ -47,6 +47,7 @@ DECLARE
   v_graduated_inactive int := 0;
   v_closed_schedules int := 0;
   v_archived_inverted_sks int := 0;
+  v_matched_homerooms int := 0;
   v_req_perm_missing int;
   v_missing_scope_count int;
   v_bad_dorm_scope_count int;
@@ -766,6 +767,49 @@ BEGIN
     END LOOP;
   END IF;
 
+  -- 3b. Deterministic 1-to-1 legacy homeroom matching from academic_classes.teacher_name.
+  IF v_apply_final_rules THEN
+    WITH candidates AS (
+      SELECT
+        c.id AS class_id,
+        t.id AS teacher_id,
+        count(*) OVER (PARTITION BY c.id) AS teachers_for_class,
+        count(*) OVER (PARTITION BY t.id) AS classes_for_teacher
+      FROM academic_classes c
+      JOIN academic_teachers t
+        ON lower(btrim(t.name)) = lower(btrim(c.teacher_name))
+      WHERE c.active IS TRUE
+        AND NULLIF(btrim(c.teacher_name), '') IS NOT NULL
+        AND t.active IS TRUE
+        AND EXISTS (
+          SELECT 1 FROM academic_teacher_dormitories td
+          WHERE td.teacher_id = t.id AND td.dormitory_id = c.dormitory_id
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM academic_class_homeroom_assignments h
+          WHERE h.class_id = c.id AND h.valid_to IS NULL
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM academic_class_homeroom_assignments h
+          WHERE h.teacher_id = t.id AND h.valid_to IS NULL
+        )
+    ),
+    inserted_homerooms AS (
+      INSERT INTO academic_class_homeroom_assignments (id, class_id, teacher_id, valid_from)
+      SELECT gen_random_uuid(), class_id, teacher_id, clock_timestamp()
+      FROM candidates
+      WHERE teachers_for_class = 1 AND classes_for_teacher = 1
+      ON CONFLICT DO NOTHING
+      RETURNING class_id
+    ),
+    audit_homerooms AS (
+      INSERT INTO academic_teacher_audit_events (id, actor_id, request_id, action, outcome, target_id)
+      SELECT gen_random_uuid(), NULL, gen_random_uuid(), 'homeroom.assign', 'success', class_id
+      FROM inserted_homerooms
+    )
+    SELECT count(*) INTO v_matched_homerooms FROM inserted_homerooms;
+  END IF;
+
   -- 4. Post-reconciliation safety invariants (fail transaction on any violation).
   SELECT count(*) INTO v_missing_scope_count
   FROM identity_users u
@@ -894,8 +938,8 @@ BEGIN
     END IF;
   END IF;
 
-  RAISE NOTICE 'reconcile_summary manifest_changed=% final_users=% teacher_onboarded=% closed_schedules=% deleted_putri_students=% deleted_mismatch_hist=% graduated_inactive=% archived_inverted_sks=%',
-    v_manifest_changed, v_final_users_updated, v_teacher_onboarded, v_closed_schedules, v_deleted_putri_students, v_deleted_mismatch_hist, v_graduated_inactive, v_archived_inverted_sks;
+  RAISE NOTICE 'reconcile_summary manifest_changed=% final_users=% teacher_onboarded=% matched_homerooms=% closed_schedules=% deleted_putri_students=% deleted_mismatch_hist=% graduated_inactive=% archived_inverted_sks=%',
+    v_manifest_changed, v_final_users_updated, v_teacher_onboarded, v_matched_homerooms, v_closed_schedules, v_deleted_putri_students, v_deleted_mismatch_hist, v_graduated_inactive, v_archived_inverted_sks;
 END $$;
 
 SELECT
@@ -909,7 +953,8 @@ SELECT
     OR NOT EXISTS (SELECT 1 FROM access_user_dormitories d WHERE d.user_id = identity_users.id)
   )) AS enabled_missing_scope,
   (SELECT count(*) FROM academic_students) AS students_remaining,
-  (SELECT count(*) FROM academic_schedule_versions WHERE active) AS active_schedules_remaining
+  (SELECT count(*) FROM academic_schedule_versions WHERE active) AS active_schedules_remaining,
+  (SELECT count(*) FROM academic_class_homeroom_assignments WHERE valid_to IS NULL) AS active_homerooms_remaining
 FROM identity_users;
 
 COMMIT;

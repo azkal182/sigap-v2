@@ -682,6 +682,15 @@ pub async fn update_subject(
     update_shared(state, id, headers, path, body, true).await
 }
 
+fn deserialize_optional_nullable_uuid<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<Uuid>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    <Option<Uuid> as serde::Deserialize>::deserialize(deserializer).map(Some)
+}
+
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateResourceInput {
@@ -690,6 +699,7 @@ pub struct CreateResourceInput {
     level: Option<i32>,
     target_days: Option<i32>,
     teacher_name: Option<String>,
+    homeroom_teacher_id: Option<Uuid>,
 }
 async fn create_resource(
     state: AppState,
@@ -747,6 +757,7 @@ async fn create_resource(
         ResourceKind::Track => {
             body.track_id.is_none()
                 && body.teacher_name.is_none()
+                && body.homeroom_teacher_id.is_none()
                 && body.level.is_some()
                 && body.target_days.is_some()
         }
@@ -758,6 +769,7 @@ async fn create_resource(
                 && body.level.is_none()
                 && body.target_days.is_none()
                 && body.teacher_name.is_none()
+                && body.homeroom_teacher_id.is_none()
         }
     };
     if !shape_ok {
@@ -781,25 +793,32 @@ async fn create_resource(
         level: body.level,
         target_days: body.target_days,
         teacher: body.teacher_name.as_deref(),
+        homeroom_teacher_id: body.homeroom_teacher_id,
     };
     match application::create_resource(&state.academic_structure_repository, c).await {
         Ok(target) => respond(
             StatusCode::CREATED,
             json!({"data":{"id":target},"meta":{"requestId":id.0}}),
         ),
-        Err(application::CreateFailure::Invalid) => error(
+        Err(application::CreateResourceFailure::Invalid) => error(
             StatusCode::BAD_REQUEST,
             &id,
             "INVALID_REQUEST",
             "Permintaan tidak valid.",
         ),
-        Err(application::CreateFailure::Forbidden) => error(
+        Err(application::CreateResourceFailure::Forbidden) => error(
             StatusCode::NOT_FOUND,
             &id,
             "NOT_FOUND",
             "Data tidak ditemukan atau di luar cakupan.",
         ),
-        Err(application::CreateFailure::Unavailable) => error(
+        Err(application::CreateResourceFailure::ConflictTeacherBusy) => error(
+            StatusCode::CONFLICT,
+            &id,
+            "CONFLICT",
+            "Pengajar yang dipilih sudah menjadi wali kelas aktif pada kelas lain.",
+        ),
+        Err(application::CreateResourceFailure::Unavailable) => error(
             StatusCode::SERVICE_UNAVAILABLE,
             &id,
             "SERVICE_UNAVAILABLE",
@@ -865,6 +884,8 @@ pub struct UpdateClassInput {
     name: String,
     teacher_name: Option<String>,
     active: bool,
+    #[serde(default, deserialize_with = "deserialize_optional_nullable_uuid")]
+    homeroom_teacher_id: Option<Option<Uuid>>,
 }
 pub async fn update_class(
     State(state): State<AppState>,
@@ -926,31 +947,38 @@ pub async fn update_class(
         name: &body.name,
         teacher: body.teacher_name.as_deref(),
         active: body.active,
+        homeroom_teacher_id: body.homeroom_teacher_id,
     };
     match application::update_class(&state.academic_structure_repository, c).await {
         Ok(()) => respond(
             StatusCode::OK,
             json!({"data":{"updated":true},"meta":{"requestId":id.0}}),
         ),
-        Err(application::TransferFailure::Invalid) => error(
+        Err(application::ClassUpdateFailure::Invalid) => error(
             StatusCode::BAD_REQUEST,
             &id,
             "INVALID_REQUEST",
             "Permintaan tidak valid.",
         ),
-        Err(application::TransferFailure::NotFound) => error(
+        Err(application::ClassUpdateFailure::NotFound) => error(
             StatusCode::NOT_FOUND,
             &id,
             "NOT_FOUND",
             "Data tidak ditemukan atau di luar cakupan.",
         ),
-        Err(application::TransferFailure::Conflict) => error(
+        Err(application::ClassUpdateFailure::ConflictActiveStudents) => error(
             StatusCode::CONFLICT,
             &id,
             "CONFLICT",
             "Kelas masih memiliki santri aktif.",
         ),
-        Err(application::TransferFailure::Unavailable) => error(
+        Err(application::ClassUpdateFailure::ConflictTeacherBusy) => error(
+            StatusCode::CONFLICT,
+            &id,
+            "CONFLICT",
+            "Pengajar yang dipilih sudah menjadi wali kelas aktif pada kelas lain.",
+        ),
+        Err(application::ClassUpdateFailure::Unavailable) => error(
             StatusCode::SERVICE_UNAVAILABLE,
             &id,
             "SERVICE_UNAVAILABLE",

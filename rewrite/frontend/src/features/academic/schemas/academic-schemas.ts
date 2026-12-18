@@ -218,6 +218,7 @@ export const reorderTrackFormSchema = z.object({
 export interface CreateClassFormValues {
   name: string
   teacherName: string
+  homeroomTeacherId: string
 }
 
 export const createClassFormSchema = z.object({
@@ -234,11 +235,17 @@ export const createClassFormSchema = z.object({
     .refine((val) => byteLength(val.trim()) <= 255, {
       message: 'Nama wali kelas maksimal 255 byte.',
     }),
+  homeroomTeacherId: z
+    .string()
+    .refine((val) => val === '' || UUID_REGEX.test(val), {
+      message: 'Pilih pengajar yang valid.',
+    }),
 }) satisfies z.ZodType<CreateClassFormValues>
 
 export interface UpdateClassFormValues {
   name: string
   teacherName: string
+  homeroomTeacherId: string
   active: boolean
 }
 
@@ -255,6 +262,11 @@ export const updateClassFormSchema = z.object({
     .string()
     .refine((val) => byteLength(val.trim()) <= 255, {
       message: 'Nama wali kelas maksimal 255 byte.',
+    }),
+  homeroomTeacherId: z
+    .string()
+    .refine((val) => val === '' || UUID_REGEX.test(val), {
+      message: 'Pilih pengajar yang valid.',
     }),
   active: z.boolean(),
 }) satisfies z.ZodType<UpdateClassFormValues>

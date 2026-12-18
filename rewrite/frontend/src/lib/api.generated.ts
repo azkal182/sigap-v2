@@ -2328,6 +2328,9 @@ export interface components {
                 name: string;
                 active: boolean | null;
                 teacherName: string | null;
+                /** Format: uuid */
+                homeroomTeacherId: string | null;
+                homeroomTeacherName: string | null;
             }[];
             subjects: {
                 /** Format: uuid */
@@ -5062,6 +5065,8 @@ export interface operations {
                     /** Format: uuid */
                     trackId: string;
                     teacherName?: string | null;
+                    /** Format: uuid */
+                    homeroomTeacherId?: string | null;
                 };
             };
         };
@@ -5080,6 +5085,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
         };
     };
@@ -5140,6 +5146,8 @@ export interface operations {
                     name: string;
                     teacherName?: string | null;
                     active: boolean;
+                    /** Format: uuid */
+                    homeroomTeacherId?: string | null;
                 };
             };
         };

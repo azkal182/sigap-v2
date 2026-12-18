@@ -99,12 +99,16 @@ function sampleStructure(dormName = 'Asrama Al-Faruq'): AcademicStructure {
             name: 'Kelas 1A',
             active: true,
             teacherName: 'Ustadz Ahmad',
+            homeroomTeacherId: null,
+            homeroomTeacherName: null,
           },
           {
             id: CLASS_2_ID,
             name: 'Kelas 1 Lama',
             active: false,
             teacherName: null,
+            homeroomTeacherId: null,
+            homeroomTeacherName: null,
           },
         ],
         subjects: [{ id: SUBJECT_1_ID, name: 'Nahwu Dasar' }],
@@ -286,6 +290,20 @@ describe('App V0c academic structure, SKS reconciliation, atomic enrollments, an
           return jsonResponse(200, {
             data: { updated: true },
             meta: { requestId: '00000000-0000-4000-8000-000000000913' },
+          })
+        }
+        if (
+          url.endsWith(`/api/v1/dormitories/${DORM_1_ID}`) &&
+          method === 'GET'
+        ) {
+          return jsonResponse(200, {
+            data: {
+              id: currentStructure.id,
+              name: currentStructure.name,
+              groupScope: currentStructure.groupScope,
+              level: currentStructure.level,
+            },
+            meta: { requestId: '00000000-0000-4000-8000-000000000970' },
           })
         }
         if (url.endsWith(`/api/v1/dormitories/${DORM_1_ID}/structure`)) {
@@ -1044,5 +1062,252 @@ describe('App V0c academic structure, SKS reconciliation, atomic enrollments, an
     expect(
       screen.queryByText(/permintaan batch dibatalkan secara atomik/i),
     ).toBeNull()
+  })
+
+  it('selects and edits homeroom teacher on class dialogs with 409 conflict feedback', async () => {
+    const TEACHER_BUSY_ID = '00000000-0000-4000-8000-000000000901'
+    const TEACHER_FREE_ID = '00000000-0000-4000-8000-000000000902'
+    const CLASS_3_ID = '00000000-0000-4000-8000-000000000503'
+
+    let currentStructure = sampleStructure()
+    let createBodySeen: Record<string, unknown> = {}
+    let patchBodySeen: Record<string, unknown> = {}
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const method = init?.method ?? 'GET'
+
+        if (url.endsWith('/health/ready')) return readyResponse()
+        if (url.endsWith('/api/v1/auth/me')) return authMeResponse()
+        if (url.endsWith('/api/v1/access/me')) {
+          return accessMeResponse({
+            allDormitories: true,
+            groups: ['PUTRA'],
+            perms: [
+              ['dormitory', 'view'],
+              ['dormitory', 'edit'],
+              ['teacher', 'view'],
+            ],
+          })
+        }
+        if (
+          url.endsWith(`/api/v1/dormitories/${DORM_1_ID}`) &&
+          method === 'GET'
+        ) {
+          return jsonResponse(200, {
+            data: {
+              id: currentStructure.id,
+              name: currentStructure.name,
+              groupScope: currentStructure.groupScope,
+              level: currentStructure.level,
+            },
+            meta: { requestId: '00000000-0000-4000-8000-000000000970' },
+          })
+        }
+        if (url.endsWith(`/api/v1/dormitories/${DORM_1_ID}/structure`)) {
+          return jsonResponse(200, {
+            data: currentStructure,
+            meta: { requestId: '00000000-0000-4000-8000-000000000971' },
+          })
+        }
+        if (url.startsWith('/api/v1/teachers?') && method === 'GET') {
+          return jsonResponse(200, {
+            data: [
+              {
+                id: TEACHER_BUSY_ID,
+                name: 'Ustadz Sibuk',
+                active: true,
+                dormitories: [
+                  {
+                    id: DORM_1_ID,
+                    name: 'Asrama Al-Faruq',
+                    groupScope: 'PUTRA',
+                  },
+                ],
+              },
+              {
+                id: TEACHER_FREE_ID,
+                name: 'Ustadz Rijal',
+                active: true,
+                dormitories: [
+                  {
+                    id: DORM_1_ID,
+                    name: 'Asrama Al-Faruq',
+                    groupScope: 'PUTRA',
+                  },
+                ],
+              },
+            ],
+            meta: {
+              requestId: '00000000-0000-4000-8000-000000000972',
+              pagination: { page: 1, limit: 50, total: 2, totalPages: 1 },
+            },
+          })
+        }
+        if (
+          url.endsWith(`/api/v1/dormitories/${DORM_1_ID}/classes`) &&
+          method === 'POST'
+        ) {
+          const body = JSON.parse(String(init?.body)) as {
+            name: string
+            trackId: string
+            homeroomTeacherId?: string | null
+          }
+          createBodySeen = body
+          if (body.homeroomTeacherId === TEACHER_BUSY_ID) {
+            return jsonResponse(409, {
+              error: {
+                code: 'CONFLICT',
+                message:
+                  'Pengajar yang dipilih sudah menjadi wali kelas aktif pada kelas lain.',
+                details: [],
+              },
+              meta: { requestId: '00000000-0000-4000-8000-000000000973' },
+            })
+          }
+          currentStructure = {
+            ...currentStructure,
+            tracks: currentStructure.tracks.map((tr) =>
+              tr.id === TRACK_1_ID
+                ? {
+                    ...tr,
+                    classes: [
+                      ...tr.classes,
+                      {
+                        id: CLASS_3_ID,
+                        name: body.name,
+                        active: true,
+                        teacherName: null,
+                        homeroomTeacherId: body.homeroomTeacherId ?? null,
+                        homeroomTeacherName:
+                          body.homeroomTeacherId === TEACHER_FREE_ID
+                            ? 'Ustadz Rijal'
+                            : null,
+                      },
+                    ],
+                  }
+                : tr,
+            ),
+          }
+          return jsonResponse(201, {
+            data: { id: CLASS_3_ID },
+            meta: { requestId: '00000000-0000-4000-8000-000000000974' },
+          })
+        }
+        if (
+          url.endsWith(`/api/v1/classes/${CLASS_3_ID}`) &&
+          method === 'PATCH'
+        ) {
+          const body = JSON.parse(String(init?.body)) as {
+            name: string
+            active: boolean
+            homeroomTeacherId?: string | null
+          }
+          patchBodySeen = body
+          currentStructure = {
+            ...currentStructure,
+            tracks: currentStructure.tracks.map((tr) =>
+              tr.id === TRACK_1_ID
+                ? {
+                    ...tr,
+                    classes: tr.classes.map((cls) =>
+                      cls.id === CLASS_3_ID
+                        ? {
+                            ...cls,
+                            name: body.name,
+                            active: body.active,
+                            homeroomTeacherId: body.homeroomTeacherId ?? null,
+                            homeroomTeacherName:
+                              body.homeroomTeacherId === TEACHER_FREE_ID
+                                ? 'Ustadz Rijal'
+                                : null,
+                          }
+                        : cls,
+                    ),
+                  }
+                : tr,
+            ),
+          }
+          return jsonResponse(200, {
+            data: { updated: true },
+            meta: { requestId: '00000000-0000-4000-8000-000000000975' },
+          })
+        }
+        throw new Error(`Unexpected fetch: ${method} ${url}`)
+      },
+    )
+
+    const user = userEvent.setup()
+    render(<App initialEntries={[`/academic/dormitories/${DORM_1_ID}`]} />)
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/belum tertaut pengajar \(teks arsip: Ustadz Ahmad\)/i),
+      ).toBeTruthy()
+    })
+
+    // Create class with busy teacher -> 409 conflict, then switch to available teacher
+    await user.click(screen.getByRole('button', { name: /tambah kelas/i }))
+    const createDialog = await screen.findByRole('dialog')
+    await user.type(
+      within(createDialog).getByLabelText(/^nama kelas$/i),
+      'Kelas 1B',
+    )
+
+    const homeroomTrigger = await within(createDialog).findByRole('combobox', {
+      name: /^wali kelas \(pengajar aktif, opsional\)$/i,
+    })
+    await waitFor(() => {
+      expect((homeroomTrigger as HTMLButtonElement).disabled).toBe(false)
+    })
+    await user.click(homeroomTrigger)
+    await user.click(await screen.findByRole('option', { name: 'Ustadz Sibuk' }))
+    await user.click(
+      within(createDialog).getByRole('button', { name: /simpan kelas/i }),
+    )
+
+    expect(
+      await within(createDialog).findByText(/pemilihan wali kelas ditolak/i),
+    ).toBeTruthy()
+    expect(createBodySeen.homeroomTeacherId).toBe(TEACHER_BUSY_ID)
+
+    await user.click(homeroomTrigger)
+    await user.click(await screen.findByRole('option', { name: 'Ustadz Rijal' }))
+    await user.click(
+      within(createDialog).getByRole('button', { name: /simpan kelas/i }),
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Kelas 1B')).toBeTruthy()
+      expect(screen.getByText('Ustadz Rijal')).toBeTruthy()
+    })
+    expect(createBodySeen.homeroomTeacherId).toBe(TEACHER_FREE_ID)
+
+    // Edit class -> clear homeroom teacher back to empty
+    const editButtons = screen.getAllByRole('button', { name: /ubah kelas/i })
+    await user.click(editButtons[1])
+    const editDialog = await screen.findByRole('dialog')
+    const editHomeroomTrigger = await within(editDialog).findByRole(
+      'combobox',
+      {
+        name: /^wali kelas \(pengajar aktif, opsional\)$/i,
+      },
+    )
+    await waitFor(() => {
+      expect((editHomeroomTrigger as HTMLButtonElement).disabled).toBe(false)
+    })
+    await user.click(editHomeroomTrigger)
+    await user.click(
+      await screen.findByRole('option', { name: 'Belum ada wali kelas' }),
+    )
+    await user.click(
+      within(editDialog).getByRole('button', { name: /simpan perubahan/i }),
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByText('Ustadz Rijal')).toBeNull()
+    })
+    expect(patchBodySeen.homeroomTeacherId).toBeNull()
   })
 })

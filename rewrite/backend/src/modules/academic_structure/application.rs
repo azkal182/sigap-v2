@@ -83,8 +83,8 @@ pub trait Repository {
     async fn link_track(&self, c: LinkTrack<'_>) -> Result<TransferOutcome, ()>;
     async fn audit_denied(&self, actor: Uuid, request: Uuid, action: &str) -> Result<(), ()>;
     async fn create_sks(&self, c: CreateSks<'_>) -> Result<Option<Uuid>, ()>;
-    async fn update_class(&self, c: UpdateClass<'_>) -> Result<TransferOutcome, ()>;
-    async fn create_resource(&self, c: CreateResource<'_>) -> Result<Option<Uuid>, ()>;
+    async fn update_class(&self, c: UpdateClass<'_>) -> Result<ClassUpdateOutcome, ()>;
+    async fn create_resource(&self, c: CreateResource<'_>) -> Result<CreateResourceOutcome, ()>;
     async fn update_shared(&self, c: UpdateShared<'_>) -> Result<bool, ()>;
     async fn dormitory_structure(
         &self,
@@ -369,30 +369,54 @@ pub struct CreateResource<'a> {
     pub level: Option<i32>,
     pub target_days: Option<i32>,
     pub teacher: Option<&'a str>,
+    pub homeroom_teacher_id: Option<Uuid>,
+}
+pub enum CreateResourceOutcome {
+    Created(Uuid),
+    Forbidden,
+    ConflictTeacherBusy,
+}
+pub enum CreateResourceFailure {
+    Invalid,
+    Forbidden,
+    ConflictTeacherBusy,
+    Unavailable,
 }
 pub async fn create_resource(
     repo: &impl Repository,
     c: CreateResource<'_>,
-) -> Result<Uuid, CreateFailure> {
+) -> Result<Uuid, CreateResourceFailure> {
     if c.name.trim().is_empty()
         || c.name.len() > 255
         || c.teacher.is_some_and(|v| v.len() > 255)
         || c.target_days.is_some_and(|v| v < 0)
         || c.level.is_some_and(|v| v < 1)
     {
-        return Err(CreateFailure::Invalid);
+        return Err(CreateResourceFailure::Invalid);
     }
     match c.kind {
-        ResourceKind::Track if c.level.is_none() || c.target_days.is_none() => {
-            return Err(CreateFailure::Invalid);
+        ResourceKind::Track
+            if c.level.is_none() || c.target_days.is_none() || c.homeroom_teacher_id.is_some() =>
+        {
+            return Err(CreateResourceFailure::Invalid);
         }
-        ResourceKind::Class if c.track.is_none() => return Err(CreateFailure::Invalid),
+        ResourceKind::Subject if c.homeroom_teacher_id.is_some() => {
+            return Err(CreateResourceFailure::Invalid);
+        }
+        ResourceKind::Class if c.track.is_none() => return Err(CreateResourceFailure::Invalid),
         _ => {}
     }
-    repo.create_resource(c)
+    match repo
+        .create_resource(c)
         .await
-        .map_err(|_| CreateFailure::Unavailable)?
-        .ok_or(CreateFailure::Forbidden)
+        .map_err(|_| CreateResourceFailure::Unavailable)?
+    {
+        CreateResourceOutcome::Created(id) => Ok(id),
+        CreateResourceOutcome::Forbidden => Err(CreateResourceFailure::Forbidden),
+        CreateResourceOutcome::ConflictTeacherBusy => {
+            Err(CreateResourceFailure::ConflictTeacherBusy)
+        }
+    }
 }
 
 pub struct UpdateClass<'a> {
@@ -404,32 +428,56 @@ pub struct UpdateClass<'a> {
     pub name: &'a str,
     pub teacher: Option<&'a str>,
     pub active: bool,
+    pub homeroom_teacher_id: Option<Option<Uuid>>,
+}
+pub enum ClassUpdateOutcome {
+    Updated,
+    NotFound,
+    ConflictActiveStudents,
+    ConflictTeacherBusy,
+}
+pub enum ClassUpdateFailure {
+    Invalid,
+    NotFound,
+    ConflictActiveStudents,
+    ConflictTeacherBusy,
+    Unavailable,
 }
 pub async fn update_class(
     repo: &impl Repository,
     c: UpdateClass<'_>,
-) -> Result<(), TransferFailure> {
-    if c.name.trim().is_empty() || c.name.len() > 255 || c.teacher.is_some_and(|v| v.len() > 255) {
-        return Err(TransferFailure::Invalid);
+) -> Result<(), ClassUpdateFailure> {
+    if c.name.trim().is_empty()
+        || c.name.len() > 255
+        || c.teacher.is_some_and(|v| v.len() > 255)
+        || (!c.active && matches!(c.homeroom_teacher_id, Some(Some(_))))
+    {
+        return Err(ClassUpdateFailure::Invalid);
     }
     let (actor, request) = (c.actor, c.request);
     match repo
         .update_class(c)
         .await
-        .map_err(|_| TransferFailure::Unavailable)?
+        .map_err(|_| ClassUpdateFailure::Unavailable)?
     {
-        TransferOutcome::Updated => Ok(()),
-        TransferOutcome::NotFound => {
+        ClassUpdateOutcome::Updated => Ok(()),
+        ClassUpdateOutcome::NotFound => {
             repo.audit_denied(actor, request, "class.update")
                 .await
-                .map_err(|_| TransferFailure::Unavailable)?;
-            Err(TransferFailure::NotFound)
+                .map_err(|_| ClassUpdateFailure::Unavailable)?;
+            Err(ClassUpdateFailure::NotFound)
         }
-        TransferOutcome::Conflict => {
+        ClassUpdateOutcome::ConflictActiveStudents => {
             repo.audit_denied(actor, request, "class.update")
                 .await
-                .map_err(|_| TransferFailure::Unavailable)?;
-            Err(TransferFailure::Conflict)
+                .map_err(|_| ClassUpdateFailure::Unavailable)?;
+            Err(ClassUpdateFailure::ConflictActiveStudents)
+        }
+        ClassUpdateOutcome::ConflictTeacherBusy => {
+            repo.audit_denied(actor, request, "class.update")
+                .await
+                .map_err(|_| ClassUpdateFailure::Unavailable)?;
+            Err(ClassUpdateFailure::ConflictTeacherBusy)
         }
     }
 }

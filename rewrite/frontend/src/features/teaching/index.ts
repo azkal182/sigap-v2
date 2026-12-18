@@ -51,6 +51,7 @@ export type {
   UpdateTeacherRequest,
 } from './api/teaching'
 export { ClassHomeroomManager } from './components/ClassHomeroomManager'
+export { TeacherSearchSelect } from './components/TeacherSearchSelect'
 export {
   DAY_OF_WEEK_LABELS,
   DAY_OF_WEEK_OPTIONS,

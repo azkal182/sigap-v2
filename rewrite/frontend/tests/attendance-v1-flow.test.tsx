@@ -107,6 +107,8 @@ function sampleStructure(): AcademicStructure {
             name: 'Kelas 1A',
             active: true,
             teacherName: 'Ustadz Ahmad',
+            homeroomTeacherId: null,
+            homeroomTeacherName: null,
           },
         ],
         subjects: [{ id: SUBJECT_1_ID, name: 'Nahwu Dasar' }],

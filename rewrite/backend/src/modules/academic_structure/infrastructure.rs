@@ -1,6 +1,6 @@
 use super::application::{
-    CreateDormitoryOutcome, DormitoryMutationOutcome, Repository, ValidatedDormitoryQuery,
-    ValidatedQuery,
+    ClassUpdateOutcome, CreateDormitoryOutcome, CreateResourceOutcome, DormitoryMutationOutcome,
+    Repository, UpdateClass, ValidatedDormitoryQuery, ValidatedQuery,
 };
 use serde_json::Value;
 use sqlx::PgPool;
@@ -329,11 +329,7 @@ impl Repository for PgRepository {
         tx.commit().await.map_err(|_| ())?;
         Ok(Some(id))
     }
-    async fn update_class(
-        &self,
-        c: super::application::UpdateClass<'_>,
-    ) -> Result<super::application::TransferOutcome, ()> {
-        use super::application::TransferOutcome;
+    async fn update_class(&self, c: UpdateClass<'_>) -> Result<ClassUpdateOutcome, ()> {
         let mut tx = self.pool.begin().await.map_err(|_| ())?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('sigap-access-admin-v1',0))")
             .execute(&mut *tx)
@@ -345,6 +341,10 @@ impl Repository for PgRepository {
         .execute(&mut *tx)
         .await
         .map_err(|_| ())?;
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('sigap-homeroom-write-v1',0))")
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| ())?;
         sqlx::query(
             "SELECT id FROM identity_sessions WHERE user_id=$1 AND token_hash=$2 FOR UPDATE",
         )
@@ -353,16 +353,42 @@ impl Repository for PgRepository {
         .fetch_optional(&mut *tx)
         .await
         .map_err(|_| ())?;
-        let found:Option<Uuid>=sqlx::query_scalar("SELECT cl.id FROM academic_classes cl JOIN identity_users u ON u.id=$1 WHERE cl.id=$4 AND u.enabled AND cl.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories(u.id)) AND EXISTS(SELECT 1 FROM identity_sessions ss WHERE ss.user_id=u.id AND ss.token_hash=$2 AND ss.csrf_hash=$3 AND ss.revoked_at IS NULL AND ss.expires_at>now()) AND EXISTS(SELECT 1 FROM access_effective_permissions(u.id) p JOIN access_permissions a ON a.id=p.permission_id WHERE a.resource='dormitory' AND a.action='edit') FOR UPDATE OF cl").bind(c.actor).bind(c.session_hash).bind(c.csrf_hash).bind(c.id).fetch_optional(&mut *tx).await.map_err(|_|())?;
-        if found.is_none() {
+        let found: Option<(Uuid, Uuid)> = sqlx::query_as("SELECT cl.id, cl.dormitory_id FROM academic_classes cl JOIN identity_users u ON u.id=$1 WHERE cl.id=$4 AND u.enabled AND cl.dormitory_id IN (SELECT dormitory_id FROM access_manageable_dormitories(u.id)) AND EXISTS(SELECT 1 FROM identity_sessions ss WHERE ss.user_id=u.id AND ss.token_hash=$2 AND ss.csrf_hash=$3 AND ss.revoked_at IS NULL AND ss.expires_at>now()) AND EXISTS(SELECT 1 FROM access_effective_permissions(u.id) p JOIN access_permissions a ON a.id=p.permission_id WHERE a.resource='dormitory' AND a.action='edit') FOR UPDATE OF cl").bind(c.actor).bind(c.session_hash).bind(c.csrf_hash).bind(c.id).fetch_optional(&mut *tx).await.map_err(|_|())?;
+        let Some((_, dormitory_id)) = found else {
             tx.rollback().await.map_err(|_| ())?;
-            return Ok(TransferOutcome::NotFound);
-        }
+            return Ok(ClassUpdateOutcome::NotFound);
+        };
         if !c.active {
-            let in_use:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM academic_students WHERE class_id=$1 AND status='ACTIVE') OR EXISTS(SELECT 1 FROM academic_student_class_history WHERE class_id=$1 AND status='STUDYING' AND end_at IS NULL)").bind(c.id).fetch_one(&mut *tx).await.map_err(|_|())?;
+            let in_use: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM academic_students WHERE class_id=$1 AND status='ACTIVE') OR EXISTS(SELECT 1 FROM academic_student_class_history WHERE class_id=$1 AND status='STUDYING' AND end_at IS NULL)").bind(c.id).fetch_one(&mut *tx).await.map_err(|_|())?;
             if in_use {
                 tx.rollback().await.map_err(|_| ())?;
-                return Ok(TransferOutcome::Conflict);
+                return Ok(ClassUpdateOutcome::ConflictActiveStudents);
+            }
+        }
+        if let Some(Some(teacher_id)) = c.homeroom_teacher_id {
+            let valid_teacher: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM academic_teachers t JOIN academic_teacher_dormitories td ON td.teacher_id=t.id WHERE t.id=$1 AND t.active IS TRUE AND td.dormitory_id=$2 FOR SHARE OF t, td)",
+            )
+            .bind(teacher_id)
+            .bind(dormitory_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| ())?;
+            if !valid_teacher {
+                tx.rollback().await.map_err(|_| ())?;
+                return Ok(ClassUpdateOutcome::NotFound);
+            }
+            let busy: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM academic_class_homeroom_assignments WHERE teacher_id=$1 AND class_id<>$2 AND valid_to IS NULL)",
+            )
+            .bind(teacher_id)
+            .bind(c.id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| ())?;
+            if busy {
+                tx.rollback().await.map_err(|_| ())?;
+                return Ok(ClassUpdateOutcome::ConflictTeacherBusy);
             }
         }
         sqlx::query("UPDATE academic_classes SET name=$2,teacher_name=$3,active=$4 WHERE id=$1")
@@ -373,14 +399,88 @@ impl Repository for PgRepository {
             .execute(&mut *tx)
             .await
             .map_err(|_| ())?;
+        match c.homeroom_teacher_id {
+            Some(Some(teacher_id)) => {
+                let current: Option<(Uuid, Uuid)> = sqlx::query_as(
+                    "SELECT id, teacher_id FROM academic_class_homeroom_assignments WHERE class_id=$1 AND valid_to IS NULL FOR UPDATE",
+                )
+                .bind(c.id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|_| ())?;
+                if current.is_none_or(|(_, cur)| cur != teacher_id) {
+                    if let Some((old_id, _)) = current {
+                        sqlx::query("UPDATE academic_class_homeroom_assignments SET valid_to=clock_timestamp() WHERE id=$1")
+                            .bind(old_id)
+                            .execute(&mut *tx)
+                            .await
+                            .map_err(|_| ())?;
+                    }
+                    sqlx::query("INSERT INTO academic_class_homeroom_assignments(id,class_id,teacher_id,valid_from) VALUES($1,$2,$3,clock_timestamp())")
+                        .bind(Uuid::new_v4())
+                        .bind(c.id)
+                        .bind(teacher_id)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(|_| ())?;
+                    sqlx::query("INSERT INTO academic_teacher_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'homeroom.assign','success',$4)")
+                        .bind(Uuid::new_v4())
+                        .bind(c.actor)
+                        .bind(c.request)
+                        .bind(c.id)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(|_| ())?;
+                }
+            }
+            Some(None) => {
+                let closed: Option<Uuid> = sqlx::query_scalar(
+                    "UPDATE academic_class_homeroom_assignments SET valid_to=clock_timestamp() WHERE class_id=$1 AND valid_to IS NULL RETURNING id",
+                )
+                .bind(c.id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|_| ())?;
+                if closed.is_some() {
+                    sqlx::query("INSERT INTO academic_teacher_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'homeroom.close','success',$4)")
+                        .bind(Uuid::new_v4())
+                        .bind(c.actor)
+                        .bind(c.request)
+                        .bind(c.id)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(|_| ())?;
+                }
+            }
+            None if !c.active => {
+                let closed: Option<Uuid> = sqlx::query_scalar(
+                    "UPDATE academic_class_homeroom_assignments SET valid_to=clock_timestamp() WHERE class_id=$1 AND valid_to IS NULL RETURNING id",
+                )
+                .bind(c.id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|_| ())?;
+                if closed.is_some() {
+                    sqlx::query("INSERT INTO academic_teacher_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'homeroom.close','success',$4)")
+                        .bind(Uuid::new_v4())
+                        .bind(c.actor)
+                        .bind(c.request)
+                        .bind(c.id)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(|_| ())?;
+                }
+            }
+            None => {}
+        }
         sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'class.update','success',$4)").bind(Uuid::new_v4()).bind(c.actor).bind(c.request).bind(c.id).execute(&mut *tx).await.map_err(|_|())?;
         tx.commit().await.map_err(|_| ())?;
-        Ok(TransferOutcome::Updated)
+        Ok(ClassUpdateOutcome::Updated)
     }
     async fn create_resource(
         &self,
         c: super::application::CreateResource<'_>,
-    ) -> Result<Option<Uuid>, ()> {
+    ) -> Result<CreateResourceOutcome, ()> {
         use super::application::ResourceKind;
         let mut tx = self.pool.begin().await.map_err(|_| ())?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('sigap-access-admin-v1',0))")
@@ -393,6 +493,14 @@ impl Repository for PgRepository {
         .execute(&mut *tx)
         .await
         .map_err(|_| ())?;
+        if matches!(c.kind, ResourceKind::Class) && c.homeroom_teacher_id.is_some() {
+            sqlx::query(
+                "SELECT pg_advisory_xact_lock(hashtextextended('sigap-homeroom-write-v1',0))",
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| ())?;
+        }
         sqlx::query(
             "SELECT id FROM identity_sessions WHERE user_id=$1 AND token_hash=$2 FOR UPDATE",
         )
@@ -428,7 +536,50 @@ impl Repository for PgRepository {
         if !allowed {
             sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,$4,'denied')").bind(Uuid::new_v4()).bind(c.actor).bind(c.request).bind(action).execute(&mut *tx).await.map_err(|_|())?;
             tx.commit().await.map_err(|_| ())?;
-            return Ok(None);
+            return Ok(CreateResourceOutcome::Forbidden);
+        }
+        if matches!(c.kind, ResourceKind::Class)
+            && let Some(teacher_id) = c.homeroom_teacher_id
+        {
+            let valid_teacher: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM academic_teachers t JOIN academic_teacher_dormitories td ON td.teacher_id=t.id WHERE t.id=$1 AND t.active IS TRUE AND td.dormitory_id=$2 FOR SHARE OF t, td)",
+            )
+            .bind(teacher_id)
+            .bind(c.parent)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| ())?;
+            if !valid_teacher {
+                sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,$4,'denied')")
+                    .bind(Uuid::new_v4())
+                    .bind(c.actor)
+                    .bind(c.request)
+                    .bind(action)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|_| ())?;
+                tx.commit().await.map_err(|_| ())?;
+                return Ok(CreateResourceOutcome::Forbidden);
+            }
+            let busy: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM academic_class_homeroom_assignments WHERE teacher_id=$1 AND valid_to IS NULL)",
+            )
+            .bind(teacher_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| ())?;
+            if busy {
+                sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,$4,'denied')")
+                    .bind(Uuid::new_v4())
+                    .bind(c.actor)
+                    .bind(c.request)
+                    .bind(action)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|_| ())?;
+                tx.commit().await.map_err(|_| ())?;
+                return Ok(CreateResourceOutcome::ConflictTeacherBusy);
+            }
         }
         let id = Uuid::new_v4();
         match c.kind {
@@ -455,6 +606,23 @@ impl Repository for PgRepository {
             }
             ResourceKind::Class => {
                 sqlx::query("INSERT INTO academic_classes(id,name,dormitory_id,track_id,active,teacher_name) VALUES($1,$2,$3,$4,true,$5)").bind(id).bind(c.name.trim()).bind(c.parent).bind(c.track).bind(c.teacher.map(str::trim)).execute(&mut *tx).await.map_err(|_|())?;
+                if let Some(teacher_id) = c.homeroom_teacher_id {
+                    sqlx::query("INSERT INTO academic_class_homeroom_assignments(id,class_id,teacher_id,valid_from) VALUES($1,$2,$3,clock_timestamp())")
+                        .bind(Uuid::new_v4())
+                        .bind(id)
+                        .bind(teacher_id)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(|_| ())?;
+                    sqlx::query("INSERT INTO academic_teacher_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'homeroom.assign','success',$4)")
+                        .bind(Uuid::new_v4())
+                        .bind(c.actor)
+                        .bind(c.request)
+                        .bind(id)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(|_| ())?;
+                }
             }
             ResourceKind::Subject => {
                 sqlx::query("INSERT INTO academic_subjects(id,track_id,name) VALUES($1,$2,$3)")
@@ -468,7 +636,7 @@ impl Repository for PgRepository {
         }
         sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,$4,'success',$5)").bind(Uuid::new_v4()).bind(c.actor).bind(c.request).bind(action).bind(id).execute(&mut *tx).await.map_err(|_|())?;
         tx.commit().await.map_err(|_| ())?;
-        Ok(Some(id))
+        Ok(CreateResourceOutcome::Created(id))
     }
     async fn update_shared(&self, c: super::application::UpdateShared<'_>) -> Result<bool, ()> {
         let mut tx = self.pool.begin().await.map_err(|_| ())?;
@@ -542,7 +710,7 @@ impl Repository for PgRepository {
             .await
             .map_err(|_| ())?;
         let value:Option<Value>=sqlx::query_scalar(r#"SELECT json_build_object('id',d.id,'name',d.name,'groupScope',d.group_scope,'level',d.level,'tracks',COALESCE((SELECT json_agg(json_build_object('id',t.id,'name',t.name,'targetDays',t.target_days,'level',t.level,'dormitoryLevel',dt.level,
-            'classes',COALESCE((SELECT json_agg(json_build_object('id',c.id,'name',c.name,'active',c.active,'teacherName',c.teacher_name) ORDER BY c.name,c.id) FROM academic_classes c WHERE c.dormitory_id=d.id AND c.track_id=t.id),'[]'::json),
+            'classes',COALESCE((SELECT json_agg(json_build_object('id',c.id,'name',c.name,'active',c.active,'teacherName',c.teacher_name,'homeroomTeacherId',ha.teacher_id,'homeroomTeacherName',ht.name) ORDER BY c.name,c.id) FROM academic_classes c LEFT JOIN academic_class_homeroom_assignments ha ON ha.class_id=c.id AND ha.valid_to IS NULL LEFT JOIN academic_teachers ht ON ht.id=ha.teacher_id WHERE c.dormitory_id=d.id AND c.track_id=t.id),'[]'::json),
             'subjects',COALESCE((SELECT json_agg(json_build_object('id',x.id,'name',x.name) ORDER BY x.name,x.id) FROM academic_subjects x WHERE x.track_id=t.id),'[]'::json),
             'sks',COALESCE((SELECT json_agg(json_build_object('id',v.id,'name',v.name,'sksKey',v.sks_key,'passingGrade',v.passing_grade,'validFrom',to_char(v.valid_from,'YYYY-MM-DD"T"HH24:MI:SS.US'),'validTo',CASE WHEN v.valid_to IS NULL THEN NULL ELSE to_char(v.valid_to,'YYYY-MM-DD"T"HH24:MI:SS.US') END,'deletedAt',CASE WHEN v.deleted_at IS NULL THEN NULL ELSE to_char(v.deleted_at,'YYYY-MM-DD"T"HH24:MI:SS.US') END,'timeBasis',v.time_basis,'deletedTimeBasis',v.deleted_time_basis,'invalidInterval',v.valid_to IS NOT NULL AND v.valid_to<v.valid_from) ORDER BY v.name,v.valid_from,v.id) FROM academic_sks_versions v WHERE v.track_id=t.id),'[]'::json)) ORDER BY dt.level,t.name,t.id) FROM academic_dormitory_tracks dt JOIN academic_tracks t ON t.id=dt.track_id WHERE dt.dormitory_id=d.id),'[]'::json))
             FROM academic_dormitories d JOIN identity_users u ON u.id=$1 WHERE d.id=$2 AND u.enabled AND d.id IN (SELECT dormitory_id FROM access_manageable_dormitories(u.id)) AND EXISTS(SELECT 1 FROM access_effective_permissions(u.id) p JOIN access_permissions a ON a.id=p.permission_id WHERE a.resource='dormitory' AND a.action='view')"#).bind(actor).bind(id).fetch_optional(&mut *tx).await.map_err(|_|())?;

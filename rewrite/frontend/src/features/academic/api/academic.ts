@@ -170,7 +170,9 @@ function parseStructureClass(
     typeof raw.name !== 'string' ||
     !raw.name ||
     !isNullableBoolean(raw.active) ||
-    !isNullableString(raw.teacherName)
+    !isNullableString(raw.teacherName) ||
+    !isNullableString(raw.homeroomTeacherId) ||
+    !isNullableString(raw.homeroomTeacherName)
   ) {
     throw new ApiClientError({
       status: 200,
@@ -184,6 +186,8 @@ function parseStructureClass(
     name: raw.name,
     active: raw.active,
     teacherName: raw.teacherName,
+    homeroomTeacherId: raw.homeroomTeacherId,
+    homeroomTeacherName: raw.homeroomTeacherName,
   }
 }
 
