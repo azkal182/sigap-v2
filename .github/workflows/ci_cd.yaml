@@ -45,16 +45,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [old, new]
+        target: [new] # old dinonaktifkan: target: [old, new]
         include:
-          - target: old
-            app: sigap
-            port: 4043
-            folder: sigap
-            db: sigap_v2
-            env: production
-            url: https://sigap.amtsilatipusat.com
-            migrate_in_ci: 'true'
+          # - target: old
+          #   app: sigap
+          #   port: 4043
+          #   folder: sigap
+          #   db: sigap_v2
+          #   env: production
+          #   url: https://sigap.amtsilatipusat.com
+          #   migrate_in_ci: 'true'
           - target: new
             app: sigap
             port: 4043
@@ -232,16 +232,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [old, new]
+        target: [new] # old dinonaktifkan: target: [old, new]
         include:
-          - target: old
-            app: sigap
-            port: 4043
-            folder: sigap
-            db: sigap_v2
-            env: production
-            url: https://sigap.amtsilatipusat.com
-            migrate_on_vps: 'false'
+          # - target: old
+          #   app: sigap
+          #   port: 4043
+          #   folder: sigap
+          #   db: sigap_v2
+          #   env: production
+          #   url: https://sigap.amtsilatipusat.com
+          #   migrate_on_vps: 'false'
           - target: new
             app: sigap
             port: 4043
