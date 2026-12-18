@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/app/App'
-import type { AcademicStructure, DormitoryItem } from '@/features/academic'
+import type { AcademicStructure, DormitoryListItem } from '@/features/academic'
 import { setCsrfToken } from '@/lib/api-client'
 
 const DORM_1_ID = '00000000-0000-4000-8000-000000000301'
@@ -163,8 +163,25 @@ describe('App V0c academic structure, SKS reconciliation, atomic enrollments, an
   })
 
   it('manages dormitories, tracks, classes (409 inactive conflict), shared subjects (403 partial scope), and SKS legacy/409 reconciliation hold', async () => {
-    let dorms: DormitoryItem[] = [
-      { id: DORM_1_ID, name: 'Asrama Al-Faruq', groupScope: 'PUTRA', level: 1 },
+    let dorms: DormitoryListItem[] = [
+      {
+        id: DORM_1_ID,
+        name: 'Asrama Al-Faruq',
+        groupScope: 'PUTRA',
+        level: 1,
+        trackCount: 1,
+        activeClassCount: 1,
+        activeStudentCount: 18,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000309',
+        name: 'Asrama Khadijah',
+        groupScope: 'PUTRI',
+        level: 2,
+        trackCount: 2,
+        activeClassCount: 2,
+        activeStudentCount: 24,
+      },
     ]
     let currentStructure = sampleStructure()
 
@@ -186,14 +203,19 @@ describe('App V0c academic structure, SKS reconciliation, atomic enrollments, an
           })
         }
         if (url.includes('/api/v1/dormitories?') && method === 'GET') {
+          const parsedUrl = new URL(url, 'http://127.0.0.1')
+          const groupFilter = parsedUrl.searchParams.get('groupScope')
+          const filtered = groupFilter
+            ? dorms.filter((d) => d.groupScope === groupFilter)
+            : dorms
           return jsonResponse(200, {
-            data: dorms,
+            data: filtered,
             meta: {
               requestId: '00000000-0000-4000-8000-000000000910',
               pagination: {
                 page: 1,
                 limit: 25,
-                total: dorms.length,
+                total: filtered.length,
                 totalPages: 1,
               },
             },
@@ -205,6 +227,21 @@ describe('App V0c academic structure, SKS reconciliation, atomic enrollments, an
             groupScope: 'PUTRA' | 'PUTRI'
             level: number
           }
+          const isDuplicate = dorms.some(
+            (d) =>
+              d.groupScope === body.groupScope &&
+              d.name.trim().toLowerCase() === body.name.trim().toLowerCase(),
+          )
+          if (isDuplicate) {
+            return jsonResponse(409, {
+              error: {
+                code: 'CONFLICT',
+                message: 'Nama asrama sudah terdaftar pada kelompok tersebut.',
+                details: [],
+              },
+              meta: { requestId: '00000000-0000-4000-8000-000000000919' },
+            })
+          }
           dorms = [
             ...dorms,
             {
@@ -212,6 +249,9 @@ describe('App V0c academic structure, SKS reconciliation, atomic enrollments, an
               name: body.name,
               groupScope: body.groupScope,
               level: body.level,
+              trackCount: 0,
+              activeClassCount: 0,
+              activeStudentCount: 0,
             },
           ]
           return jsonResponse(201, {
@@ -252,6 +292,47 @@ describe('App V0c academic structure, SKS reconciliation, atomic enrollments, an
           return jsonResponse(200, {
             data: currentStructure,
             meta: { requestId: '00000000-0000-4000-8000-000000000914' },
+          })
+        }
+        if (url.endsWith(`/api/v1/dormitories/${DORM_1_ID}/available-tracks`)) {
+          return jsonResponse(200, {
+            data: [
+              {
+                id: '00000000-0000-4000-8000-000000000402',
+                name: 'Fan Alfiyah',
+                targetDays: 365,
+                level: 2,
+                attachedDormitoryNames: ['Asrama Khadijah'],
+              },
+            ],
+            meta: { requestId: '00000000-0000-4000-8000-000000000920' },
+          })
+        }
+        if (
+          url.endsWith(
+            `/api/v1/dormitories/${DORM_1_ID}/tracks/00000000-0000-4000-8000-000000000402`,
+          ) &&
+          method === 'POST'
+        ) {
+          currentStructure = {
+            ...currentStructure,
+            tracks: [
+              ...currentStructure.tracks,
+              {
+                id: '00000000-0000-4000-8000-000000000402',
+                name: 'Fan Alfiyah',
+                targetDays: 365,
+                level: 2,
+                dormitoryLevel: 2,
+                classes: [],
+                subjects: [],
+                sks: [],
+              },
+            ],
+          }
+          return jsonResponse(200, {
+            data: { updated: true },
+            meta: { requestId: '00000000-0000-4000-8000-000000000921' },
           })
         }
         if (
@@ -317,16 +398,62 @@ describe('App V0c academic structure, SKS reconciliation, atomic enrollments, an
     await user.click(navLink)
 
     await waitFor(() => {
-      expect(screen.getByText('Asrama Al-Faruq')).toBeTruthy()
+      expect(screen.getAllByText('Asrama Al-Faruq').length).toBeGreaterThanOrEqual(
+        1,
+      )
     })
 
-    // 2. Create new dormitory
+    // Filter by groupScope
+    await user.click(screen.getByLabelText(/^kelompok$/i))
+    await user.click(await screen.findByRole('option', { name: 'Putri' }))
+    await waitFor(() => {
+      expect(screen.queryByText('Asrama Al-Faruq')).toBeNull()
+      expect(
+        screen.getAllByText('Asrama Khadijah').length,
+      ).toBeGreaterThanOrEqual(1)
+    })
+    await user.click(screen.getByRole('button', { name: /^reset$/i }))
+    await waitFor(() => {
+      expect(
+        screen.getAllByText('Asrama Al-Faruq').length,
+      ).toBeGreaterThanOrEqual(1)
+    })
+
+    // 2. Create new dormitory in dialog (validates level >= 1, surfaces 409 conflict, then succeeds)
     await user.click(screen.getByRole('button', { name: /tambah asrama/i }))
-    await user.type(screen.getByLabelText(/^nama asrama$/i), 'Asrama Al-Ikhlas')
-    await user.click(screen.getByRole('button', { name: /simpan asrama/i }))
+    const dialog = await screen.findByRole('dialog')
+    const nameInput = within(dialog).getByLabelText(/^nama asrama$/i)
+    const levelInput = within(dialog).getByLabelText(/level jenjang/i)
+    await user.type(nameInput, 'Asrama Al-Faruq')
+    await user.clear(levelInput)
+    await user.type(levelInput, '0')
+    await user.click(within(dialog).getByRole('button', { name: /simpan asrama/i }))
+    expect(
+      await within(dialog).findByText(
+        /level asrama harus bilangan bulat minimal 1/i,
+      ),
+    ).toBeTruthy()
+
+    await user.clear(levelInput)
+    await user.type(levelInput, '1')
+    await user.click(within(dialog).getByRole('button', { name: /simpan asrama/i }))
+    expect(
+      await within(dialog).findByText(
+        /nama asrama sudah terdaftar pada kelompok tersebut/i,
+      ),
+    ).toBeTruthy()
+
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Asrama Al-Ikhlas')
+    await user.click(within(dialog).getByRole('button', { name: /simpan asrama/i }))
 
     await waitFor(() => {
-      expect(screen.getByText('Asrama Al-Ikhlas')).toBeTruthy()
+      expect(
+        screen.getAllByText('Asrama Al-Ikhlas').length,
+      ).toBeGreaterThanOrEqual(1)
+      expect(
+        screen.getByRole('link', { name: /buka struktur asrama ini/i }),
+      ).toBeTruthy()
     })
 
     // 3. Open Dormitory Structure detail
@@ -339,6 +466,23 @@ describe('App V0c academic structure, SKS reconciliation, atomic enrollments, an
       expect(screen.getByText('Data Bersama Lintas Asrama')).toBeTruthy()
     })
 
+    // 3b. Attach existing track by name lookup (no raw UUID input)
+    await user.click(screen.getByRole('button', { name: /hubungkan fan/i }))
+    const attachDialog = await screen.findByRole('dialog')
+    await waitFor(() => {
+      const btn = within(attachDialog).getByRole('button', {
+        name: /hubungkan fan/i,
+      }) as HTMLButtonElement
+      expect(btn.disabled).toBe(false)
+    })
+    await user.click(
+      within(attachDialog).getByRole('button', { name: /hubungkan fan/i }),
+    )
+    await waitFor(() => {
+      expect(screen.getAllByText('Fan Alfiyah').length).toBeGreaterThanOrEqual(1)
+    })
+    await user.click(screen.getByRole('button', { name: /fan jurumiyah/i }))
+
     // 4. Detach track -> 409 conflict explained (including inactive classes)
     await user.click(screen.getByRole('button', { name: /^lepas$/i }))
     await user.click(screen.getByRole('button', { name: /ya, lepas fan/i }))
@@ -347,30 +491,44 @@ describe('App V0c academic structure, SKS reconciliation, atomic enrollments, an
     })
     expect(screen.getByText(/termasuk kelas nonaktif/i)).toBeTruthy()
 
-    // 5. Disable active class -> 409 conflict explained
+    // 5. Disable active class -> 409 conflict explained inside edit class dialog
     const editClassButtons = screen.getAllByRole('button', {
       name: /ubah kelas/i,
     })
     await user.click(editClassButtons[0])
-    await user.click(screen.getByLabelText(/status kelas/i))
+    const editClassDialog = await screen.findByRole('dialog')
+    await user.click(within(editClassDialog).getByLabelText(/status kelas/i))
     await user.click(await screen.findByRole('option', { name: 'Nonaktif' }))
-    await user.click(screen.getByRole('button', { name: /simpan perubahan/i }))
+    await user.click(
+      within(editClassDialog).getByRole('button', { name: /simpan perubahan/i }),
+    )
     await waitFor(() => {
-      expect(screen.getByText(/penonaktifan kelas ditolak/i)).toBeTruthy()
+      expect(
+        within(editClassDialog).getByText(/penonaktifan kelas ditolak/i),
+      ).toBeTruthy()
     })
+    await user.click(within(editClassDialog).getByRole('button', { name: /batal/i }))
 
-    // 6. Subjects tab -> verify no move-subject action & shared data 403 message
+    // 6. Subjects tab -> verify no move-subject action & shared data 403 message inside edit dialog
     await user.click(screen.getByRole('tab', { name: /mata pelajaran/i }))
     expect(
       screen.getByText(/pemindahan mata pelajaran antar-fan belum tersedia/i),
     ).toBeTruthy()
     await user.click(screen.getByRole('button', { name: /ubah nama/i }))
-    await user.click(screen.getByRole('button', { name: /^simpan$/i }))
+    const editSubjectDialog = await screen.findByRole('dialog')
+    await user.click(
+      within(editSubjectDialog).getByRole('button', { name: /^simpan$/i }),
+    )
     await waitFor(() => {
       expect(
-        screen.getByText(/memerlukan hak akses atas seluruh asrama/i),
+        within(editSubjectDialog).getByText(
+          /memerlukan hak akses atas seluruh asrama/i,
+        ),
       ).toBeTruthy()
     })
+    await user.click(
+      within(editSubjectDialog).getByRole('button', { name: /batal/i }),
+    )
 
     // 7. SKS tab -> LEGACY_UNKNOWN preserved raw, deletedTimeBasis shown, 409 reconciliation hold
     await user.click(screen.getByRole('tab', { name: /sks & versi/i }))
@@ -380,12 +538,19 @@ describe('App V0c academic structure, SKS reconciliation, atomic enrollments, an
     expect(screen.getByText('2025-01-05 10:15:00')).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: /versi baru/i }))
-    await user.click(screen.getByRole('button', { name: /simpan versi baru/i }))
+    const versionDialog = await screen.findByRole('dialog')
+    await user.click(
+      within(versionDialog).getByRole('button', { name: /simpan versi baru/i }),
+    )
     await waitFor(() => {
-      expect(screen.getByText(/sks memerlukan rekonsiliasi/i)).toBeTruthy()
+      expect(
+        within(versionDialog).getByText(/sks memerlukan rekonsiliasi/i),
+      ).toBeTruthy()
     })
     expect(
-      screen.getByText(/koreksi otomatis untuk sks yang ditahan/i),
+      within(versionDialog).getByText(
+        /koreksi otomatis untuk sks yang ditahan/i,
+      ),
     ).toBeTruthy()
   })
 

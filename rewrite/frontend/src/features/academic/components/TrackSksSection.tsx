@@ -1,19 +1,27 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
+  AlertCircle,
   AlertTriangle,
   Archive,
   Clock,
   GitBranchPlus,
-  Info,
   Loader2,
   Plus,
-  X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { ConfirmDialog } from '@/components/shared'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ApiClientError } from '@/lib/api-client'
@@ -41,8 +49,431 @@ export interface TrackSksSectionProps {
   trackName: string
   sksList: AcademicStructureSks[]
   canEdit: boolean
-  onChanged: (feedback: AcademicMutationFeedback) => Promise<void>
+  onChanged: (toastMessage: string) => Promise<void>
   onUnauthenticated: () => void
+}
+
+type SksStatusFilter = 'all' | 'active' | 'archived'
+
+interface SksDialogError {
+  kind: 'warning' | 'error'
+  title: string
+  message: string
+  code?: string | null
+  requestId?: string | null
+}
+
+function SksDialogErrorAlert({ error }: { error: SksDialogError | null }) {
+  if (!error) return null
+  return (
+    <Alert
+      variant={error.kind === 'warning' ? 'default' : 'destructive'}
+      className={
+        error.kind === 'warning'
+          ? 'border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100'
+          : 'border-destructive/30 bg-destructive/5'
+      }
+    >
+      <AlertCircle aria-hidden="true" />
+      <AlertTitle>
+        {error.title}
+        {error.code ? ` (${error.code})` : ''}
+      </AlertTitle>
+      <AlertDescription>
+        <p>{error.message}</p>
+        {error.requestId && (
+          <p className="mt-1 font-mono text-xs opacity-90">
+            ID permintaan: {error.requestId}
+          </p>
+        )}
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+function CreateSksBody({
+  trackId,
+  trackName,
+  onClose,
+  onChanged,
+  onUnauthenticated,
+}: {
+  trackId: string
+  trackName: string
+  onClose: () => void
+  onChanged: (toastMessage: string) => Promise<void>
+  onUnauthenticated: () => void
+}) {
+  const [isMutating, setIsMutating] = useState(false)
+  const [errorState, setErrorState] = useState<SksDialogError | null>(null)
+  const controllerRef = useRef<AbortController | null>(null)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      controllerRef.current?.abort()
+    }
+  }, [])
+
+  const form = useForm<CreateSksFormValues>({
+    resolver: zodResolver(createSksFormSchema),
+    defaultValues: {
+      name: '',
+      passingGrade: '75',
+      validFrom: getTodayJakartaDate(),
+      validTo: '',
+    },
+  })
+
+  const submitForm = async (values: CreateSksFormValues) => {
+    if (isMutating) return
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    setIsMutating(true)
+    setErrorState(null)
+
+    const trimmedName = values.name.trim()
+    try {
+      await createAcademicSks(
+        trackId,
+        {
+          name: trimmedName,
+          passingGrade: Number.parseInt(values.passingGrade.trim(), 10),
+          validFrom: values.validFrom,
+          validTo:
+            values.validTo.trim().length > 0 ? values.validTo.trim() : null,
+        },
+        controller.signal,
+      )
+      if (!mountedRef.current || controllerRef.current !== controller) return
+      onClose()
+      await onChanged(`SKS "${trimmedName}" berhasil dibuat pada fan ${trackName}.`)
+    } catch (error) {
+      if (
+        controller.signal.aborted ||
+        (error instanceof DOMException && error.name === 'AbortError')
+      ) {
+        return
+      }
+      if (!mountedRef.current) return
+      if (error instanceof ApiClientError) {
+        if (error.status === 401) {
+          onClose()
+          onUnauthenticated()
+          return
+        }
+        const message =
+          error.status === 403 || error.status === 404
+            ? 'Pembuatan SKS pada fan bersama memerlukan hak akses atas seluruh asrama terkait.'
+            : error.message
+        setErrorState({
+          kind: 'error',
+          title: 'Gagal Membuat SKS',
+          message,
+          code: error.code,
+          requestId: error.requestId,
+        })
+      } else {
+        setErrorState({
+          kind: 'error',
+          title: 'Gagal Membuat SKS',
+          message: 'Terjadi gangguan saat menyimpan SKS.',
+          code: 'SERVICE_UNAVAILABLE',
+        })
+      }
+    } finally {
+      if (controllerRef.current === controller) controllerRef.current = null
+      if (mountedRef.current) setIsMutating(false)
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        void form.handleSubmit(submitForm)(e)
+      }}
+      noValidate
+      className="space-y-4"
+    >
+      <SksDialogErrorAlert error={errorState} />
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="new-sks-name">Nama SKS (Min. 3 Karakter)</Label>
+        <Input
+          id="new-sks-name"
+          placeholder="Contoh: SKS Jurumiyah 2026"
+          aria-invalid={Boolean(form.formState.errors.name)}
+          disabled={isMutating}
+          {...form.register('name')}
+        />
+        {form.formState.errors.name?.message && (
+          <p className="text-xs text-destructive">
+            {form.formState.errors.name.message}
+          </p>
+        )}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="new-sks-grade">Nilai Kelulusan (0–100)</Label>
+          <Input
+            id="new-sks-grade"
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            aria-invalid={Boolean(form.formState.errors.passingGrade)}
+            disabled={isMutating}
+            {...form.register('passingGrade')}
+          />
+          {form.formState.errors.passingGrade?.message && (
+            <p className="text-xs text-destructive">
+              {form.formState.errors.passingGrade.message}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="new-sks-valid-from">Berlaku Mulai (WIB)</Label>
+          <Input
+            id="new-sks-valid-from"
+            type="date"
+            aria-invalid={Boolean(form.formState.errors.validFrom)}
+            disabled={isMutating}
+            {...form.register('validFrom')}
+          />
+          {form.formState.errors.validFrom?.message && (
+            <p className="text-xs text-destructive">
+              {form.formState.errors.validFrom.message}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="new-sks-valid-to">
+            Berlaku Sampai (Opsional)
+          </Label>
+          <Input
+            id="new-sks-valid-to"
+            type="date"
+            aria-invalid={Boolean(form.formState.errors.validTo)}
+            disabled={isMutating}
+            {...form.register('validTo')}
+          />
+          {form.formState.errors.validTo?.message && (
+            <p className="text-xs text-destructive">
+              {form.formState.errors.validTo.message}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <DialogFooter className="pt-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isMutating}
+          onClick={onClose}
+        >
+          Batal
+        </Button>
+        <Button type="submit" disabled={isMutating}>
+          {isMutating && (
+            <Loader2 aria-hidden="true" size={14} className="animate-spin" />
+          )}
+          Simpan SKS
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+function CreateSksVersionBody({
+  sourceSks,
+  onClose,
+  onChanged,
+  onUnauthenticated,
+}: {
+  sourceSks: AcademicStructureSks
+  onClose: () => void
+  onChanged: (toastMessage: string) => Promise<void>
+  onUnauthenticated: () => void
+}) {
+  const [isMutating, setIsMutating] = useState(false)
+  const [errorState, setErrorState] = useState<SksDialogError | null>(null)
+  const controllerRef = useRef<AbortController | null>(null)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      controllerRef.current?.abort()
+    }
+  }, [])
+
+  const form = useForm<CreateSksVersionFormValues>({
+    resolver: zodResolver(createSksVersionFormSchema),
+    defaultValues: {
+      name: sourceSks.name,
+      passingGrade: String(sourceSks.passingGrade ?? 75),
+      validFrom: getTodayJakartaDate(),
+    },
+  })
+
+  const submitForm = async (values: CreateSksVersionFormValues) => {
+    if (isMutating) return
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+    setIsMutating(true)
+    setErrorState(null)
+
+    const trimmedName = values.name.trim()
+    try {
+      await createAcademicSksVersion(
+        sourceSks.id,
+        {
+          name: trimmedName,
+          passingGrade: Number.parseInt(values.passingGrade.trim(), 10),
+          validFrom: values.validFrom,
+        },
+        controller.signal,
+      )
+      if (!mountedRef.current || controllerRef.current !== controller) return
+      onClose()
+      await onChanged(
+        `Versi baru "${trimmedName}" mulai berlaku ${values.validFrom} (WIB).`,
+      )
+    } catch (error) {
+      if (
+        controller.signal.aborted ||
+        (error instanceof DOMException && error.name === 'AbortError')
+      ) {
+        return
+      }
+      if (!mountedRef.current) return
+      if (error instanceof ApiClientError) {
+        if (error.status === 401) {
+          onClose()
+          onUnauthenticated()
+          return
+        }
+        const message =
+          error.status === 409
+            ? 'SKS ini ditahan untuk rekonsiliasi (mis. zona waktu legacy tidak diketahui, interval terbalik, tanggal mulai bertabrakan, atau kunci/relasi bermasalah). Backend belum menyediakan koreksi otomatis untuk SKS yang ditahan.'
+            : error.status === 403 || error.status === 404
+              ? 'Pembuatan versi SKS bersama memerlukan hak akses atas seluruh asrama terkait.'
+              : error.message
+        setErrorState({
+          kind: error.status === 409 ? 'warning' : 'error',
+          title:
+            error.status === 409
+              ? 'SKS Memerlukan Rekonsiliasi'
+              : 'Gagal Membuat Versi Baru SKS',
+          message,
+          code: error.code,
+          requestId: error.requestId,
+        })
+      } else {
+        setErrorState({
+          kind: 'error',
+          title: 'Gagal Membuat Versi Baru SKS',
+          message: 'Terjadi gangguan saat membuat versi baru SKS.',
+          code: 'SERVICE_UNAVAILABLE',
+        })
+      }
+    } finally {
+      if (controllerRef.current === controller) controllerRef.current = null
+      if (mountedRef.current) setIsMutating(false)
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        void form.handleSubmit(submitForm)(e)
+      }}
+      noValidate
+      className="space-y-4"
+    >
+      <SksDialogErrorAlert error={errorState} />
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="ver-sks-name">Nama Versi Baru</Label>
+        <Input
+          id="ver-sks-name"
+          aria-invalid={Boolean(form.formState.errors.name)}
+          disabled={isMutating}
+          {...form.register('name')}
+        />
+        {form.formState.errors.name?.message && (
+          <p className="text-xs text-destructive">
+            {form.formState.errors.name.message}
+          </p>
+        )}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="ver-sks-grade">Nilai Kelulusan (0–100)</Label>
+          <Input
+            id="ver-sks-grade"
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            aria-invalid={Boolean(form.formState.errors.passingGrade)}
+            disabled={isMutating}
+            {...form.register('passingGrade')}
+          />
+          {form.formState.errors.passingGrade?.message && (
+            <p className="text-xs text-destructive">
+              {form.formState.errors.passingGrade.message}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="ver-sks-valid-from">Mulai Berlaku (WIB)</Label>
+          <Input
+            id="ver-sks-valid-from"
+            type="date"
+            aria-invalid={Boolean(form.formState.errors.validFrom)}
+            disabled={isMutating}
+            {...form.register('validFrom')}
+          />
+          {form.formState.errors.validFrom?.message && (
+            <p className="text-xs text-destructive">
+              {form.formState.errors.validFrom.message}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <DialogFooter className="pt-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isMutating}
+          onClick={onClose}
+        >
+          Batal
+        </Button>
+        <Button type="submit" disabled={isMutating}>
+          {isMutating ? (
+            <Loader2 aria-hidden="true" size={14} className="animate-spin" />
+          ) : (
+            <GitBranchPlus aria-hidden="true" size={14} />
+          )}
+          Simpan Versi Baru
+        </Button>
+      </DialogFooter>
+    </form>
+  )
 }
 
 export function TrackSksSection({
@@ -53,11 +484,13 @@ export function TrackSksSection({
   onChanged,
   onUnauthenticated,
 }: TrackSksSectionProps) {
-  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [showCreateDialog, setShowCreateDialog] = useState(false)
   const [versionSourceSks, setVersionSourceSks] =
     useState<AcademicStructureSks | null>(null)
-  const [confirmArchiveId, setConfirmArchiveId] = useState<string | null>(null)
-  const [isMutating, setIsMutating] = useState(false)
+  const [archiveTargetSks, setArchiveTargetSks] =
+    useState<AcademicStructureSks | null>(null)
+  const [isArchiving, setIsArchiving] = useState(false)
+  const [statusFilter, setStatusFilter] = useState<SksStatusFilter>('all')
   const [feedback, setFeedback] = useState<AcademicMutationFeedback | null>(
     null,
   )
@@ -73,71 +506,37 @@ export function TrackSksSection({
     }
   }, [])
 
-  const createForm = useForm<CreateSksFormValues>({
-    resolver: zodResolver(createSksFormSchema),
-    defaultValues: {
-      name: '',
-      passingGrade: '75',
-      validFrom: getTodayJakartaDate(),
-      validTo: '',
-    },
+  const activeCount = sksList.filter((s) => s.deletedAt === null).length
+  const archivedCount = sksList.length - activeCount
+
+  const sortedSks = [...sksList].sort((a, b) => {
+    const aArchived = a.deletedAt !== null ? 1 : 0
+    const bArchived = b.deletedAt !== null ? 1 : 0
+    if (aArchived !== bArchived) return aArchived - bArchived
+    return a.name.localeCompare(b.name)
   })
 
-  const versionForm = useForm<CreateSksVersionFormValues>({
-    resolver: zodResolver(createSksVersionFormSchema),
-    defaultValues: {
-      name: '',
-      passingGrade: '75',
-      validFrom: getTodayJakartaDate(),
-    },
-  })
+  const visibleSks =
+    statusFilter === 'active'
+      ? sortedSks.filter((s) => s.deletedAt === null)
+      : statusFilter === 'archived'
+        ? sortedSks.filter((s) => s.deletedAt !== null)
+        : sortedSks
 
-  const openVersionForm = (sks: AcademicStructureSks) => {
-    setFeedback(null)
-    setShowCreateForm(false)
-    setConfirmArchiveId(null)
-    setVersionSourceSks(sks)
-    versionForm.reset({
-      name: sks.name,
-      passingGrade: String(sks.passingGrade ?? 75),
-      validFrom: getTodayJakartaDate(),
-    })
-  }
-
-  const handleCreate = async (values: CreateSksFormValues) => {
-    if (isMutating) return
+  const handleConfirmArchive = async () => {
+    if (isArchiving || !archiveTargetSks) return
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
-    setIsMutating(true)
+    setIsArchiving(true)
     setFeedback(null)
 
     try {
-      const response = await createAcademicSks(
-        trackId,
-        {
-          name: values.name.trim(),
-          passingGrade: Number.parseInt(values.passingGrade.trim(), 10),
-          validFrom: values.validFrom,
-          validTo:
-            values.validTo.trim().length > 0 ? values.validTo.trim() : null,
-        },
-        controller.signal,
-      )
+      await archiveAcademicSks(archiveTargetSks.id, controller.signal)
       if (!mountedRef.current || controllerRef.current !== controller) return
-      createForm.reset({
-        name: '',
-        passingGrade: '75',
-        validFrom: getTodayJakartaDate(),
-        validTo: '',
-      })
-      setShowCreateForm(false)
-      await onChanged({
-        kind: 'success',
-        title: 'SKS Baru Berhasil Dibuat',
-        message: `SKS "${values.name.trim()}" pada fan ${trackName} tersimpan dengan kunci internal stabil.`,
-        requestId: response.meta.requestId || null,
-      })
+      const targetName = archiveTargetSks.name
+      setArchiveTargetSks(null)
+      await onChanged(`SKS "${targetName}" diarsipkan dengan cap waktu WIB.`)
     } catch (error) {
       if (
         controller.signal.aborted ||
@@ -146,131 +545,7 @@ export function TrackSksSection({
         return
       }
       if (!mountedRef.current) return
-      if (error instanceof ApiClientError) {
-        if (error.status === 401) {
-          onUnauthenticated()
-          return
-        }
-        const message =
-          error.status === 403 || error.status === 404
-            ? 'Pembuatan SKS pada fan bersama memerlukan hak akses atas seluruh asrama terkait.'
-            : error.message
-        setFeedback({
-          kind: 'error',
-          title: 'Gagal Membuat SKS',
-          message,
-          code: error.code,
-          requestId: error.requestId,
-        })
-      } else {
-        setFeedback({
-          kind: 'error',
-          title: 'Gagal Membuat SKS',
-          message: 'Terjadi gangguan saat menyimpan SKS.',
-          code: 'SERVICE_UNAVAILABLE',
-        })
-      }
-    } finally {
-      if (controllerRef.current === controller) controllerRef.current = null
-      if (mountedRef.current) setIsMutating(false)
-    }
-  }
-
-  const handleCreateVersion = async (values: CreateSksVersionFormValues) => {
-    if (isMutating || !versionSourceSks) return
-    controllerRef.current?.abort()
-    const controller = new AbortController()
-    controllerRef.current = controller
-    setIsMutating(true)
-    setFeedback(null)
-
-    try {
-      const response = await createAcademicSksVersion(
-        versionSourceSks.id,
-        {
-          name: values.name.trim(),
-          passingGrade: Number.parseInt(values.passingGrade.trim(), 10),
-          validFrom: values.validFrom,
-        },
-        controller.signal,
-      )
-      if (!mountedRef.current || controllerRef.current !== controller) return
-      setVersionSourceSks(null)
-      await onChanged({
-        kind: 'success',
-        title: 'Versi Baru SKS Berhasil Dibuat',
-        message: `Versi baru "${values.name.trim()}" mulai berlaku ${values.validFrom} (WIB); periode versi lama ditutup otomatis.`,
-        requestId: response.meta.requestId || null,
-      })
-    } catch (error) {
-      if (
-        controller.signal.aborted ||
-        (error instanceof DOMException && error.name === 'AbortError')
-      ) {
-        return
-      }
-      if (!mountedRef.current) return
-      if (error instanceof ApiClientError) {
-        if (error.status === 401) {
-          onUnauthenticated()
-          return
-        }
-        const message =
-          error.status === 409
-            ? 'SKS ini ditahan untuk rekonsiliasi (mis. zona waktu legacy tidak diketahui, interval terbalik, tanggal mulai bertabrakan, atau kunci/relasi bermasalah). Backend belum menyediakan koreksi otomatis untuk SKS yang ditahan.'
-            : error.status === 403 || error.status === 404
-              ? 'Pembuatan versi SKS bersama memerlukan hak akses atas seluruh asrama terkait.'
-              : error.message
-        setFeedback({
-          kind: error.status === 409 ? 'warning' : 'error',
-          title:
-            error.status === 409
-              ? 'SKS Memerlukan Rekonsiliasi'
-              : 'Gagal Membuat Versi Baru SKS',
-          message,
-          code: error.code,
-          requestId: error.requestId,
-        })
-      } else {
-        setFeedback({
-          kind: 'error',
-          title: 'Gagal Membuat Versi Baru SKS',
-          message: 'Terjadi gangguan saat membuat versi baru SKS.',
-          code: 'SERVICE_UNAVAILABLE',
-        })
-      }
-    } finally {
-      if (controllerRef.current === controller) controllerRef.current = null
-      if (mountedRef.current) setIsMutating(false)
-    }
-  }
-
-  const handleArchive = async (sksId: string) => {
-    if (isMutating) return
-    controllerRef.current?.abort()
-    const controller = new AbortController()
-    controllerRef.current = controller
-    setIsMutating(true)
-    setFeedback(null)
-
-    try {
-      const response = await archiveAcademicSks(sksId, controller.signal)
-      if (!mountedRef.current || controllerRef.current !== controller) return
-      setConfirmArchiveId(null)
-      await onChanged({
-        kind: 'success',
-        title: 'Versi SKS Diarsipkan',
-        message: 'Versi SKS telah ditandai sebagai arsip tanpa menghapus data historis.',
-        requestId: response.meta.requestId || null,
-      })
-    } catch (error) {
-      if (
-        controller.signal.aborted ||
-        (error instanceof DOMException && error.name === 'AbortError')
-      ) {
-        return
-      }
-      if (!mountedRef.current) return
+      setArchiveTargetSks(null)
       if (error instanceof ApiClientError) {
         if (error.status === 401) {
           onUnauthenticated()
@@ -297,7 +572,7 @@ export function TrackSksSection({
       }
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null
-      if (mountedRef.current) setIsMutating(false)
+      if (mountedRef.current) setIsArchiving(false)
     }
   }
 
@@ -306,280 +581,141 @@ export function TrackSksSection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 className="text-sm font-semibold text-foreground">
-            SKS &amp; Versi Kurikulum ({sksList.length})
+            SKS &amp; Riwayat Versi ({sksList.length})
           </h4>
           <p className="text-xs text-muted-foreground">
-            Menampilkan nilai kelulusan, masa berlaku, status arsip, serta
-            penanda interval bermasalah atau zona legacy.
+            Waktu berlabel <strong>ASIA_JAKARTA</strong> dikonversi ke WIB; data{' '}
+            <strong>LEGACY_UNKNOWN</strong> tetap ditandai eksplisit.
           </p>
         </div>
-        {canEdit && !showCreateForm && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setFeedback(null)
-              setVersionSourceSks(null)
-              setConfirmArchiveId(null)
-              setShowCreateForm(true)
-            }}
-          >
-            <Plus aria-hidden="true" size={14} />
-            Buat SKS Baru
-          </Button>
-        )}
-      </div>
 
-      <Alert className="bg-muted/35">
-        <Info aria-hidden="true" />
-        <AlertTitle>Aturan Versi &amp; Basis Waktu SKS</AlertTitle>
-        <AlertDescription>
-          Pembuatan versi baru mempertahankan ID versi sebelumnya, menutup
-          periode lama, dan mewarisi akhir periodenya. Tanggal bertanda{' '}
-          <strong>Zona Tidak Diketahui</strong> (<code>LEGACY_UNKNOWN</code>)
-          adalah nilai sumber legacy dan <strong>tidak</strong> ditafsirkan
-          sebagai UTC. SKS dengan interval terbalik atau zona legacy ditahan
-          untuk rekonsiliasi (koreksi otomatis belum tersedia).
-        </AlertDescription>
-      </Alert>
+        <div className="flex flex-wrap items-center gap-2">
+          {sksList.length > 0 && archivedCount > 0 && (
+            <div className="flex flex-wrap items-center gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant={statusFilter === 'all' ? 'secondary' : 'outline'}
+                onClick={() => setStatusFilter('all')}
+              >
+                Semua ({sksList.length})
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={statusFilter === 'active' ? 'secondary' : 'outline'}
+                onClick={() => setStatusFilter('active')}
+              >
+                Aktif ({activeCount})
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={statusFilter === 'archived' ? 'secondary' : 'outline'}
+                onClick={() => setStatusFilter('archived')}
+              >
+                Arsip ({archivedCount})
+              </Button>
+            </div>
+          )}
+
+          {canEdit && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setFeedback(null)
+                setShowCreateDialog(true)
+              }}
+            >
+              <Plus aria-hidden="true" size={14} />
+              Buat SKS Baru
+            </Button>
+          )}
+        </div>
+      </div>
 
       <AcademicFeedbackAlert feedback={feedback} />
 
-      {showCreateForm && canEdit && (
-        <form
-          onSubmit={(e) => void createForm.handleSubmit(handleCreate)(e)}
-          noValidate
-          className="space-y-3 rounded-xl border border-primary/30 bg-muted/20 p-4"
-        >
-          <div className="flex items-center justify-between">
-            <h5 className="text-xs font-semibold text-foreground">
-              Buat SKS Baru di {trackName}
-            </h5>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Tutup form buat SKS"
-              onClick={() => setShowCreateForm(false)}
-              disabled={isMutating}
-            >
-              <X aria-hidden="true" size={13} />
-            </Button>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="new-sks-name">Nama SKS (Min. 3 Karakter)</Label>
-              <Input
-                id="new-sks-name"
-                type="text"
-                placeholder="Contoh: SKS Jurumiyah 2026"
-                className="bg-background"
-                disabled={isMutating}
-                {...createForm.register('name')}
-              />
-              {createForm.formState.errors.name?.message && (
-                <p className="text-xs font-medium text-destructive">
-                  {createForm.formState.errors.name.message}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="new-sks-grade">Nilai Kelulusan (0–100)</Label>
-              <Input
-                id="new-sks-grade"
-                type="number"
-                min={0}
-                max={100}
-                step={1}
-                className="bg-background"
-                disabled={isMutating}
-                {...createForm.register('passingGrade')}
-              />
-              {createForm.formState.errors.passingGrade?.message && (
-                <p className="text-xs font-medium text-destructive">
-                  {createForm.formState.errors.passingGrade.message}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="new-sks-valid-from">Berlaku Mulai (WIB)</Label>
-              <Input
-                id="new-sks-valid-from"
-                type="date"
-                className="bg-background"
-                disabled={isMutating}
-                {...createForm.register('validFrom')}
-              />
-              {createForm.formState.errors.validFrom?.message && (
-                <p className="text-xs font-medium text-destructive">
-                  {createForm.formState.errors.validFrom.message}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="new-sks-valid-to">
-                Berlaku Sampai (WIB, Opsional)
-              </Label>
-              <Input
-                id="new-sks-valid-to"
-                type="date"
-                className="bg-background"
-                disabled={isMutating}
-                {...createForm.register('validTo')}
-              />
-              {createForm.formState.errors.validTo?.message && (
-                <p className="text-xs font-medium text-destructive">
-                  {createForm.formState.errors.validTo.message}
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => setShowCreateForm(false)}
-              disabled={isMutating}
-            >
-              Batal
-            </Button>
-            <Button type="submit" size="xs" disabled={isMutating}>
-              {isMutating ? (
-                <>
-                  <Loader2
-                    aria-hidden="true"
-                    size={12}
-                    className="animate-spin"
-                  />
-                  Menyimpan…
-                </>
-              ) : (
-                'Simpan SKS'
-              )}
-            </Button>
-          </div>
-        </form>
+      {canEdit && (
+        <>
+          <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Buat SKS Baru</DialogTitle>
+                <DialogDescription>
+                  Tambahkan standar SKS baru untuk fan {trackName}.
+                </DialogDescription>
+              </DialogHeader>
+              {showCreateDialog ? (
+                <CreateSksBody
+                  trackId={trackId}
+                  trackName={trackName}
+                  onClose={() => setShowCreateDialog(false)}
+                  onChanged={onChanged}
+                  onUnauthenticated={onUnauthenticated}
+                />
+              ) : null}
+            </DialogContent>
+          </Dialog>
+
+          <Dialog
+            open={versionSourceSks !== null}
+            onOpenChange={(open) => {
+              if (!open) setVersionSourceSks(null)
+            }}
+          >
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Buat Versi Baru SKS</DialogTitle>
+                <DialogDescription>
+                  Periode versi sebelumnya ({versionSourceSks?.name}) akan
+                  ditutup otomatis sehari sebelum tanggal mulai berlaku yang
+                  baru.
+                </DialogDescription>
+              </DialogHeader>
+              {versionSourceSks ? (
+                <CreateSksVersionBody
+                  sourceSks={versionSourceSks}
+                  onClose={() => setVersionSourceSks(null)}
+                  onChanged={onChanged}
+                  onUnauthenticated={onUnauthenticated}
+                />
+              ) : null}
+            </DialogContent>
+          </Dialog>
+
+          <ConfirmDialog
+            open={archiveTargetSks !== null}
+            onOpenChange={(open) => {
+              if (!open) setArchiveTargetSks(null)
+            }}
+            title="Konfirmasi Arsip SKS"
+            description={
+              <>
+                Arsipkan versi SKS <strong>{archiveTargetSks?.name}</strong>?
+                Data historis dan nilai ujian santri sebelumnya tetap
+                dipertahankan.
+              </>
+            }
+            confirmLabel="Ya, Arsipkan SKS"
+            variant="destructive"
+            isPending={isArchiving}
+            onConfirm={handleConfirmArchive}
+          />
+        </>
       )}
 
-      {versionSourceSks && canEdit && (
-        <form
-          onSubmit={(e) =>
-            void versionForm.handleSubmit(handleCreateVersion)(e)
-          }
-          noValidate
-          className="space-y-3 rounded-xl border border-primary/40 bg-primary/5 p-4"
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <h5 className="text-xs font-semibold text-foreground">
-                Buat Versi Baru dari: {versionSourceSks.name}
-              </h5>
-              <p className="text-[11px] text-muted-foreground">
-                Periode versi sebelumnya akan ditutup otomatis; tanggal berakhir
-                diwarisi ke versi baru.
-              </p>
-            </div>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Tutup form versi baru SKS"
-              onClick={() => setVersionSourceSks(null)}
-              disabled={isMutating}
-            >
-              <X aria-hidden="true" size={13} />
-            </Button>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="ver-sks-name">Nama Versi Baru</Label>
-              <Input
-                id="ver-sks-name"
-                type="text"
-                className="bg-background"
-                disabled={isMutating}
-                {...versionForm.register('name')}
-              />
-              {versionForm.formState.errors.name?.message && (
-                <p className="text-xs font-medium text-destructive">
-                  {versionForm.formState.errors.name.message}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ver-sks-grade">Nilai Kelulusan (0–100)</Label>
-              <Input
-                id="ver-sks-grade"
-                type="number"
-                min={0}
-                max={100}
-                step={1}
-                className="bg-background"
-                disabled={isMutating}
-                {...versionForm.register('passingGrade')}
-              />
-              {versionForm.formState.errors.passingGrade?.message && (
-                <p className="text-xs font-medium text-destructive">
-                  {versionForm.formState.errors.passingGrade.message}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="ver-sks-valid-from">Mulai Berlaku (WIB)</Label>
-              <Input
-                id="ver-sks-valid-from"
-                type="date"
-                className="bg-background"
-                disabled={isMutating}
-                {...versionForm.register('validFrom')}
-              />
-              {versionForm.formState.errors.validFrom?.message && (
-                <p className="text-xs font-medium text-destructive">
-                  {versionForm.formState.errors.validFrom.message}
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => setVersionSourceSks(null)}
-              disabled={isMutating}
-            >
-              Batal
-            </Button>
-            <Button type="submit" size="xs" disabled={isMutating}>
-              {isMutating ? (
-                <>
-                  <Loader2
-                    aria-hidden="true"
-                    size={12}
-                    className="animate-spin"
-                  />
-                  Membuat Versi…
-                </>
-              ) : (
-                <>
-                  <GitBranchPlus aria-hidden="true" size={12} />
-                  Simpan Versi Baru
-                </>
-              )}
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {sksList.length === 0 ? (
+      {visibleSks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center text-xs text-muted-foreground">
-          Belum ada SKS pada fan ini.
+          {statusFilter === 'active'
+            ? 'Tidak ada SKS berstatus Aktif pada fan ini.'
+            : 'Belum ada SKS pada fan ini.'}
         </div>
       ) : (
         <ul className="space-y-3">
-          {sksList.map((sks) => {
+          {visibleSks.map((sks) => {
             const validFrom = formatAcademicTime(sks.validFrom, sks.timeBasis)
             const validTo = sks.validTo
               ? formatAcademicTime(sks.validTo, sks.timeBasis)
@@ -647,11 +783,6 @@ export function TrackSksSection({
                           {validTo ? validTo.text : 'Berlaku terus'}
                         </span>
                       </span>
-                      {sks.sksKey && (
-                        <span className="font-mono text-[11px]">
-                          Kunci: {sks.sksKey}
-                        </span>
-                      )}
                     </div>
 
                     {deletedInfo && (
@@ -676,67 +807,34 @@ export function TrackSksSection({
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
-                        size="xs"
+                        size="sm"
                         variant="outline"
-                        disabled={isMutating}
-                        onClick={() => openVersionForm(sks)}
+                        disabled={isArchiving}
+                        onClick={() => {
+                          setFeedback(null)
+                          setVersionSourceSks(sks)
+                        }}
                       >
-                        <GitBranchPlus aria-hidden="true" size={12} />
+                        <GitBranchPlus aria-hidden="true" size={13} />
                         Versi Baru
                       </Button>
                       <Button
                         type="button"
-                        size="xs"
+                        size="sm"
                         variant="outline"
                         className="text-destructive hover:text-destructive"
-                        disabled={isMutating}
+                        disabled={isArchiving}
                         onClick={() => {
                           setFeedback(null)
-                          setConfirmArchiveId(sks.id)
+                          setArchiveTargetSks(sks)
                         }}
                       >
-                        <Archive aria-hidden="true" size={12} />
+                        <Archive aria-hidden="true" size={13} />
                         Arsipkan
                       </Button>
                     </div>
                   )}
                 </div>
-
-                {confirmArchiveId === sks.id && (
-                  <Alert className="border-amber-500/50 bg-amber-500/10">
-                    <AlertTriangle
-                      aria-hidden="true"
-                      className="text-amber-600"
-                    />
-                    <AlertTitle>Konfirmasi Arsip SKS</AlertTitle>
-                    <AlertDescription className="space-y-2.5">
-                      <p>
-                        Arsipkan versi SKS <strong>{sks.name}</strong>? Data
-                        historis tetap dipertahankan dan dicatat ke audit.
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="destructive"
-                          disabled={isMutating}
-                          onClick={() => void handleArchive(sks.id)}
-                        >
-                          {isMutating ? 'Mengarsipkan…' : 'Ya, Arsipkan SKS'}
-                        </Button>
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          disabled={isMutating}
-                          onClick={() => setConfirmArchiveId(null)}
-                        >
-                          Batal
-                        </Button>
-                      </div>
-                    </AlertDescription>
-                  </Alert>
-                )}
               </li>
             )
           })}

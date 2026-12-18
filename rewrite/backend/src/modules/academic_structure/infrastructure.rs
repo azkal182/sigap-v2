@@ -1,4 +1,7 @@
-use super::application::{Repository, ValidatedQuery};
+use super::application::{
+    CreateDormitoryOutcome, DormitoryMutationOutcome, Repository, ValidatedDormitoryQuery,
+    ValidatedQuery,
+};
 use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -547,6 +550,86 @@ impl Repository for PgRepository {
         tx.commit().await.map_err(|_| ())?;
         Ok(value)
     }
+    async fn available_tracks(
+        &self,
+        actor: Uuid,
+        request: Uuid,
+        dormitory: Uuid,
+    ) -> Result<Option<Vec<Value>>, ()> {
+        let mut tx = self.pool.begin().await.map_err(|_| ())?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| ())?;
+        let allowed: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM identity_users u JOIN academic_dormitories d ON d.id=$2 WHERE u.id=$1 AND u.enabled AND d.id IN (SELECT dormitory_id FROM access_manageable_dormitories(u.id)) AND EXISTS(SELECT 1 FROM access_effective_permissions(u.id) p JOIN access_permissions a ON a.id=p.permission_id WHERE a.resource='dormitory' AND a.action='edit'))",
+        )
+        .bind(actor)
+        .bind(dormitory)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|_| ())?;
+        if !allowed {
+            sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,'track.available_list','denied')")
+                .bind(Uuid::new_v4())
+                .bind(actor)
+                .bind(request)
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| ())?;
+            tx.commit().await.map_err(|_| ())?;
+            return Ok(None);
+        }
+        let tracks: Vec<Value> = sqlx::query_scalar(
+            r#"SELECT json_build_object(
+                'id', t.id,
+                'name', t.name,
+                'targetDays', t.target_days,
+                'level', t.level,
+                'attachedDormitoryNames', COALESCE(
+                    (SELECT json_agg(d.name ORDER BY COALESCE(d.level, 999999) ASC, d.name ASC, d.id ASC)
+                     FROM academic_dormitory_tracks dt
+                     JOIN academic_dormitories d ON d.id = dt.dormitory_id
+                     WHERE dt.track_id = t.id),
+                    '[]'::json
+                )
+            )
+            FROM academic_tracks t
+            JOIN identity_users u ON u.id = $1
+            WHERE NOT EXISTS (
+                SELECT 1 FROM academic_dormitory_tracks dt
+                WHERE dt.dormitory_id = $2 AND dt.track_id = t.id
+            )
+            AND (
+                EXISTS (SELECT 1 FROM academic_dormitory_tracks WHERE track_id = t.id)
+                OR EXISTS (SELECT 1 FROM academic_classes WHERE track_id = t.id)
+                OR (u.all_dormitories AND (SELECT count(*) FROM access_user_groups g WHERE g.user_id = u.id) = 2)
+            )
+            AND NOT EXISTS (
+                (SELECT dormitory_id FROM academic_dormitory_tracks WHERE track_id = t.id
+                 UNION
+                 SELECT dormitory_id FROM academic_classes WHERE track_id = t.id)
+                EXCEPT
+                (SELECT dormitory_id FROM access_manageable_dormitories(u.id))
+            )
+            ORDER BY COALESCE(t.level, 999999) ASC, t.name ASC, t.id ASC"#,
+        )
+        .bind(actor)
+        .bind(dormitory)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|_| ())?;
+        sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'track.available_list','success',$4)")
+            .bind(Uuid::new_v4())
+            .bind(actor)
+            .bind(request)
+            .bind(dormitory)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| ())?;
+        tx.commit().await.map_err(|_| ())?;
+        Ok(Some(tracks))
+    }
     async fn transfer_students(
         &self,
         c: super::application::TransferStudents<'_>,
@@ -627,7 +710,7 @@ impl Repository for PgRepository {
     async fn update_dormitory(
         &self,
         c: super::application::UpdateDormitory<'_>,
-    ) -> Result<bool, ()> {
+    ) -> Result<DormitoryMutationOutcome, ()> {
         let mut tx = self.pool.begin().await.map_err(|_| ())?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('sigap-access-admin-v1',0))")
             .execute(&mut *tx)
@@ -642,18 +725,55 @@ impl Repository for PgRepository {
         .await
         .map_err(|_| ())?;
         let allowed:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM identity_users u JOIN academic_dormitories d ON d.id=$4 WHERE u.id=$1 AND u.enabled AND d.id IN (SELECT dormitory_id FROM access_manageable_dormitories(u.id)) AND EXISTS(SELECT 1 FROM identity_sessions s WHERE s.user_id=u.id AND s.token_hash=$2 AND s.csrf_hash=$3 AND s.revoked_at IS NULL AND s.expires_at>now()) AND EXISTS(SELECT 1 FROM access_effective_permissions(u.id) p JOIN access_permissions a ON a.id=p.permission_id WHERE a.resource='dormitory' AND a.action='edit'))").bind(c.actor).bind(c.session_hash).bind(c.csrf_hash).bind(c.id).fetch_one(&mut *tx).await.map_err(|_|())?;
-        if allowed {
-            sqlx::query("UPDATE academic_dormitories SET name=$2,level=$3 WHERE id=$1")
-                .bind(c.id)
-                .bind(c.name.trim())
-                .bind(c.level)
+        if !allowed {
+            sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'dormitory.update','denied',NULL)")
+                .bind(Uuid::new_v4())
+                .bind(c.actor)
+                .bind(c.request)
                 .execute(&mut *tx)
                 .await
                 .map_err(|_| ())?;
+            tx.commit().await.map_err(|_| ())?;
+            return Ok(DormitoryMutationOutcome::Forbidden);
         }
-        sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'dormitory.update',$4,$5)").bind(Uuid::new_v4()).bind(c.actor).bind(c.request).bind(if allowed{"success"}else{"denied"}).bind(if allowed{Some(c.id)}else{None}).execute(&mut *tx).await.map_err(|_|())?;
+        let trimmed_name = c.name.trim();
+        let duplicate: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM academic_dormitories d JOIN academic_dormitories cur ON cur.id=$1 WHERE d.id<>$1 AND d.group_scope=cur.group_scope AND lower(btrim(d.name))=lower(btrim($2)))",
+        )
+        .bind(c.id)
+        .bind(trimmed_name)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|_| ())?;
+        if duplicate {
+            sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'dormitory.update','denied',$4)")
+                .bind(Uuid::new_v4())
+                .bind(c.actor)
+                .bind(c.request)
+                .bind(c.id)
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| ())?;
+            tx.commit().await.map_err(|_| ())?;
+            return Ok(DormitoryMutationOutcome::Conflict);
+        }
+        sqlx::query("UPDATE academic_dormitories SET name=$2,level=$3 WHERE id=$1")
+            .bind(c.id)
+            .bind(trimmed_name)
+            .bind(c.level)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| ())?;
+        sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'dormitory.update','success',$4)")
+            .bind(Uuid::new_v4())
+            .bind(c.actor)
+            .bind(c.request)
+            .bind(c.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| ())?;
         tx.commit().await.map_err(|_| ())?;
-        Ok(allowed)
+        Ok(DormitoryMutationOutcome::Updated)
     }
     async fn dormitory_detail(
         &self,
@@ -670,7 +790,7 @@ impl Repository for PgRepository {
     async fn create_dormitory(
         &self,
         c: super::application::CreateDormitory<'_>,
-    ) -> Result<Option<Uuid>, ()> {
+    ) -> Result<CreateDormitoryOutcome, ()> {
         let mut tx = self.pool.begin().await.map_err(|_| ())?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('sigap-access-admin-v1',0))")
             .execute(&mut *tx)
@@ -688,14 +808,34 @@ impl Repository for PgRepository {
         if !allowed {
             sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,'dormitory.create','denied')").bind(Uuid::new_v4()).bind(c.actor).bind(c.request).execute(&mut *tx).await.map_err(|_|())?;
             tx.commit().await.map_err(|_| ())?;
-            return Ok(None);
+            return Ok(CreateDormitoryOutcome::Forbidden);
+        }
+        let trimmed_name = c.name.trim();
+        let duplicate: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM academic_dormitories WHERE group_scope=$1 AND lower(btrim(name))=lower(btrim($2)))",
+        )
+        .bind(c.group)
+        .bind(trimmed_name)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|_| ())?;
+        if duplicate {
+            sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,'dormitory.create','denied')")
+                .bind(Uuid::new_v4())
+                .bind(c.actor)
+                .bind(c.request)
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| ())?;
+            tx.commit().await.map_err(|_| ())?;
+            return Ok(CreateDormitoryOutcome::Conflict);
         }
         let id = Uuid::new_v4();
         sqlx::query(
             "INSERT INTO academic_dormitories(id,name,group_scope,level) VALUES($1,$2,$3,$4)",
         )
         .bind(id)
-        .bind(c.name.trim())
+        .bind(trimmed_name)
         .bind(c.group)
         .bind(c.level)
         .execute(&mut *tx)
@@ -703,7 +843,7 @@ impl Repository for PgRepository {
         .map_err(|_| ())?;
         sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome,target_id) VALUES($1,$2,$3,'dormitory.create','success',$4)").bind(Uuid::new_v4()).bind(c.actor).bind(c.request).bind(id).execute(&mut *tx).await.map_err(|_|())?;
         tx.commit().await.map_err(|_| ())?;
-        Ok(Some(id))
+        Ok(CreateDormitoryOutcome::Created(id))
     }
     async fn audit_unauthenticated(&self, request: Uuid) -> Result<(), ()> {
         sqlx::query("INSERT INTO academic_structure_audit_events(id,request_id,action,outcome) VALUES($1,$2,'dormitory.list','denied')").bind(Uuid::new_v4()).bind(request).execute(&self.pool).await.map(|_|()).map_err(|_|())
@@ -712,7 +852,7 @@ impl Repository for PgRepository {
         &self,
         actor: Uuid,
         request: Uuid,
-        q: &ValidatedQuery,
+        q: &ValidatedDormitoryQuery,
     ) -> Result<Option<(Vec<Value>, i64)>, ()> {
         let mut tx = self.pool.begin().await.map_err(|_| ())?;
         sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
@@ -725,8 +865,26 @@ impl Repository for PgRepository {
             tx.commit().await.map_err(|_| ())?;
             return Ok(None);
         }
-        let total:i64=sqlx::query_scalar("SELECT count(*) FROM academic_dormitories d WHERE d.id IN (SELECT dormitory_id FROM access_manageable_dormitories($1)) AND ($2='' OR position(lower($2) IN lower(d.name))>0)").bind(actor).bind(&q.search).fetch_one(&mut *tx).await.map_err(|_|())?;
-        let items:Vec<Value>=sqlx::query_scalar("SELECT json_build_object('id',d.id,'name',d.name,'groupScope',d.group_scope,'level',d.level) FROM academic_dormitories d WHERE d.id IN (SELECT dormitory_id FROM access_manageable_dormitories($1)) AND ($2='' OR position(lower($2) IN lower(d.name))>0) ORDER BY d.name,d.id LIMIT $3 OFFSET $4").bind(actor).bind(&q.search).bind(q.limit).bind(q.offset).fetch_all(&mut *tx).await.map_err(|_|())?;
+        let total: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM academic_dormitories d WHERE d.id IN (SELECT dormitory_id FROM access_manageable_dormitories($1)) AND ($2='' OR position(lower($2) IN lower(d.name))>0) AND ($3::text IS NULL OR d.group_scope=$3)",
+        )
+        .bind(actor)
+        .bind(&q.search)
+        .bind(q.group_scope.as_deref())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|_| ())?;
+        let items: Vec<Value> = sqlx::query_scalar(
+            "SELECT json_build_object('id',d.id,'name',d.name,'groupScope',d.group_scope,'level',d.level,'trackCount',(SELECT count(*) FROM academic_dormitory_tracks dt WHERE dt.dormitory_id=d.id),'activeClassCount',(SELECT count(*) FROM academic_classes c WHERE c.dormitory_id=d.id AND c.active IS TRUE),'activeStudentCount',(SELECT count(*) FROM academic_students s WHERE s.dormitory_id=d.id AND s.status='ACTIVE' AND NOT EXISTS(SELECT 1 FROM academic_migration_excluded_students x WHERE x.student_id=s.id))) FROM academic_dormitories d WHERE d.id IN (SELECT dormitory_id FROM access_manageable_dormitories($1)) AND ($2='' OR position(lower($2) IN lower(d.name))>0) AND ($3::text IS NULL OR d.group_scope=$3) ORDER BY COALESCE(d.level, 999999) ASC, d.name ASC, d.id ASC LIMIT $4 OFFSET $5",
+        )
+        .bind(actor)
+        .bind(&q.search)
+        .bind(q.group_scope.as_deref())
+        .bind(q.limit)
+        .bind(q.offset)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|_| ())?;
         sqlx::query("INSERT INTO academic_structure_audit_events(id,actor_id,request_id,action,outcome) VALUES($1,$2,$3,'dormitory.list','success')").bind(Uuid::new_v4()).bind(actor).bind(request).execute(&mut *tx).await.map_err(|_|())?;
         tx.commit().await.map_err(|_| ())?;
         Ok(Some((items, total)))

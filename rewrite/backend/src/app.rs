@@ -395,6 +395,10 @@ pub fn router(state: AppState) -> Router {
             get(crate::modules::academic_structure::transport::dormitory_structure),
         )
         .route(
+            "/api/v1/dormitories/{id}/available-tracks",
+            get(crate::modules::academic_structure::transport::available_tracks),
+        )
+        .route(
             "/api/v1/tracks/{id}",
             axum::routing::patch(crate::modules::academic_structure::transport::update_track),
         )

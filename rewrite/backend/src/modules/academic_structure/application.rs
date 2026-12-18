@@ -3,6 +3,45 @@ use serde_json::Value;
 use uuid::Uuid;
 
 #[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DormitoryListQuery {
+    pub page: Option<i64>,
+    pub limit: Option<i64>,
+    pub search: Option<String>,
+    pub group_scope: Option<String>,
+}
+pub struct ValidatedDormitoryQuery {
+    pub page: i64,
+    pub limit: i64,
+    pub offset: i64,
+    pub search: String,
+    pub group_scope: Option<String>,
+}
+impl DormitoryListQuery {
+    pub fn validate(self) -> Option<ValidatedDormitoryQuery> {
+        let page = self.page.unwrap_or(1);
+        let limit = self.limit.unwrap_or(25);
+        let search = self.search.unwrap_or_default();
+        if page < 1 || !(1..=100).contains(&limit) || search.len() > 100 {
+            return None;
+        }
+        let group_scope = match self.group_scope.as_deref() {
+            None => None,
+            Some("PUTRA") => Some("PUTRA".to_owned()),
+            Some("PUTRI") => Some("PUTRI".to_owned()),
+            Some(_) => return None,
+        };
+        Some(ValidatedDormitoryQuery {
+            page,
+            limit,
+            offset: (page - 1).checked_mul(limit)?,
+            search,
+            group_scope,
+        })
+    }
+}
+
+#[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ListQuery {
     pub page: Option<i64>,
@@ -53,20 +92,29 @@ pub trait Repository {
         request: Uuid,
         id: Uuid,
     ) -> Result<Option<Value>, ()>;
+    async fn available_tracks(
+        &self,
+        actor: Uuid,
+        request: Uuid,
+        dormitory: Uuid,
+    ) -> Result<Option<Vec<Value>>, ()>;
     async fn transfer_students(&self, c: TransferStudents<'_>) -> Result<TransferOutcome, ()>;
-    async fn update_dormitory(&self, c: UpdateDormitory<'_>) -> Result<bool, ()>;
+    async fn update_dormitory(
+        &self,
+        c: UpdateDormitory<'_>,
+    ) -> Result<DormitoryMutationOutcome, ()>;
     async fn dormitory_detail(
         &self,
         actor: Uuid,
         request: Uuid,
         id: Uuid,
     ) -> Result<Option<Value>, ()>;
-    async fn create_dormitory(&self, c: CreateDormitory<'_>) -> Result<Option<Uuid>, ()>;
+    async fn create_dormitory(&self, c: CreateDormitory<'_>) -> Result<CreateDormitoryOutcome, ()>;
     async fn list_dormitories(
         &self,
         actor: Uuid,
         request: Uuid,
-        q: &ValidatedQuery,
+        q: &ValidatedDormitoryQuery,
     ) -> Result<Option<(Vec<Value>, i64)>, ()>;
     async fn audit_unauthenticated(&self, request: Uuid) -> Result<(), ()>;
 }
@@ -80,7 +128,7 @@ pub async fn list(
     repo: &impl Repository,
     actor: Option<Uuid>,
     request: Uuid,
-    q: &ValidatedQuery,
+    q: &ValidatedDormitoryQuery,
 ) -> Result<(Vec<Value>, i64), Failure> {
     let Some(actor) = actor else {
         repo.audit_unauthenticated(request)
@@ -103,19 +151,48 @@ pub struct CreateDormitory<'a> {
     pub group: &'a str,
     pub level: i32,
 }
+pub enum CreateDormitoryOutcome {
+    Created(Uuid),
+    Forbidden,
+    Conflict,
+}
+pub enum DormitoryMutationOutcome {
+    Updated,
+    Forbidden,
+    Conflict,
+}
+pub enum DormitoryWriteFailure {
+    Invalid,
+    Forbidden,
+    Conflict,
+    Unavailable,
+}
 pub enum CreateFailure {
     Invalid,
     Forbidden,
     Unavailable,
 }
-pub async fn create(repo: &impl Repository, c: CreateDormitory<'_>) -> Result<Uuid, CreateFailure> {
-    if c.name.trim().is_empty() || c.name.len() > 255 || !matches!(c.group, "PUTRA" | "PUTRI") {
-        return Err(CreateFailure::Invalid);
+pub async fn create(
+    repo: &impl Repository,
+    c: CreateDormitory<'_>,
+) -> Result<Uuid, DormitoryWriteFailure> {
+    let trimmed = c.name.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 255
+        || !matches!(c.group, "PUTRA" | "PUTRI")
+        || c.level < 1
+    {
+        return Err(DormitoryWriteFailure::Invalid);
     }
-    repo.create_dormitory(c)
+    match repo
+        .create_dormitory(c)
         .await
-        .map_err(|_| CreateFailure::Unavailable)?
-        .ok_or(CreateFailure::Forbidden)
+        .map_err(|_| DormitoryWriteFailure::Unavailable)?
+    {
+        CreateDormitoryOutcome::Created(id) => Ok(id),
+        CreateDormitoryOutcome::Forbidden => Err(DormitoryWriteFailure::Forbidden),
+        CreateDormitoryOutcome::Conflict => Err(DormitoryWriteFailure::Conflict),
+    }
 }
 
 /// Missing and out-of-scope objects are indistinguishable.
@@ -140,18 +217,22 @@ pub struct UpdateDormitory<'a> {
     pub name: &'a str,
     pub level: i32,
 }
-pub async fn update(repo: &impl Repository, c: UpdateDormitory<'_>) -> Result<(), CreateFailure> {
-    if c.name.trim().is_empty() || c.name.len() > 255 {
-        return Err(CreateFailure::Invalid);
+pub async fn update(
+    repo: &impl Repository,
+    c: UpdateDormitory<'_>,
+) -> Result<(), DormitoryWriteFailure> {
+    let trimmed = c.name.trim();
+    if trimmed.is_empty() || trimmed.len() > 255 || c.level < 1 {
+        return Err(DormitoryWriteFailure::Invalid);
     }
-    if repo
+    match repo
         .update_dormitory(c)
         .await
-        .map_err(|_| CreateFailure::Unavailable)?
+        .map_err(|_| DormitoryWriteFailure::Unavailable)?
     {
-        Ok(())
-    } else {
-        Err(CreateFailure::Forbidden)
+        DormitoryMutationOutcome::Updated => Ok(()),
+        DormitoryMutationOutcome::Forbidden => Err(DormitoryWriteFailure::Forbidden),
+        DormitoryMutationOutcome::Conflict => Err(DormitoryWriteFailure::Conflict),
     }
 }
 
@@ -225,6 +306,18 @@ pub async fn structure(
     id: Uuid,
 ) -> Result<Value, Failure> {
     repo.dormitory_structure(actor, request, id)
+        .await
+        .map_err(|_| Failure::Unavailable)?
+        .ok_or(Failure::NotFound)
+}
+
+pub async fn available_tracks(
+    repo: &impl Repository,
+    actor: Uuid,
+    request: Uuid,
+    dormitory: Uuid,
+) -> Result<Vec<Value>, Failure> {
+    repo.available_tracks(actor, request, dormitory)
         .await
         .map_err(|_| Failure::Unavailable)?
         .ok_or(Failure::NotFound)
@@ -533,5 +626,41 @@ pub async fn move_dormitory(
                 .map_err(|_| TransferFailure::Unavailable)?;
             Err(TransferFailure::Conflict)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dormitory_list_query_validates_group_scope() {
+        let valid = DormitoryListQuery {
+            page: Some(2),
+            limit: Some(10),
+            search: Some("mawa".to_owned()),
+            group_scope: Some("PUTRA".to_owned()),
+        }
+        .validate()
+        .expect("PUTRA should validate");
+        assert_eq!(valid.offset, 10);
+        assert_eq!(valid.group_scope.as_deref(), Some("PUTRA"));
+
+        assert!(
+            DormitoryListQuery {
+                group_scope: Some("UNKNOWN".to_owned()),
+                ..Default::default()
+            }
+            .validate()
+            .is_none()
+        );
+        assert!(
+            DormitoryListQuery {
+                group_scope: Some(String::new()),
+                ..Default::default()
+            }
+            .validate()
+            .is_none()
+        );
     }
 }

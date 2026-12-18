@@ -15,6 +15,7 @@ paths:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
         - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: groupScope, in: query, schema: { type: string, enum: [PUTRA, PUTRI] } }
       responses:
         '200':
           description: Daftar anomali jadwal.
@@ -352,6 +353,7 @@ paths:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
         - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: groupScope, in: query, schema: { type: string, enum: [PUTRA, PUTRI] } }
       responses:
         '200':
           description: Daftar slot.
@@ -400,6 +402,7 @@ paths:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
         - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: groupScope, in: query, schema: { type: string, enum: [PUTRA, PUTRI] } }
         - { name: dormitoryId, in: query, schema: { type: string, format: uuid } }
         - { name: teacherId, in: query, schema: { type: string, format: uuid } }
         - { name: classId, in: query, schema: { type: string, format: uuid } }
@@ -483,6 +486,7 @@ paths:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
         - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: groupScope, in: query, schema: { type: string, enum: [PUTRA, PUTRI] } }
         - { name: dormitoryId, in: query, schema: { type: string, format: uuid } }
         - { name: active, in: query, schema: { type: boolean } }
       responses:
@@ -532,6 +536,7 @@ paths:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
         - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: groupScope, in: query, schema: { type: string, enum: [PUTRA, PUTRI] } }
       responses:
         '200':
           description: Daftar asrama.
@@ -559,7 +564,7 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 255 }
                 groupScope: { type: string, enum: [PUTRA, PUTRI] }
-                level: { type: integer, minimum: -2147483648, maximum: 2147483647 }
+                level: { type: integer, minimum: 1, maximum: 2147483647 }
       responses:
         '201':
           description: Asrama dibuat.
@@ -570,6 +575,7 @@ paths:
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/dormitories/{id}:
     get:
@@ -605,7 +611,7 @@ paths:
               required: [name, level]
               properties:
                 name: { type: string, minLength: 1, maxLength: 255 }
-                level: { type: integer, minimum: -2147483648, maximum: 2147483647 }
+                level: { type: integer, minimum: 1, maximum: 2147483647 }
       responses:
         '200':
           description: Asrama diperbarui.
@@ -615,6 +621,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/enrollments/transfer:
     post:
@@ -690,6 +697,22 @@ paths:
           description: Struktur asrama.
           headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
           content: { application/json: { schema: { $ref: '#/components/schemas/AcademicStructureResponse' } } }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/dormitories/{id}/available-tracks:
+    get:
+      operationId: getAvailableDormitoryTracks
+      description: Daftar fan yang dapat dihubungkan ke asrama ini dalam cakupan dan izin dormitory:edit pengguna.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Daftar fan tersedia untuk dihubungkan ke asrama.
+          headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/AvailableTracksResponse' } } }
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1047,6 +1070,7 @@ paths:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
         - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: groupScope, in: query, schema: { type: string, enum: [PUTRA, PUTRI] } }
       responses:
         '200':
           description: SKS yang memerlukan rekonsiliasi.
@@ -3399,6 +3423,25 @@ components:
                 limit: { type: integer, minimum: 1, maximum: 100 }
                 total: { type: integer, minimum: 0 }
                 totalPages: { type: integer, minimum: 0 }
+    AvailableTracksResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AvailableTrackItem' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    AvailableTrackItem:
+      type: object
+      required: [id, name, targetDays, level, attachedDormitoryNames]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        targetDays: { type: [integer, 'null'] }
+        level: { type: [integer, 'null'] }
+        attachedDormitoryNames:
+          type: array
+          items: { type: string }
     AcademicStructureResponse:
       type: object
       required: [data, meta]
@@ -3668,12 +3711,15 @@ components:
           type: array
           items:
             type: object
-            required: [id, name, groupScope, level]
+            required: [id, name, groupScope, level, trackCount, activeClassCount, activeStudentCount]
             properties:
               id: { type: string, format: uuid }
               name: { type: string }
               groupScope: { type: string, enum: [PUTRA, PUTRI] }
               level: { type: [integer, 'null'] }
+              trackCount: { type: integer, minimum: 0 }
+              activeClassCount: { type: integer, minimum: 0 }
+              activeStudentCount: { type: integer, minimum: 0 }
         meta:
           type: object
           required: [requestId, pagination]

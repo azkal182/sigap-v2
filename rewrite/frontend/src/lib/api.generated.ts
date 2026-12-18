@@ -286,6 +286,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dormitories/{id}/available-tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Daftar fan yang dapat dihubungkan ke asrama ini dalam cakupan dan izin dormitory:edit pengguna. */
+        get: operations["getAvailableDormitoryTracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tracks/{id}": {
         parameters: {
             query?: never;
@@ -2274,6 +2291,18 @@ export interface components {
                 };
             };
         };
+        AvailableTracksResponse: {
+            data: components["schemas"]["AvailableTrackItem"][];
+            meta: components["schemas"]["Meta"];
+        };
+        AvailableTrackItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            targetDays: number | null;
+            level: number | null;
+            attachedDormitoryNames: string[];
+        };
         AcademicStructureResponse: {
             data: {
                 /** Format: uuid */
@@ -2504,6 +2533,9 @@ export interface components {
                 /** @enum {string} */
                 groupScope: "PUTRA" | "PUTRI";
                 level: number | null;
+                trackCount: number;
+                activeClassCount: number;
+                activeStudentCount: number;
             }[];
             meta: {
                 /** Format: uuid */
@@ -3909,6 +3941,7 @@ export interface operations {
                 page?: number;
                 limit?: number;
                 search?: string;
+                groupScope?: "PUTRA" | "PUTRI";
             };
             header?: never;
             path?: never;
@@ -4376,6 +4409,7 @@ export interface operations {
                 page?: number;
                 limit?: number;
                 search?: string;
+                groupScope?: "PUTRA" | "PUTRI";
             };
             header?: never;
             path?: never;
@@ -4445,6 +4479,7 @@ export interface operations {
                 page?: number;
                 limit?: number;
                 search?: string;
+                groupScope?: "PUTRA" | "PUTRI";
                 dormitoryId?: string;
                 teacherId?: string;
                 classId?: string;
@@ -4551,6 +4586,7 @@ export interface operations {
                 page?: number;
                 limit?: number;
                 search?: string;
+                groupScope?: "PUTRA" | "PUTRI";
                 dormitoryId?: string;
                 active?: boolean;
             };
@@ -4621,6 +4657,7 @@ export interface operations {
                 page?: number;
                 limit?: number;
                 search?: string;
+                groupScope?: "PUTRA" | "PUTRI";
             };
             header?: never;
             path?: never;
@@ -4681,6 +4718,7 @@ export interface operations {
             400: components["responses"]["InvalidRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
         };
     };
@@ -4747,6 +4785,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
         };
     };
@@ -4851,6 +4890,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AcademicStructureResponse"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAvailableDormitoryTracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar fan tersedia untuk dihubungkan ke asrama. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailableTracksResponse"];
                 };
             };
             400: components["responses"]["InvalidRequest"];
@@ -5333,6 +5399,7 @@ export interface operations {
                 page?: number;
                 limit?: number;
                 search?: string;
+                groupScope?: "PUTRA" | "PUTRI";
             };
             header?: never;
             path?: never;

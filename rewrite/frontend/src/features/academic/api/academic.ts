@@ -9,6 +9,8 @@ import type { components, operations } from '@/lib/api.generated'
 export type AcademicGroupScope =
   components['schemas']['DormitoryResponse']['data']['groupScope']
 export type DormitoryItem = components['schemas']['DormitoryResponse']['data']
+export type DormitoryListItem =
+  components['schemas']['DormitoryListResponse']['data'][number]
 export type DormitoryListQuery = NonNullable<
   operations['listDormitories']['parameters']['query']
 >
@@ -19,6 +21,7 @@ export type UpdateDormitoryRequest =
 
 export type AcademicStructure =
   components['schemas']['AcademicStructureResponse']['data']
+export type AvailableTrackItem = components['schemas']['AvailableTrackItem']
 export type AcademicStructureTrack =
   components['schemas']['AcademicStructureTrack']
 export type AcademicStructureClass = AcademicStructureTrack['classes'][number]
@@ -65,7 +68,7 @@ export type MoveStudentsDormitoryRequest =
   operations['moveStudentsDormitory']['requestBody']['content']['application/json']
 
 export interface PaginatedDormitories {
-  items: DormitoryItem[]
+  items: DormitoryListItem[]
   pagination: ApiPaginationMeta
   requestId: string
 }
@@ -100,6 +103,10 @@ function isNullableBoolean(value: unknown): value is boolean | null {
   return value === null || typeof value === 'boolean'
 }
 
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
 function parseDormitory(raw: unknown, requestId: string): DormitoryItem {
   if (
     !isObject(raw) ||
@@ -123,6 +130,32 @@ function parseDormitory(raw: unknown, requestId: string): DormitoryItem {
     name: raw.name,
     groupScope: raw.groupScope as AcademicGroupScope,
     level: raw.level,
+  }
+}
+
+function parseDormitoryListItem(
+  raw: unknown,
+  requestId: string,
+): DormitoryListItem {
+  const base = parseDormitory(raw, requestId)
+  if (
+    !isObject(raw) ||
+    !isNonNegativeInteger(raw.trackCount) ||
+    !isNonNegativeInteger(raw.activeClassCount) ||
+    !isNonNegativeInteger(raw.activeStudentCount)
+  ) {
+    throw new ApiClientError({
+      status: 200,
+      code: 'INVALID_RESPONSE',
+      message: 'Format ringkasan daftar asrama tidak valid.',
+      requestId,
+    })
+  }
+  return {
+    ...base,
+    trackCount: raw.trackCount,
+    activeClassCount: raw.activeClassCount,
+    activeStudentCount: raw.activeStudentCount,
   }
 }
 
@@ -337,6 +370,7 @@ function buildListQueryString(query: {
   page?: number
   limit?: number
   search?: string
+  groupScope?: AcademicGroupScope
 }): string {
   const params = new URLSearchParams()
   if (query.page !== undefined) {
@@ -348,6 +382,9 @@ function buildListQueryString(query: {
   const trimmed = query.search?.trim() ?? ''
   if (trimmed.length > 0) {
     params.set('search', trimmed)
+  }
+  if (query.groupScope !== undefined) {
+    params.set('groupScope', query.groupScope)
   }
   return params.toString()
 }
@@ -369,7 +406,7 @@ export async function fetchDormitoriesList(
   }
   return {
     items: envelope.data.map((item) =>
-      parseDormitory(item, envelope.meta.requestId),
+      parseDormitoryListItem(item, envelope.meta.requestId),
     ),
     pagination: envelope.meta.pagination,
     requestId: envelope.meta.requestId,
@@ -448,6 +485,61 @@ export async function fetchDormitoryStructure(
         parseStructureTrack(item, envelope.meta.requestId),
       ),
     },
+    meta: { requestId: envelope.meta.requestId },
+  }
+}
+
+function parseAvailableTrackItem(
+  raw: unknown,
+  requestId: string,
+): AvailableTrackItem {
+  if (
+    !isObject(raw) ||
+    typeof raw.id !== 'string' ||
+    !raw.id ||
+    typeof raw.name !== 'string' ||
+    !raw.name ||
+    !isNullableNumber(raw.targetDays) ||
+    !isNullableNumber(raw.level) ||
+    !Array.isArray(raw.attachedDormitoryNames) ||
+    !raw.attachedDormitoryNames.every((item) => typeof item === 'string')
+  ) {
+    throw new ApiClientError({
+      status: 200,
+      code: 'INVALID_RESPONSE',
+      message: 'Format daftar fan tersedia tidak valid.',
+      requestId,
+    })
+  }
+  return {
+    id: raw.id,
+    name: raw.name,
+    targetDays: raw.targetDays,
+    level: raw.level,
+    attachedDormitoryNames: raw.attachedDormitoryNames,
+  }
+}
+
+export async function fetchAvailableDormitoryTracks(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ApiSuccessEnvelope<AvailableTrackItem[]>> {
+  const envelope = await apiRequest<unknown>(
+    `/api/v1/dormitories/${encodeURIComponent(id)}/available-tracks`,
+    { signal },
+  )
+  if (!Array.isArray(envelope.data)) {
+    throw new ApiClientError({
+      status: 200,
+      code: 'INVALID_RESPONSE',
+      message: 'Format daftar fan tersedia tidak valid.',
+      requestId: envelope.meta.requestId,
+    })
+  }
+  return {
+    data: envelope.data.map((item) =>
+      parseAvailableTrackItem(item, envelope.meta.requestId),
+    ),
     meta: { requestId: envelope.meta.requestId },
   }
 }

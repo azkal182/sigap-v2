@@ -16,7 +16,7 @@ echo "=== [1/4] Rust fmt, clippy, and unit tests ==="
   cargo test --offline --locked
 )
 
-echo "=== [2/4] OpenAPI generated types & 138 route parity ==="
+echo "=== [2/4] OpenAPI generated types & 139 route parity ==="
 (
   cd "$root/rewrite/openapi"
   pnpm run check

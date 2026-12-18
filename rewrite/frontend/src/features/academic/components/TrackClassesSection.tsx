@@ -1,9 +1,25 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Check, Edit3, Loader2, Plus, UserCheck, X } from 'lucide-react'
+import {
+  AlertCircle,
+  Check,
+  Edit3,
+  Loader2,
+  Plus,
+  UserCheck,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -26,10 +42,6 @@ import {
   type CreateClassFormValues,
   type UpdateClassFormValues,
 } from '../schemas/academic-schemas'
-import {
-  AcademicFeedbackAlert,
-  type AcademicMutationFeedback,
-} from './AcademicFeedbackAlert'
 
 export interface TrackClassesSectionProps {
   dormitoryId: string
@@ -37,8 +49,46 @@ export interface TrackClassesSectionProps {
   trackName: string
   classes: AcademicStructureClass[]
   canEdit: boolean
-  onChanged: (feedback: AcademicMutationFeedback) => Promise<void>
+  onChanged: (toastMessage: string) => Promise<void>
   onUnauthenticated: () => void
+}
+
+type ClassStatusFilter = 'all' | 'active'
+
+interface ClassDialogError {
+  kind: 'warning' | 'error'
+  title: string
+  message: string
+  code?: string | null
+  requestId?: string | null
+}
+
+function ClassDialogErrorAlert({ error }: { error: ClassDialogError | null }) {
+  if (!error) return null
+  return (
+    <Alert
+      variant={error.kind === 'warning' ? 'default' : 'destructive'}
+      className={
+        error.kind === 'warning'
+          ? 'border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100'
+          : 'border-destructive/30 bg-destructive/5'
+      }
+    >
+      <AlertCircle aria-hidden="true" />
+      <AlertTitle>
+        {error.title}
+        {error.code ? ` (${error.code})` : ''}
+      </AlertTitle>
+      <AlertDescription>
+        <p>{error.message}</p>
+        {error.requestId && (
+          <p className="mt-1 font-mono text-xs opacity-90">
+            ID permintaan: {error.requestId}
+          </p>
+        )}
+      </AlertDescription>
+    </Alert>
+  )
 }
 
 function classStatusBadge(active: boolean | null) {
@@ -65,23 +115,23 @@ function classStatusBadge(active: boolean | null) {
   )
 }
 
-export function TrackClassesSection({
+function CreateClassBody({
   dormitoryId,
   trackId,
   trackName,
-  classes,
-  canEdit,
+  onClose,
   onChanged,
   onUnauthenticated,
-}: TrackClassesSectionProps) {
-  const [editingClassId, setEditingClassId] = useState<string | null>(null)
-  const [homeroomClassId, setHomeroomClassId] = useState<string | null>(null)
-  const [showAddForm, setShowAddForm] = useState(false)
+}: {
+  dormitoryId: string
+  trackId: string
+  trackName: string
+  onClose: () => void
+  onChanged: (toastMessage: string) => Promise<void>
+  onUnauthenticated: () => void
+}) {
   const [isMutating, setIsMutating] = useState(false)
-  const [feedback, setFeedback] = useState<AcademicMutationFeedback | null>(
-    null,
-  )
-
+  const [errorState, setErrorState] = useState<ClassDialogError | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
   const mountedRef = useRef(true)
 
@@ -93,43 +143,25 @@ export function TrackClassesSection({
     }
   }, [])
 
-  const createForm = useForm<CreateClassFormValues>({
+  const form = useForm<CreateClassFormValues>({
     resolver: zodResolver(createClassFormSchema),
     defaultValues: { name: '', teacherName: '' },
   })
 
-  const editForm = useForm<UpdateClassFormValues>({
-    resolver: zodResolver(updateClassFormSchema),
-    defaultValues: { name: '', teacherName: '', active: true },
-  })
-
-  const editActiveValue =
-    useWatch({ control: editForm.control, name: 'active' }) ?? true
-
-  const startEdit = (cls: AcademicStructureClass) => {
-    setFeedback(null)
-    setShowAddForm(false)
-    setEditingClassId(cls.id)
-    editForm.reset({
-      name: cls.name,
-      teacherName: cls.teacherName ?? '',
-      active: cls.active === true,
-    })
-  }
-
-  const handleCreate = async (values: CreateClassFormValues) => {
+  const submitForm = async (values: CreateClassFormValues) => {
     if (isMutating) return
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
     setIsMutating(true)
-    setFeedback(null)
+    setErrorState(null)
 
+    const trimmedName = values.name.trim()
     try {
-      const response = await createAcademicClass(
+      await createAcademicClass(
         dormitoryId,
         {
-          name: values.name.trim(),
+          name: trimmedName,
           trackId,
           teacherName:
             values.teacherName.trim().length > 0
@@ -139,14 +171,10 @@ export function TrackClassesSection({
         controller.signal,
       )
       if (!mountedRef.current || controllerRef.current !== controller) return
-      createForm.reset({ name: '', teacherName: '' })
-      setShowAddForm(false)
-      await onChanged({
-        kind: 'success',
-        title: 'Kelas Baru Berhasil Ditambahkan',
-        message: `Kelas "${values.name.trim()}" pada fan ${trackName} berhasil disimpan dengan status Aktif.`,
-        requestId: response.meta.requestId || null,
-      })
+      onClose()
+      await onChanged(
+        `Kelas "${trimmedName}" di fan ${trackName} berhasil ditambahkan (status Aktif).`,
+      )
     } catch (error) {
       if (
         controller.signal.aborted ||
@@ -157,10 +185,11 @@ export function TrackClassesSection({
       if (!mountedRef.current) return
       if (error instanceof ApiClientError) {
         if (error.status === 401) {
+          onClose()
           onUnauthenticated()
           return
         }
-        setFeedback({
+        setErrorState({
           kind: 'error',
           title: 'Gagal Menambahkan Kelas',
           message: error.message,
@@ -168,7 +197,7 @@ export function TrackClassesSection({
           requestId: error.requestId,
         })
       } else {
-        setFeedback({
+        setErrorState({
           kind: 'error',
           title: 'Gagal Menambahkan Kelas',
           message: 'Terjadi gangguan saat menyimpan kelas.',
@@ -181,19 +210,123 @@ export function TrackClassesSection({
     }
   }
 
-  const handleUpdate = async (values: UpdateClassFormValues) => {
-    if (isMutating || !editingClassId) return
+  return (
+    <form
+      onSubmit={(e) => {
+        void form.handleSubmit(submitForm)(e)
+      }}
+      noValidate
+      className="space-y-4"
+    >
+      <ClassDialogErrorAlert error={errorState} />
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="new-class-name">Nama Kelas</Label>
+        <Input
+          id="new-class-name"
+          placeholder="Contoh: Kelas 1B"
+          aria-invalid={Boolean(form.formState.errors.name)}
+          disabled={isMutating}
+          {...form.register('name')}
+        />
+        {form.formState.errors.name?.message && (
+          <p className="text-xs text-destructive">
+            {form.formState.errors.name.message}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="new-class-teacher">
+          Label Wali Kelas (Teks Arsip, Opsional)
+        </Label>
+        <Input
+          id="new-class-teacher"
+          placeholder="Contoh: Ustadz Ahmad"
+          aria-invalid={Boolean(form.formState.errors.teacherName)}
+          disabled={isMutating}
+          {...form.register('teacherName')}
+        />
+        <p className="text-xs text-muted-foreground">
+          Catatan teks opsional. Penugasan akun pengajar resmi diatur melalui
+          tombol <strong>Wali Kelas</strong> pada kelas terkait.
+        </p>
+        {form.formState.errors.teacherName?.message && (
+          <p className="text-xs text-destructive">
+            {form.formState.errors.teacherName.message}
+          </p>
+        )}
+      </div>
+
+      <DialogFooter className="pt-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isMutating}
+          onClick={onClose}
+        >
+          Batal
+        </Button>
+        <Button type="submit" disabled={isMutating}>
+          {isMutating && (
+            <Loader2 aria-hidden="true" size={14} className="animate-spin" />
+          )}
+          Simpan Kelas
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+function EditClassBody({
+  cls,
+  onClose,
+  onChanged,
+  onUnauthenticated,
+}: {
+  cls: AcademicStructureClass
+  onClose: () => void
+  onChanged: (toastMessage: string) => Promise<void>
+  onUnauthenticated: () => void
+}) {
+  const [isMutating, setIsMutating] = useState(false)
+  const [errorState, setErrorState] = useState<ClassDialogError | null>(null)
+  const controllerRef = useRef<AbortController | null>(null)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      controllerRef.current?.abort()
+    }
+  }, [])
+
+  const form = useForm<UpdateClassFormValues>({
+    resolver: zodResolver(updateClassFormSchema),
+    defaultValues: {
+      name: cls.name,
+      teacherName: cls.teacherName ?? '',
+      active: cls.active === true,
+    },
+  })
+
+  const activeValue = useWatch({ control: form.control, name: 'active' }) ?? true
+
+  const submitForm = async (values: UpdateClassFormValues) => {
+    if (isMutating) return
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
     setIsMutating(true)
-    setFeedback(null)
+    setErrorState(null)
 
+    const trimmedName = values.name.trim()
     try {
-      const response = await updateAcademicClass(
-        editingClassId,
+      await updateAcademicClass(
+        cls.id,
         {
-          name: values.name.trim(),
+          name: trimmedName,
           teacherName:
             values.teacherName.trim().length > 0
               ? values.teacherName.trim()
@@ -203,13 +336,10 @@ export function TrackClassesSection({
         controller.signal,
       )
       if (!mountedRef.current || controllerRef.current !== controller) return
-      setEditingClassId(null)
-      await onChanged({
-        kind: 'success',
-        title: 'Kelas Berhasil Diperbarui',
-        message: `Kelas "${values.name.trim()}" diperbarui (${values.active ? 'Aktif' : 'Nonaktif'}).`,
-        requestId: response.meta.requestId || null,
-      })
+      onClose()
+      await onChanged(
+        `Kelas "${trimmedName}" diperbarui (${values.active ? 'Aktif' : 'Nonaktif'}).`,
+      )
     } catch (error) {
       if (
         controller.signal.aborted ||
@@ -220,6 +350,7 @@ export function TrackClassesSection({
       if (!mountedRef.current) return
       if (error instanceof ApiClientError) {
         if (error.status === 401) {
+          onClose()
           onUnauthenticated()
           return
         }
@@ -227,7 +358,7 @@ export function TrackClassesSection({
           error.status === 409
             ? 'Kelas tidak dapat dinonaktifkan karena masih memiliki santri aktif atau riwayat belajar yang masih berstatus STUDYING.'
             : error.message
-        setFeedback({
+        setErrorState({
           kind: error.status === 409 ? 'warning' : 'error',
           title:
             error.status === 409
@@ -238,7 +369,7 @@ export function TrackClassesSection({
           requestId: error.requestId,
         })
       } else {
-        setFeedback({
+        setErrorState({
           kind: 'error',
           title: 'Gagal Memperbarui Kelas',
           message: 'Terjadi gangguan saat memperbarui kelas.',
@@ -252,6 +383,131 @@ export function TrackClassesSection({
   }
 
   return (
+    <form
+      onSubmit={(e) => {
+        void form.handleSubmit(submitForm)(e)
+      }}
+      noValidate
+      className="space-y-4"
+    >
+      <ClassDialogErrorAlert error={errorState} />
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`edit-class-name-${cls.id}`}>Nama Kelas</Label>
+        <Input
+          id={`edit-class-name-${cls.id}`}
+          aria-invalid={Boolean(form.formState.errors.name)}
+          disabled={isMutating}
+          {...form.register('name')}
+        />
+        {form.formState.errors.name?.message && (
+          <p className="text-xs text-destructive">
+            {form.formState.errors.name.message}
+          </p>
+        )}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`edit-class-teacher-${cls.id}`}>
+            Label Wali Kelas (Teks Arsip)
+          </Label>
+          <Input
+            id={`edit-class-teacher-${cls.id}`}
+            placeholder="Kosongkan jika belum ada"
+            aria-invalid={Boolean(form.formState.errors.teacherName)}
+            disabled={isMutating}
+            {...form.register('teacherName')}
+          />
+          {form.formState.errors.teacherName?.message && (
+            <p className="text-xs text-destructive">
+              {form.formState.errors.teacherName.message}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`edit-class-active-${cls.id}`}>Status Kelas</Label>
+          <div>
+            <Select
+              value={activeValue ? 'active' : 'inactive'}
+              onValueChange={(val) => {
+                if (val === 'active' || val === 'inactive') {
+                  form.setValue('active', val === 'active', {
+                    shouldValidate: true,
+                  })
+                }
+              }}
+              disabled={isMutating}
+            >
+              <SelectTrigger
+                id={`edit-class-active-${cls.id}`}
+                className="w-full"
+              >
+                <SelectValue>
+                  {activeValue ? 'Aktif' : 'Nonaktif'}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="active">Aktif</SelectItem>
+                <SelectItem value="inactive">Nonaktif</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </div>
+
+      <DialogFooter className="pt-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isMutating}
+          onClick={onClose}
+        >
+          Batal
+        </Button>
+        <Button type="submit" disabled={isMutating}>
+          {isMutating ? (
+            <Loader2 aria-hidden="true" size={14} className="animate-spin" />
+          ) : (
+            <Check aria-hidden="true" size={14} />
+          )}
+          Simpan Perubahan
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+export function TrackClassesSection({
+  dormitoryId,
+  trackId,
+  trackName,
+  classes,
+  canEdit,
+  onChanged,
+  onUnauthenticated,
+}: TrackClassesSectionProps) {
+  const [editingClass, setEditingClass] = useState<AcademicStructureClass | null>(
+    null,
+  )
+  const [homeroomClassId, setHomeroomClassId] = useState<string | null>(null)
+  const [showAddDialog, setShowAddDialog] = useState(false)
+  const [statusFilter, setStatusFilter] = useState<ClassStatusFilter>('all')
+
+  const activeCount = classes.filter((c) => c.active === true).length
+  const sortedClasses = [...classes].sort((a, b) => {
+    const aActive = a.active === true ? 0 : 1
+    const bActive = b.active === true ? 0 : 1
+    if (aActive !== bActive) return aActive - bActive
+    return a.name.localeCompare(b.name)
+  })
+  const visibleClasses =
+    statusFilter === 'active'
+      ? sortedClasses.filter((c) => c.active === true)
+      : sortedClasses
+
+  return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -260,231 +516,105 @@ export function TrackClassesSection({
           </h4>
           <p className="text-xs text-muted-foreground">
             Hanya kelas berstatus <strong>Aktif</strong> yang dapat dipilih
-            sebagai tujuan penempatan, reaktivasi, atau perpindahan santri.
+            sebagai tujuan penempatan atau perpindahan santri.
           </p>
         </div>
-        {canEdit && !showAddForm && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setFeedback(null)
-              setEditingClassId(null)
-              setShowAddForm(true)
-            }}
-          >
-            <Plus aria-hidden="true" size={14} />
-            Tambah Kelas
-          </Button>
-        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {classes.length > 0 && activeCount < classes.length && (
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant={statusFilter === 'all' ? 'secondary' : 'outline'}
+                onClick={() => setStatusFilter('all')}
+              >
+                Semua ({classes.length})
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={statusFilter === 'active' ? 'secondary' : 'outline'}
+                onClick={() => setStatusFilter('active')}
+              >
+                Aktif ({activeCount})
+              </Button>
+            </div>
+          )}
+
+          {canEdit && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setShowAddDialog(true)}
+            >
+              <Plus aria-hidden="true" size={14} />
+              Tambah Kelas
+            </Button>
+          )}
+        </div>
       </div>
 
-      <AcademicFeedbackAlert feedback={feedback} />
+      {canEdit && (
+        <>
+          <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Tambah Kelas Baru</DialogTitle>
+                <DialogDescription>
+                  Kelas baru akan dibuat dengan status <strong>Aktif</strong>{' '}
+                  pada fan {trackName}.
+                </DialogDescription>
+              </DialogHeader>
+              {showAddDialog ? (
+                <CreateClassBody
+                  dormitoryId={dormitoryId}
+                  trackId={trackId}
+                  trackName={trackName}
+                  onClose={() => setShowAddDialog(false)}
+                  onChanged={onChanged}
+                  onUnauthenticated={onUnauthenticated}
+                />
+              ) : null}
+            </DialogContent>
+          </Dialog>
 
-      {showAddForm && canEdit && (
-        <form
-          onSubmit={(e) => void createForm.handleSubmit(handleCreate)(e)}
-          noValidate
-          className="space-y-3 rounded-xl border border-primary/30 bg-muted/20 p-4"
-        >
-          <div className="flex items-center justify-between">
-            <h5 className="text-xs font-semibold text-foreground">
-              Tambah Kelas Baru di {trackName}
-            </h5>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Tutup form tambah kelas"
-              onClick={() => setShowAddForm(false)}
-              disabled={isMutating}
-            >
-              <X aria-hidden="true" size={13} />
-            </Button>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="new-class-name">Nama Kelas</Label>
-              <Input
-                id="new-class-name"
-                type="text"
-                placeholder="Contoh: Kelas 1B"
-                className="bg-background"
-                disabled={isMutating}
-                {...createForm.register('name')}
-              />
-              {createForm.formState.errors.name?.message && (
-                <p className="text-xs font-medium text-destructive">
-                  {createForm.formState.errors.name.message}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="new-class-teacher">
-                Wali Kelas (Teks, Opsional)
-              </Label>
-              <Input
-                id="new-class-teacher"
-                type="text"
-                placeholder="Contoh: Ustadz Ahmad"
-                className="bg-background"
-                disabled={isMutating}
-                {...createForm.register('teacherName')}
-              />
-              {createForm.formState.errors.teacherName?.message && (
-                <p className="text-xs font-medium text-destructive">
-                  {createForm.formState.errors.teacherName.message}
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => setShowAddForm(false)}
-              disabled={isMutating}
-            >
-              Batal
-            </Button>
-            <Button type="submit" size="xs" disabled={isMutating}>
-              {isMutating ? (
-                <>
-                  <Loader2
-                    aria-hidden="true"
-                    size={12}
-                    className="animate-spin"
-                  />
-                  Menyimpan…
-                </>
-              ) : (
-                'Simpan Kelas'
-              )}
-            </Button>
-          </div>
-        </form>
+          <Dialog
+            open={editingClass !== null}
+            onOpenChange={(open) => {
+              if (!open) setEditingClass(null)
+            }}
+          >
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Ubah Data Kelas</DialogTitle>
+                <DialogDescription>
+                  Perbarui nama, label wali kelas arsip, atau status aktif kelas.
+                </DialogDescription>
+              </DialogHeader>
+              {editingClass ? (
+                <EditClassBody
+                  cls={editingClass}
+                  onClose={() => setEditingClass(null)}
+                  onChanged={onChanged}
+                  onUnauthenticated={onUnauthenticated}
+                />
+              ) : null}
+            </DialogContent>
+          </Dialog>
+        </>
       )}
 
-      {classes.length === 0 ? (
+      {visibleClasses.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center text-xs text-muted-foreground">
-          Belum ada kelas terdaftar untuk fan ini pada asrama ini.
+          {statusFilter === 'active'
+            ? 'Tidak ada kelas berstatus Aktif untuk fan ini.'
+            : 'Belum ada kelas terdaftar untuk fan ini pada asrama ini.'}
         </div>
       ) : (
         <ul className="space-y-2.5">
-          {classes.map((cls) => {
-            const isEditing = editingClassId === cls.id
-            if (isEditing) {
-              return (
-                <li
-                  key={cls.id}
-                  className="rounded-xl border border-primary/40 bg-muted/25 p-4"
-                >
-                  <form
-                    onSubmit={(e) =>
-                      void editForm.handleSubmit(handleUpdate)(e)
-                    }
-                    noValidate
-                    className="space-y-3"
-                  >
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      <div className="space-y-1.5">
-                        <Label htmlFor={`edit-class-name-${cls.id}`}>
-                          Nama Kelas
-                        </Label>
-                        <Input
-                          id={`edit-class-name-${cls.id}`}
-                          type="text"
-                          className="bg-background"
-                          disabled={isMutating}
-                          {...editForm.register('name')}
-                        />
-                        {editForm.formState.errors.name?.message && (
-                          <p className="text-xs font-medium text-destructive">
-                            {editForm.formState.errors.name.message}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <Label htmlFor={`edit-class-teacher-${cls.id}`}>
-                          Wali Kelas (Teks)
-                        </Label>
-                        <Input
-                          id={`edit-class-teacher-${cls.id}`}
-                          type="text"
-                          placeholder="Kosongkan jika belum ada"
-                          className="bg-background"
-                          disabled={isMutating}
-                          {...editForm.register('teacherName')}
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <Label htmlFor={`edit-class-active-${cls.id}`}>
-                          Status Kelas
-                        </Label>
-                        <Select
-                          value={editActiveValue ? 'active' : 'inactive'}
-                          onValueChange={(val) => {
-                            if (val === 'active' || val === 'inactive') {
-                              editForm.setValue('active', val === 'active', {
-                                shouldValidate: true,
-                              })
-                            }
-                          }}
-                          disabled={isMutating}
-                        >
-                          <SelectTrigger
-                            id={`edit-class-active-${cls.id}`}
-                            className="w-full bg-background"
-                          >
-                            <SelectValue>
-                              {editActiveValue ? 'Aktif' : 'Nonaktif'}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="active">Aktif</SelectItem>
-                            <SelectItem value="inactive">Nonaktif</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        disabled={isMutating}
-                        onClick={() => setEditingClassId(null)}
-                      >
-                        Batal
-                      </Button>
-                      <Button type="submit" size="xs" disabled={isMutating}>
-                        {isMutating ? (
-                          <>
-                            <Loader2
-                              aria-hidden="true"
-                              size={12}
-                              className="animate-spin"
-                            />
-                            Menyimpan…
-                          </>
-                        ) : (
-                          <>
-                            <Check aria-hidden="true" size={12} />
-                            Simpan Perubahan
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                  </form>
-                </li>
-              )
-            }
-
+          {visibleClasses.map((cls) => {
             const isHomeroomOpen = homeroomClassId === cls.id
             return (
               <li
@@ -500,14 +630,14 @@ export function TrackClassesSection({
                       {classStatusBadge(cls.active)}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Wali kelas (teks): {cls.teacherName ?? 'Belum diisi'}
+                      Label wali kelas arsip: {cls.teacherName ?? 'Belum diisi'}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                       type="button"
-                      size="xs"
+                      size="sm"
                       variant={isHomeroomOpen ? 'secondary' : 'outline'}
                       onClick={() =>
                         setHomeroomClassId((prev) =>
@@ -515,20 +645,17 @@ export function TrackClassesSection({
                         )
                       }
                     >
-                      <UserCheck aria-hidden="true" size={12} />
+                      <UserCheck aria-hidden="true" size={13} />
                       {isHomeroomOpen ? 'Tutup Wali Kelas' : 'Wali Kelas'}
                     </Button>
                     {canEdit && (
                       <Button
                         type="button"
-                        size="xs"
+                        size="sm"
                         variant="outline"
-                        onClick={() => {
-                          setHomeroomClassId(null)
-                          startEdit(cls)
-                        }}
+                        onClick={() => setEditingClass(cls)}
                       >
-                        <Edit3 aria-hidden="true" size={12} />
+                        <Edit3 aria-hidden="true" size={13} />
                         Ubah Kelas
                       </Button>
                     )}

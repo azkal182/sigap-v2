@@ -1,5 +1,6 @@
 import { ArrowLeftRight, ShieldAlert } from 'lucide-react'
 import { Link } from 'react-router'
+import { PageHeader } from '@/components/shared'
 import { buttonVariants } from '@/components/ui/button'
 import { useMyAccess } from '@/features/access'
 import { useAuthSession } from '@/features/auth'
@@ -34,41 +35,35 @@ export function DormitoriesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 border-b border-border/70 pb-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-            STRUKTUR AKADEMIK
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Asrama, Fan, Kelas &amp; SKS
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Kelola asrama, fan kurikulum, kelas aktif, mata pelajaran, dan versi
-            SKS dalam cakupan Anda
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {canManageEnrollments && (
-            <Link
-              to="/academic/enrollments"
-              className={buttonVariants({ size: 'sm', variant: 'outline' })}
-            >
-              <ArrowLeftRight aria-hidden="true" size={14} />
-              Perpindahan &amp; Kenaikan
-            </Link>
-          )}
-          {canViewReconciliation && (
-            <Link
-              to="/academic/sks-reconciliation"
-              className={buttonVariants({ size: 'sm', variant: 'outline' })}
-            >
-              <ShieldAlert aria-hidden="true" size={14} />
-              Rekonsiliasi SKS
-            </Link>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="STRUKTUR AKADEMIK"
+        title="Asrama, Fan, Kelas & SKS"
+        description="Kelola asrama, fan kurikulum, kelas aktif, mata pelajaran, dan versi SKS dalam cakupan Anda"
+        actions={
+          (canManageEnrollments || canViewReconciliation) && (
+            <>
+              {canManageEnrollments && (
+                <Link
+                  to="/academic/enrollments"
+                  className={buttonVariants({ size: 'sm', variant: 'outline' })}
+                >
+                  <ArrowLeftRight aria-hidden="true" size={14} />
+                  Perpindahan &amp; Kenaikan
+                </Link>
+              )}
+              {canViewReconciliation && (
+                <Link
+                  to="/academic/sks-reconciliation"
+                  className={buttonVariants({ size: 'sm', variant: 'outline' })}
+                >
+                  <ShieldAlert aria-hidden="true" size={14} />
+                  Rekonsiliasi SKS
+                </Link>
+              )}
+            </>
+          )
+        }
+      />
 
       <DormitoryListPanel
         status={list.status}
@@ -79,11 +74,14 @@ export function DormitoriesPage() {
         errorMessage={list.errorMessage}
         page={list.page}
         search={list.search}
+        groupScope={list.groupScope}
         canCreateDormitory={canCreateDormitory}
         availableCreateGroups={access.groupScopes}
+        availableFilterGroups={access.groupScopes}
         onPageChange={list.setPage}
         onApplySearch={list.applySearch}
-        onResetSearch={list.resetSearch}
+        onGroupScopeChange={list.setGroupScope}
+        onResetFilters={list.resetFilters}
         onRetry={list.retry}
         onCreated={async () => {
           await Promise.all([list.retry(), access.refreshAccess()])

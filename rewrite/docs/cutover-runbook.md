@@ -4,7 +4,7 @@ Dokumen ini menjadi panduan operasional terjadwal untuk memindahkan SIGAP Akadem
 
 ## 1. Cakupan & Pengecualian Final
 
-- **Masuk cakupan (siap lokal, 138 operasi OpenAPI):** Autentikasi & Sesi (`A0`), Santri & Riwayat (`V0`/`V0b`), Administrasi Akun/Role/Cakupan (`V0a`/`V0f`), Audit Aktivitas (`V0e`), Struktur Akademik (`V0c`), Pengajar & Jadwal (`V0d`), Absensi Santri & Monitoring (`V1`), Monitoring Shadow (`V1s`), Kehadiran Pengajar & Pengganti (`V2`), Keamanan Keluar–Kembali terpadu (`V3`), UKS & Izin Belajar terpadu (`V4`), Ujian & Progres SKS (`V5`), Laporan Akademik + PDF/ZIP (`V6a`), Integrasi API Client + Distribusi Laporan + CSV (`V6b`), Kepengurusan (`V6c-1`), dan Survei & Periode (`V6c-2`).
+- **Masuk cakupan (siap lokal, 139 operasi OpenAPI):** Autentikasi & Sesi (`A0`), Santri & Riwayat (`V0`/`V0b`), Administrasi Akun/Role/Cakupan (`V0a`/`V0f`), Audit Aktivitas (`V0e`), Struktur Akademik (`V0c`), Pengajar & Jadwal (`V0d`), Absensi Santri & Monitoring (`V1`), Monitoring Shadow (`V1s`), Kehadiran Pengajar & Pengganti (`V2`), Keamanan Keluar–Kembali terpadu (`V3`), UKS & Izin Belajar terpadu (`V4`), Ujian & Progres SKS (`V5`), Laporan Akademik + PDF/ZIP (`V6a`), Integrasi API Client + Distribusi Laporan + CSV (`V6b`), Kepengurusan (`V6c-1`), dan Survei & Periode (`V6c-2`).
 - **Dikecualikan secara eksplisit (keputusan pengguna):**
   - Pendataan kependudukan & kamar santri.
   - Login santri (tidak ada akun santri; survei publik diakses via NIS pada periode aktif).
@@ -12,7 +12,7 @@ Dokumen ini menjadi panduan operasional terjadwal untuk memindahkan SIGAP Akadem
 
 ## 2. Gerbang Pra-Cutover (Wajib Lulus Sebelum Freeze)
 
-1. **Verifikasi Otomatis Penuh:** Jalankan `bash rewrite/scripts/check-v7-readiness.sh` dan pastikan seluruh pemeriksaan Rust, frontend, OpenAPI (138 rute), dan `check-v7-rehearsal.sh` lulus tanpa error.
+1. **Verifikasi Otomatis Penuh:** Jalankan `bash rewrite/scripts/check-v7-readiness.sh` dan pastikan seluruh pemeriksaan Rust, frontend, OpenAPI (139 rute), dan `check-v7-rehearsal.sh` lulus tanpa error.
 2. **Konfirmasi CI GitHub:** Pastikan workflow `.github/workflows/rewrite-ci.yml` pada branch target hijau penuh.
 3. **Rekonsiliasi Data Terbuka:** Lihat panduan lengkap di [Audit & Rekonsiliasi Pra-Cutover](precutover-reconciliation.md) (`bash rewrite/migration/audit-precutover-reconciliation.sh --local --export-worklist`).
    - **19 akun username bentrok** dari staging A0 direkonsiliasi dan ditetapkan akun mana yang diaktifkan.

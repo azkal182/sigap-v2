@@ -1,4 +1,4 @@
-use super::application::{self, Failure, ListQuery};
+use super::application::{self, DormitoryListQuery, Failure, ListQuery};
 use crate::{
     app::AppState,
     shared::{auth, observability::RequestId},
@@ -27,7 +27,7 @@ pub async fn list_dormitories(
     State(state): State<AppState>,
     Extension(id): Extension<RequestId>,
     headers: HeaderMap,
-    query: Result<Query<ListQuery>, QueryRejection>,
+    query: Result<Query<DormitoryListQuery>, QueryRejection>,
 ) -> Response {
     let actor = match auth::authenticate(&state.pool, &headers).await {
         Ok(v) => v,
@@ -153,16 +153,22 @@ pub async fn create_dormitory(
             }
             r
         }
-        Err(application::CreateFailure::Invalid) => error(
+        Err(application::DormitoryWriteFailure::Invalid) => error(
             StatusCode::BAD_REQUEST,
             &id,
             "INVALID_REQUEST",
-            "Permintaan tidak valid.",
+            "Data asrama tidak valid. Pastikan nama terisi dan level minimal 1.",
         ),
-        Err(application::CreateFailure::Forbidden) => {
+        Err(application::DormitoryWriteFailure::Conflict) => error(
+            StatusCode::CONFLICT,
+            &id,
+            "CONFLICT",
+            "Nama asrama sudah terdaftar pada kelompok tersebut.",
+        ),
+        Err(application::DormitoryWriteFailure::Forbidden) => {
             error(StatusCode::FORBIDDEN, &id, "FORBIDDEN", "Akses ditolak.")
         }
-        Err(application::CreateFailure::Unavailable) => error(
+        Err(application::DormitoryWriteFailure::Unavailable) => error(
             StatusCode::SERVICE_UNAVAILABLE,
             &id,
             "SERVICE_UNAVAILABLE",
@@ -296,19 +302,25 @@ pub async fn update_dormitory(
             StatusCode::OK,
             json!({"data":{"updated":true},"meta":{"requestId":id.0}}),
         ),
-        Err(application::CreateFailure::Invalid) => error(
+        Err(application::DormitoryWriteFailure::Invalid) => error(
             StatusCode::BAD_REQUEST,
             &id,
             "INVALID_REQUEST",
-            "Permintaan tidak valid.",
+            "Data asrama tidak valid. Pastikan nama terisi dan level minimal 1.",
         ),
-        Err(application::CreateFailure::Forbidden) => error(
+        Err(application::DormitoryWriteFailure::Conflict) => error(
+            StatusCode::CONFLICT,
+            &id,
+            "CONFLICT",
+            "Nama asrama sudah terdaftar pada kelompok tersebut.",
+        ),
+        Err(application::DormitoryWriteFailure::Forbidden) => error(
             StatusCode::NOT_FOUND,
             &id,
             "NOT_FOUND",
             "Data tidak ditemukan atau di luar cakupan.",
         ),
-        Err(application::CreateFailure::Unavailable) => error(
+        Err(application::DormitoryWriteFailure::Unavailable) => error(
             StatusCode::SERVICE_UNAVAILABLE,
             &id,
             "SERVICE_UNAVAILABLE",
@@ -473,6 +485,67 @@ pub async fn dormitory_structure(
         Ok(value) => respond(
             StatusCode::OK,
             json!({"data":value,"meta":{"requestId":id.0}}),
+        ),
+        Err(Failure::NotFound) => error(
+            StatusCode::NOT_FOUND,
+            &id,
+            "NOT_FOUND",
+            "Data tidak ditemukan.",
+        ),
+        Err(_) => error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            &id,
+            "SERVICE_UNAVAILABLE",
+            "Layanan belum siap.",
+        ),
+    }
+}
+
+pub async fn available_tracks(
+    State(state): State<AppState>,
+    Extension(id): Extension<RequestId>,
+    headers: HeaderMap,
+    path: Result<axum::extract::Path<Uuid>, axum::extract::rejection::PathRejection>,
+) -> Response {
+    let actor = match auth::authenticate(&state.pool, &headers).await {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return error(
+                StatusCode::UNAUTHORIZED,
+                &id,
+                "UNAUTHENTICATED",
+                "Sesi tidak valid.",
+            );
+        }
+        Err(_) => {
+            return error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                &id,
+                "SERVICE_UNAVAILABLE",
+                "Layanan belum siap.",
+            );
+        }
+    };
+    let Ok(axum::extract::Path(target)) = path else {
+        return error(
+            StatusCode::BAD_REQUEST,
+            &id,
+            "INVALID_REQUEST",
+            "Permintaan tidak valid.",
+        );
+    };
+    let request = Uuid::parse_str(&id.0).unwrap_or_else(|_| Uuid::new_v4());
+    match application::available_tracks(
+        &state.academic_structure_repository,
+        actor,
+        request,
+        target,
+    )
+    .await
+    {
+        Ok(items) => respond(
+            StatusCode::OK,
+            json!({"data":items,"meta":{"requestId":id.0}}),
         ),
         Err(Failure::NotFound) => error(
             StatusCode::NOT_FOUND,

@@ -1,6 +1,5 @@
 import {
   AlertCircle,
-  ArrowLeft,
   Building2,
   Loader2,
   RefreshCw,
@@ -8,6 +7,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { PageHeader } from '@/components/shared'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/card'
 import { useMyAccess } from '@/features/access'
 import { useAuthSession } from '@/features/auth'
-import type { AcademicMutationFeedback } from '../components/AcademicFeedbackAlert'
+import { StudentGroupBadge } from '@/features/students'
 import {
   DormitoryStructureWorkspace,
   type TrackSubTab,
@@ -34,15 +34,11 @@ export function DormitoryDetailPage() {
   const access = useMyAccess()
 
   const [prevId, setPrevId] = useState(id)
-  const [feedback, setFeedback] = useState<AcademicMutationFeedback | null>(
-    null,
-  )
   const [selectedTrackId, setSelectedTrackId] = useState('')
   const [activeSubTab, setActiveSubTab] = useState<TrackSubTab>('classes')
 
   if (prevId !== id) {
     setPrevId(id)
-    setFeedback(null)
     setSelectedTrackId('')
     setActiveSubTab('classes')
   }
@@ -55,22 +51,44 @@ export function DormitoryDetailPage() {
   const canEdit =
     access.status === 'ready' && access.hasPermission('dormitory', 'edit')
 
+  const dormTitle =
+    data.status === 'ready' && data.dormitory
+      ? data.dormitory.name
+      : 'Detail Asrama & Struktur Kurikulum'
+
+  const dormDescription =
+    data.status === 'ready' && data.dormitory
+      ? 'Kelola pengaturan asrama, urutan fan kurikulum, kelas aktif, mata pelajaran, dan versi SKS.'
+      : 'Fan, kelas, mata pelajaran, dan versi SKS mengikuti cakupan asrama Anda.'
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-2 border-b border-border/70 pb-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-            STRUKTUR AKADEMIK
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Detail Asrama &amp; Struktur Kurikulum
-          </h1>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Fan, kelas, mata pelajaran, dan versi SKS mengikuti cakupan asrama
-          Anda
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="STRUKTUR AKADEMIK"
+        title={dormTitle}
+        description={dormDescription}
+        backTo="/academic/dormitories"
+        backLabel="Daftar Asrama"
+        breadcrumbs={[
+          { label: 'Struktur Akademik', to: '/academic/dormitories' },
+          {
+            label:
+              data.status === 'ready' && data.dormitory
+                ? data.dormitory.name
+                : 'Detail Asrama',
+          },
+        ]}
+        actions={
+          data.status === 'ready' && data.dormitory ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <StudentGroupBadge group={data.dormitory.groupScope} />
+              <Badge variant="outline" className="font-mono text-xs">
+                Level {data.dormitory.level ?? '—'}
+              </Badge>
+            </div>
+          ) : undefined
+        }
+      />
 
       {data.status === 'loading' ? (
         <Card className="shadow-xs">
@@ -112,8 +130,7 @@ export function DormitoryDetailPage() {
                 to="/academic/dormitories"
                 className={buttonVariants({ size: 'sm', variant: 'outline' })}
               >
-                <ArrowLeft aria-hidden="true" size={14} />
-                Kembali
+                Kembali ke Daftar
               </Link>
             </CardAction>
           </CardHeader>
@@ -160,7 +177,6 @@ export function DormitoryDetailPage() {
                 to="/academic/dormitories"
                 className={buttonVariants({ size: 'sm', variant: 'outline' })}
               >
-                <ArrowLeft aria-hidden="true" size={14} />
                 Daftar Asrama
               </Link>
             </CardAction>
@@ -231,18 +247,15 @@ export function DormitoryDetailPage() {
         </Card>
       ) : (
         <DormitoryStructureWorkspace
-          key={`${data.dormitory.id}-${data.dormitory.name}-${data.dormitory.level ?? ''}-${feedback?.requestId ?? 'init'}`}
+          key={data.dormitory.id}
           dormitory={data.dormitory}
           structure={data.structure}
-          requestId={data.requestId}
           canEdit={canEdit}
-          initialFeedback={feedback}
           selectedTrackId={selectedTrackId}
           activeSubTab={activeSubTab}
           onSelectTrackId={setSelectedTrackId}
           onSelectSubTab={setActiveSubTab}
-          onRefreshStructure={async (nextFeedback, refreshAccessToo) => {
-            setFeedback(nextFeedback)
+          onRefreshStructure={async (refreshAccessToo) => {
             if (refreshAccessToo) {
               await Promise.all([data.retry(), access.refreshAccess()])
             } else {

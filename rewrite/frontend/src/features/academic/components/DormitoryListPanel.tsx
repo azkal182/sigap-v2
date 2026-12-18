@@ -1,21 +1,21 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   AlertCircle,
+  ArrowRight,
   Building2,
-  ChevronLeft,
-  ChevronRight,
+  CheckCircle2,
   FolderTree,
-  Loader2,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
-  X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useEffect, useState } from 'react'
+import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
+import { PaginationBar } from '@/components/shared'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -46,42 +46,49 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { StudentGroupBadge } from '@/features/students'
-import { ApiClientError, type ApiPaginationMeta } from '@/lib/api-client'
-import {
-  createDormitory,
-  type AcademicGroupScope,
-  type DormitoryItem,
+import type { ApiPaginationMeta } from '@/lib/api-client'
+import type {
+  AcademicGroupScope,
+  DormitoryListItem,
 } from '../api/academic'
-import type { DormitoriesListStatus } from '../hooks/use-dormitories-list'
+import type {
+  DormitoriesListStatus,
+  DormitoryGroupFilter,
+} from '../hooks/use-dormitories-list'
 import {
   ACADEMIC_GROUP_LABELS,
   academicSearchFormSchema,
-  createDormitoryFormSchema,
-  type CreateDormitoryFormValues,
   type SearchFilterFormValues,
 } from '../schemas/academic-schemas'
 import {
-  AcademicFeedbackAlert,
-  type AcademicMutationFeedback,
-} from './AcademicFeedbackAlert'
+  CreateDormitoryDialog,
+  type CreatedDormitoryInfo,
+} from './CreateDormitoryDialog'
 
 export interface DormitoryListPanelProps {
   status: DormitoriesListStatus
-  dormitories: DormitoryItem[]
+  dormitories: DormitoryListItem[]
   pagination: ApiPaginationMeta
   requestId: string | null
   errorCode: string | null
   errorMessage: string | null
   page: number
   search: string
+  groupScope: DormitoryGroupFilter
   canCreateDormitory: boolean
   availableCreateGroups: AcademicGroupScope[]
+  availableFilterGroups: AcademicGroupScope[]
   onPageChange: (page: number) => void
   onApplySearch: (search: string) => void
-  onResetSearch: () => void
+  onGroupScopeChange: (groupScope: DormitoryGroupFilter) => void
+  onResetFilters: () => void
   onRetry: () => Promise<void>
-  onCreated: (feedback: AcademicMutationFeedback) => Promise<void>
+  onCreated: () => Promise<void>
   onUnauthenticated: () => void
+}
+
+function formatGroupFilterLabel(filter: DormitoryGroupFilter): string {
+  return filter === 'ALL' ? 'Semua Kelompok' : ACADEMIC_GROUP_LABELS[filter]
 }
 
 export function DormitoryListPanel({
@@ -93,52 +100,34 @@ export function DormitoryListPanel({
   errorMessage,
   page,
   search,
+  groupScope,
   canCreateDormitory,
   availableCreateGroups,
+  availableFilterGroups,
   onPageChange,
   onApplySearch,
-  onResetSearch,
+  onGroupScopeChange,
+  onResetFilters,
   onRetry,
   onCreated,
   onUnauthenticated,
 }: DormitoryListPanelProps) {
-  const [showCreateForm, setShowCreateForm] = useState(false)
-  const [isCreating, setIsCreating] = useState(false)
-  const [feedback, setFeedback] = useState<AcademicMutationFeedback | null>(
+  const [showCreateDialog, setShowCreateDialog] = useState(false)
+  const [lastCreated, setLastCreated] = useState<CreatedDormitoryInfo | null>(
     null,
   )
-
-  const controllerRef = useRef<AbortController | null>(null)
-  const mountedRef = useRef(true)
-
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-      controllerRef.current?.abort()
-    }
-  }, [])
 
   const searchForm = useForm<SearchFilterFormValues>({
     resolver: zodResolver(academicSearchFormSchema),
     defaultValues: { search },
   })
 
-  const defaultGroup: AcademicGroupScope =
-    availableCreateGroups[0] ?? 'PUTRA'
+  useEffect(() => {
+    searchForm.reset({ search })
+  }, [search, searchForm])
 
-  const createForm = useForm<CreateDormitoryFormValues>({
-    resolver: zodResolver(createDormitoryFormSchema),
-    defaultValues: {
-      name: '',
-      groupScope: defaultGroup,
-      level: '1',
-    },
-  })
-
-  const selectedGroupScope =
-    useWatch({ control: createForm.control, name: 'groupScope' }) ??
-    defaultGroup
+  const hasActiveFilter = search.length > 0 || groupScope !== 'ALL'
+  const showGroupFilter = availableFilterGroups.length > 1
 
   const handleSubmitSearch = (values: SearchFilterFormValues) => {
     onApplySearch(values.search)
@@ -146,90 +135,14 @@ export function DormitoryListPanel({
 
   const handleReset = () => {
     searchForm.reset({ search: '' })
-    onResetSearch()
+    onResetFilters()
   }
 
-  const handleSubmitCreate = async (values: CreateDormitoryFormValues) => {
-    if (isCreating) {
-      return
-    }
-    controllerRef.current?.abort()
-    const controller = new AbortController()
-    controllerRef.current = controller
-    setIsCreating(true)
-    setFeedback(null)
-
-    try {
-      const response = await createDormitory(
-        {
-          name: values.name.trim(),
-          groupScope: values.groupScope,
-          level: Number.parseInt(values.level.trim(), 10),
-        },
-        controller.signal,
-      )
-      if (!mountedRef.current || controllerRef.current !== controller) {
-        return
-      }
-      createForm.reset({ name: '', groupScope: defaultGroup, level: '1' })
-      setShowCreateForm(false)
-      const successFeedback: AcademicMutationFeedback = {
-        kind: 'success',
-        title: 'Asrama Baru Berhasil Dibuat',
-        message: `Asrama "${values.name.trim()}" (${ACADEMIC_GROUP_LABELS[values.groupScope]}) tersimpan dan otomatis masuk cakupan akun bermode semua asrama.`,
-        requestId: response.meta.requestId || null,
-      }
-      setFeedback(successFeedback)
-      await onCreated(successFeedback)
-    } catch (error) {
-      if (
-        controller.signal.aborted ||
-        (error instanceof DOMException && error.name === 'AbortError')
-      ) {
-        return
-      }
-      if (!mountedRef.current) {
-        return
-      }
-      if (error instanceof ApiClientError) {
-        if (error.status === 401) {
-          onUnauthenticated()
-          return
-        }
-        const message =
-          error.status === 403
-            ? 'Pembuatan asrama memerlukan izin dormitory:edit, mode semua asrama eksplisit, dan cakupan kelompok tujuan.'
-            : error.message
-        setFeedback({
-          kind: 'error',
-          title: 'Gagal Menambahkan Asrama',
-          message,
-          code: error.code,
-          requestId: error.requestId,
-        })
-      } else {
-        setFeedback({
-          kind: 'error',
-          title: 'Gagal Menambahkan Asrama',
-          message: 'Terjadi gangguan saat menyimpan asrama baru.',
-          code: 'SERVICE_UNAVAILABLE',
-        })
-      }
-    } finally {
-      if (controllerRef.current === controller) {
-        controllerRef.current = null
-      }
-      if (mountedRef.current) {
-        setIsCreating(false)
-      }
-    }
+  const handleCreated = async (created: CreatedDormitoryInfo) => {
+    setLastCreated(created)
+    toast.success(`Asrama "${created.name}" berhasil ditambahkan.`)
+    await onCreated()
   }
-
-  const canGoPrev = status === 'ready' && page > 1
-  const canGoNext =
-    status === 'ready' &&
-    pagination.totalPages > 0 &&
-    page < pagination.totalPages
 
   if (status === 'forbidden') {
     return (
@@ -248,11 +161,8 @@ export function DormitoryListPanel({
                   </Badge>
                 </div>
                 <CardDescription className="mt-0.5">
-                  Daftar asrama memerlukan izin{' '}
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">
-                    dormitory:view
-                  </code>
-                  .
+                  Anda belum memiliki akses untuk melihat daftar asrama
+                  akademik.
                 </CardDescription>
               </div>
             </div>
@@ -263,9 +173,11 @@ export function DormitoryListPanel({
               className="border-destructive/30 bg-destructive/5"
             >
               <AlertCircle aria-hidden="true" />
-              <AlertTitle>Otorisasi Server Menolak Permintaan</AlertTitle>
+              <AlertTitle>Akses Ditolak</AlertTitle>
               <AlertDescription>
-                <p>{errorMessage ?? 'Akses ditolak.'}</p>
+                <p>
+                  {errorMessage ?? 'Anda tidak memiliki hak untuk halaman ini.'}
+                </p>
                 {requestId && (
                   <p className="mt-1 font-mono text-xs opacity-90">
                     ID permintaan: {requestId}
@@ -280,235 +192,198 @@ export function DormitoryListPanel({
   }
 
   return (
-    <section aria-label="Daftar asrama akademik" className="space-y-5">
-      <AcademicFeedbackAlert feedback={feedback} />
-
-      {showCreateForm && canCreateDormitory && (
-        <Card className="border-primary/30 shadow-sm">
-          <CardHeader className="border-b border-border/70 pb-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <CardTitle>Tambah Asrama Baru</CardTitle>
-                <CardDescription>
-                  Memerlukan izin <code className="font-mono">dormitory:edit</code>{' '}
-                  dan mode semua asrama. Kelompok Putra/Putri tidak dapat diubah
-                  setelah asrama dibuat.
-                </CardDescription>
-              </div>
+    <section aria-label="Daftar asrama akademik" className="space-y-4">
+      {lastCreated && (
+        <Alert className="border-emerald-500/40 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100">
+          <CheckCircle2 aria-hidden="true" className="text-emerald-600" />
+          <AlertTitle>{lastCreated.feedback.title}</AlertTitle>
+          <AlertDescription className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p>{lastCreated.feedback.message}</p>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Link
+                to={`/academic/dormitories/${encodeURIComponent(lastCreated.id)}`}
+                className={buttonVariants({ size: 'sm', variant: 'outline' })}
+              >
+                Buka Struktur Asrama Ini
+                <ArrowRight aria-hidden="true" size={14} />
+              </Link>
               <Button
                 type="button"
-                size="icon-sm"
+                size="sm"
                 variant="ghost"
-                aria-label="Tutup form tambah asrama"
-                onClick={() => setShowCreateForm(false)}
-                disabled={isCreating}
+                onClick={() => setLastCreated(null)}
               >
-                <X aria-hidden="true" size={15} />
+                Tutup
               </Button>
             </div>
-          </CardHeader>
-          <form
-            onSubmit={(e) =>
-              void createForm.handleSubmit(handleSubmitCreate)(e)
-            }
-            noValidate
-          >
-            <CardContent className="grid gap-4 pt-4 sm:grid-cols-3">
-              <div className="space-y-1.5 sm:col-span-1">
-                <Label htmlFor="create-dorm-name">Nama Asrama</Label>
-                <Input
-                  id="create-dorm-name"
-                  type="text"
-                  placeholder="Contoh: Asrama Al-Ikhlas"
-                  aria-invalid={Boolean(createForm.formState.errors.name)}
-                  disabled={isCreating}
-                  {...createForm.register('name')}
-                />
-                {createForm.formState.errors.name?.message && (
-                  <p className="text-xs font-medium text-destructive">
-                    {createForm.formState.errors.name.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="create-dorm-group">Kelompok</Label>
-                <Select
-                  value={selectedGroupScope}
-                  onValueChange={(value) => {
-                    if (value === 'PUTRA' || value === 'PUTRI') {
-                      createForm.setValue('groupScope', value, {
-                        shouldValidate: true,
-                      })
-                    }
-                  }}
-                  disabled={isCreating}
-                >
-                  <SelectTrigger
-                    id="create-dorm-group"
-                    className="w-full bg-background"
-                  >
-                    <SelectValue>
-                      {ACADEMIC_GROUP_LABELS[selectedGroupScope]}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {availableCreateGroups.map((group) => (
-                      <SelectItem key={group} value={group}>
-                        {ACADEMIC_GROUP_LABELS[group]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="create-dorm-level">Level / Urutan</Label>
-                <Input
-                  id="create-dorm-level"
-                  type="number"
-                  step="1"
-                  aria-invalid={Boolean(createForm.formState.errors.level)}
-                  disabled={isCreating}
-                  {...createForm.register('level')}
-                />
-                {createForm.formState.errors.level?.message && (
-                  <p className="text-xs font-medium text-destructive">
-                    {createForm.formState.errors.level.message}
-                  </p>
-                )}
-              </div>
-            </CardContent>
-            <CardFooter className="flex justify-end gap-2 border-t border-border/70 pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowCreateForm(false)}
-                disabled={isCreating}
-              >
-                Batal
-              </Button>
-              <Button type="submit" size="sm" disabled={isCreating}>
-                {isCreating ? (
-                  <>
-                    <Loader2
-                      aria-hidden="true"
-                      size={14}
-                      className="animate-spin"
-                    />
-                    Menyimpan…
-                  </>
-                ) : (
-                  <>
-                    <Plus aria-hidden="true" size={14} />
-                    Simpan Asrama
-                  </>
-                )}
-              </Button>
-            </CardFooter>
-          </form>
-        </Card>
+          </AlertDescription>
+        </Alert>
       )}
 
-      <Card className="shadow-sm">
-        <CardHeader className="border-b border-border/70 pb-4">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Building2 aria-hidden="true" size={20} />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <CardTitle className="text-lg font-semibold">
-                    Daftar Asrama dalam Cakupan
-                  </CardTitle>
-                  {status === 'ready' && (
-                    <Badge variant="secondary">
-                      {pagination.total} Asrama
-                    </Badge>
-                  )}
-                </div>
-                <CardDescription className="mt-0.5">
-                  Pilih asrama untuk melihat dan mengelola fan, kelas, mata
-                  pelajaran, serta versi SKS.
-                </CardDescription>
-              </div>
-            </div>
+      {canCreateDormitory && (
+        <CreateDormitoryDialog
+          open={showCreateDialog}
+          availableGroups={availableCreateGroups}
+          onOpenChange={setShowCreateDialog}
+          onCreated={handleCreated}
+          onUnauthenticated={onUnauthenticated}
+        />
+      )}
 
-            <CardAction className="flex flex-wrap items-center gap-2">
-              {canCreateDormitory && !showCreateForm && (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => {
-                    setFeedback(null)
-                    setShowCreateForm(true)
-                  }}
-                >
-                  <Plus aria-hidden="true" size={14} />
-                  Tambah Asrama
-                </Button>
+      <Card className="shadow-xs">
+        <CardHeader className="border-b border-border/70">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle>Daftar Asrama</CardTitle>
+              {status === 'ready' && (
+                <Badge variant="secondary">{pagination.total} asrama</Badge>
               )}
-              {status === 'error' && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void onRetry()}
-                >
-                  <RefreshCw aria-hidden="true" size={14} />
-                  Muat ulang
-                </Button>
+              {groupScope !== 'ALL' && (
+                <Badge variant="outline">
+                  Kelompok: {ACADEMIC_GROUP_LABELS[groupScope]}
+                </Badge>
               )}
-            </CardAction>
+            </div>
+            <CardDescription className="mt-1">
+              Diurutkan menurut level jenjang, lalu nama asrama. Pilih kelola
+              struktur untuk mengatur fan, kelas aktif, mata pelajaran, dan SKS.
+            </CardDescription>
           </div>
+
+          <CardAction className="flex flex-wrap items-center gap-2">
+            {canCreateDormitory && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setShowCreateDialog(true)}
+              >
+                <Plus aria-hidden="true" size={15} />
+                Tambah Asrama
+              </Button>
+            )}
+          </CardAction>
         </CardHeader>
 
-        <CardContent className="space-y-4 pt-4">
+        <CardContent className="space-y-4">
           <form
-            className="flex flex-col gap-3 rounded-xl border border-border/80 bg-muted/30 p-3.5 sm:flex-row sm:items-end"
-            onSubmit={(e) =>
-              void searchForm.handleSubmit(handleSubmitSearch)(e)
-            }
+            onSubmit={searchForm.handleSubmit(handleSubmitSearch)}
+            className="space-y-1.5"
             noValidate
           >
-            <div className="flex-1 space-y-1.5">
-              <Label htmlFor="dormitory-search">Cari Nama Asrama</Label>
-              <Input
-                id="dormitory-search"
-                type="search"
-                placeholder="Ketik nama asrama…"
-                className="h-9 bg-background"
-                aria-invalid={Boolean(searchForm.formState.errors.search)}
-                disabled={status === 'loading'}
-                {...searchForm.register('search')}
-              />
-              {searchForm.formState.errors.search?.message && (
-                <p className="text-xs font-medium text-destructive">
-                  {searchForm.formState.errors.search.message}
-                </p>
-              )}
-            </div>
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
+              <div className="flex flex-1 flex-col gap-1.5">
+                <Label htmlFor="dormitory-search">Cari Asrama</Label>
+                <div className="relative">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+                    size={15}
+                  />
+                  <Input
+                    id="dormitory-search"
+                    placeholder="Cari nama asrama…"
+                    className="pl-8"
+                    disabled={status === 'loading'}
+                    aria-invalid={Boolean(searchForm.formState.errors.search)}
+                    aria-describedby={
+                      searchForm.formState.errors.search
+                        ? 'dormitory-search-error'
+                        : undefined
+                    }
+                    {...searchForm.register('search')}
+                  />
+                </div>
+              </div>
 
-            <div className="flex items-center gap-2">
-              <Button type="submit" disabled={status === 'loading'}>
-                <Search aria-hidden="true" size={14} />
-                Cari
-              </Button>
-              {search.length > 0 && (
+              {showGroupFilter && (
+                <div className="flex w-full flex-col gap-1.5 sm:w-44">
+                  <Label htmlFor="dormitory-group-filter">Kelompok</Label>
+                  <div>
+                    <Select
+                      value={groupScope}
+                      onValueChange={(value) => {
+                        if (
+                          value === 'ALL' ||
+                          value === 'PUTRA' ||
+                          value === 'PUTRI'
+                        ) {
+                          onGroupScopeChange(value)
+                        }
+                      }}
+                      disabled={status === 'loading'}
+                    >
+                      <SelectTrigger
+                        id="dormitory-group-filter"
+                        className="w-full"
+                      >
+                        <SelectValue>
+                          {formatGroupFilterLabel(groupScope)}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">Semua Kelompok</SelectItem>
+                        {availableFilterGroups.map((group) => (
+                          <SelectItem key={group} value={group}>
+                            {ACADEMIC_GROUP_LABELS[group]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="submit" disabled={status === 'loading'}>
+                  Cari
+                </Button>
+                {hasActiveFilter && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={status === 'loading'}
+                    onClick={handleReset}
+                  >
+                    <RotateCcw aria-hidden="true" size={14} />
+                    Reset
+                  </Button>
+                )}
                 <Button
                   type="button"
+                  size="icon"
                   variant="outline"
-                  onClick={handleReset}
                   disabled={status === 'loading'}
+                  onClick={() => void onRetry()}
+                  aria-label="Muat ulang daftar asrama"
                 >
-                  <RotateCcw aria-hidden="true" size={14} />
-                  Reset
+                  <RefreshCw
+                    aria-hidden="true"
+                    size={14}
+                    className={
+                      status === 'loading' ? 'animate-spin' : undefined
+                    }
+                  />
                 </Button>
-              )}
+              </div>
             </div>
+
+            {searchForm.formState.errors.search && (
+              <p
+                id="dormitory-search-error"
+                className="text-xs text-destructive"
+              >
+                {searchForm.formState.errors.search.message}
+              </p>
+            )}
           </form>
+
+          {status === 'loading' && (
+            <div className="space-y-2.5" aria-busy="true">
+              <div className="h-10 w-full animate-pulse rounded-lg bg-muted/60" />
+              <div className="h-10 w-full animate-pulse rounded-lg bg-muted/40" />
+              <div className="h-10 w-full animate-pulse rounded-lg bg-muted/30" />
+            </div>
+          )}
 
           {status === 'error' && (
             <Alert
@@ -516,47 +391,49 @@ export function DormitoryListPanel({
               className="border-destructive/30 bg-destructive/5"
             >
               <AlertCircle aria-hidden="true" />
-              <AlertTitle>{errorCode ?? 'SERVICE_UNAVAILABLE'}</AlertTitle>
-              <AlertDescription>
-                <p>{errorMessage ?? 'Gagal memuat daftar asrama.'}</p>
+              <AlertTitle>
+                Gagal Memuat Asrama{errorCode ? ` (${errorCode})` : ''}
+              </AlertTitle>
+              <AlertDescription className="space-y-2">
+                <p>
+                  {errorMessage ?? 'Terjadi gangguan saat memuat daftar asrama.'}
+                </p>
                 {requestId && (
-                  <p className="mt-1 font-mono text-xs opacity-90">
+                  <p className="font-mono text-xs opacity-90">
                     ID permintaan: {requestId}
                   </p>
                 )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void onRetry()}
+                >
+                  <RefreshCw aria-hidden="true" size={14} />
+                  Coba Lagi
+                </Button>
               </AlertDescription>
             </Alert>
           )}
 
-          {status === 'loading' ? (
-            <div className="flex flex-col items-center justify-center gap-2.5 py-14 text-center">
-              <Loader2
+          {status === 'ready' && dormitories.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-12 text-center">
+              <Building2
                 aria-hidden="true"
-                className="animate-spin text-primary"
+                className="mb-2 text-muted-foreground"
                 size={24}
               />
-              <p
-                role="status"
-                aria-live="polite"
-                className="text-sm font-medium"
-              >
-                Memuat daftar asrama…
+              <p className="text-sm font-medium">
+                {hasActiveFilter
+                  ? 'Tidak ada asrama yang sesuai filter'
+                  : 'Belum ada asrama dalam cakupan Anda'}
               </p>
-              <p className="text-xs text-muted-foreground">
-                Memuat halaman {page} sesuai cakupan akses Anda.
+              <p className="mt-1 max-w-md text-xs text-muted-foreground">
+                {hasActiveFilter
+                  ? 'Coba ubah kata kunci pencarian atau filter kelompok, atau muat ulang seluruh daftar.'
+                  : 'Tambahkan asrama baru jika memiliki wewenang pengelola, atau hubungi pengelola akses.'}
               </p>
-            </div>
-          ) : status === 'ready' && dormitories.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-12 text-center">
-              <p className="text-sm font-medium text-foreground">
-                Tidak ada asrama ditemukan dalam cakupan Anda
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {search.length > 0
-                  ? 'Ubah kata kunci pencarian atau reset saringan untuk melihat semua asrama dalam cakupan.'
-                  : 'Belum ada asrama terdaftar yang berada dalam cakupan kelompok dan asrama akun Anda.'}
-              </p>
-              {search.length > 0 && (
+              {hasActiveFilter && (
                 <Button
                   type="button"
                   size="sm"
@@ -564,90 +441,135 @@ export function DormitoryListPanel({
                   className="mt-3"
                   onClick={handleReset}
                 >
-                  Tampilkan Semua Asrama
+                  Reset Filter
                 </Button>
               )}
             </div>
           ) : status === 'ready' ? (
-            <div className="overflow-x-auto rounded-xl border border-border/80">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Nama Asrama</TableHead>
-                    <TableHead>Kelompok</TableHead>
-                    <TableHead>Level</TableHead>
-                    <TableHead className="text-right">Aksi</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {dormitories.map((dorm) => (
-                    <TableRow key={dorm.id}>
-                      <TableCell className="font-medium text-foreground">
-                        {dorm.name}
-                      </TableCell>
-                      <TableCell>
-                        <StudentGroupBadge group={dorm.groupScope} />
-                      </TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">
-                        {dorm.level ?? '—'}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Link
-                          to={`/academic/dormitories/${encodeURIComponent(dorm.id)}`}
-                          className={buttonVariants({
-                            size: 'xs',
-                            variant: 'outline',
-                          })}
-                        >
-                          <FolderTree aria-hidden="true" size={13} />
-                          Kelola Struktur
-                        </Link>
-                      </TableCell>
+            <>
+              <div className="space-y-3 md:hidden">
+                {dormitories.map((dorm) => (
+                  <div
+                    key={dorm.id}
+                    className="rounded-lg border border-border/80 bg-card p-3.5 shadow-2xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-medium text-foreground">
+                          {dorm.name}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <StudentGroupBadge group={dorm.groupScope} />
+                          <Badge variant="outline" className="font-mono text-xs">
+                            Level {dorm.level ?? '—'}
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-3 gap-2 rounded-md bg-muted/40 px-2.5 py-2 text-center text-xs">
+                      <div>
+                        <p className="font-semibold text-foreground tabular-nums">
+                          {dorm.trackCount}
+                        </p>
+                        <p className="text-muted-foreground">Fan</p>
+                      </div>
+                      <div>
+                        <p className="font-semibold text-foreground tabular-nums">
+                          {dorm.activeClassCount}
+                        </p>
+                        <p className="text-muted-foreground">Kelas Aktif</p>
+                      </div>
+                      <div>
+                        <p className="font-semibold text-foreground tabular-nums">
+                          {dorm.activeStudentCount}
+                        </p>
+                        <p className="text-muted-foreground">Santri Aktif</p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3">
+                      <Link
+                        to={`/academic/dormitories/${encodeURIComponent(dorm.id)}`}
+                        className={buttonVariants({
+                          size: 'sm',
+                          variant: 'outline',
+                          className: 'w-full',
+                        })}
+                      >
+                        <FolderTree aria-hidden="true" size={14} />
+                        Kelola Struktur
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden overflow-hidden rounded-lg border border-border/70 md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-24">Level</TableHead>
+                      <TableHead>Nama Asrama</TableHead>
+                      <TableHead>Kelompok</TableHead>
+                      <TableHead className="text-right">Fan</TableHead>
+                      <TableHead className="text-right">Kelas Aktif</TableHead>
+                      <TableHead className="text-right">Santri Aktif</TableHead>
+                      <TableHead className="text-right">Aksi</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {dormitories.map((dorm) => (
+                      <TableRow key={dorm.id}>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {dorm.level !== null ? `Level ${dorm.level}` : '—'}
+                        </TableCell>
+                        <TableCell className="font-medium text-foreground">
+                          {dorm.name}
+                        </TableCell>
+                        <TableCell>
+                          <StudentGroupBadge group={dorm.groupScope} />
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {dorm.trackCount}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {dorm.activeClassCount}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {dorm.activeStudentCount}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Link
+                            to={`/academic/dormitories/${encodeURIComponent(dorm.id)}`}
+                            className={buttonVariants({
+                              size: 'sm',
+                              variant: 'outline',
+                            })}
+                          >
+                            <FolderTree aria-hidden="true" size={13} />
+                            Kelola Struktur
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           ) : null}
         </CardContent>
 
-        <CardFooter className="flex flex-col justify-between gap-3 border-t border-border/70 pt-4 sm:flex-row sm:items-center">
-          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            {status === 'ready' ? (
-              <span>
-                Halaman {pagination.page} dari{' '}
-                {Math.max(1, pagination.totalPages)} ({pagination.total} asrama)
-              </span>
-            ) : (
-              <span>Memuat halaman {page}…</span>
-            )}
-            {requestId && (
-              <span className="font-mono">ID permintaan: {requestId}</span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={!canGoPrev}
-              onClick={() => onPageChange(page - 1)}
-            >
-              <ChevronLeft aria-hidden="true" size={14} />
-              Sebelumnya
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={!canGoNext}
-              onClick={() => onPageChange(page + 1)}
-            >
-              Berikutnya
-              <ChevronRight aria-hidden="true" size={14} />
-            </Button>
-          </div>
+        <CardFooter className="border-t border-border/70 pt-3">
+          <PaginationBar
+            className="w-full pt-0"
+            page={page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            itemLabel="asrama"
+            disabled={status !== 'ready'}
+            onPageChange={onPageChange}
+          />
         </CardFooter>
       </Card>
     </section>

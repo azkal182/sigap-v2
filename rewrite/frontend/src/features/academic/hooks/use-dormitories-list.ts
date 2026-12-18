@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiClientError, type ApiPaginationMeta } from '@/lib/api-client'
-import { fetchDormitoriesList, type DormitoryItem } from '../api/academic'
+import {
+  fetchDormitoriesList,
+  type AcademicGroupScope,
+  type DormitoryListItem,
+} from '../api/academic'
 
 export type DormitoriesListStatus = 'loading' | 'ready' | 'forbidden' | 'error'
+export type DormitoryGroupFilter = 'ALL' | AcademicGroupScope
 
 interface DormitoriesListSnapshot {
   status: DormitoriesListStatus
-  dormitories: DormitoryItem[]
+  dormitories: DormitoryListItem[]
   pagination: ApiPaginationMeta
   requestId: string | null
   errorCode: string | null
@@ -36,6 +41,7 @@ async function resolveDormitoriesList(
   page: number,
   limit: number,
   search: string,
+  groupScope: DormitoryGroupFilter,
   signal: AbortSignal,
 ): Promise<DormitoriesListSnapshot | 'unauthenticated' | null> {
   try {
@@ -44,6 +50,7 @@ async function resolveDormitoriesList(
         page,
         limit,
         ...(search.trim() ? { search: search.trim() } : {}),
+        ...(groupScope !== 'ALL' ? { groupScope } : {}),
       },
       signal,
     )
@@ -102,9 +109,11 @@ async function resolveDormitoriesList(
 export interface UseDormitoriesListResult extends DormitoriesListSnapshot {
   page: number
   search: string
+  groupScope: DormitoryGroupFilter
   setPage: (page: number) => void
   applySearch: (search: string) => void
-  resetSearch: () => void
+  setGroupScope: (groupScope: DormitoryGroupFilter) => void
+  resetFilters: () => void
   retry: () => Promise<void>
 }
 
@@ -112,8 +121,16 @@ export function useDormitoriesList(
   pageSize = 25,
   onUnauthenticated?: () => void,
 ): UseDormitoriesListResult {
-  const [query, setQuery] = useState({ page: 1, search: '' })
-  const requestKey = `${query.page}::${query.search}`
+  const [query, setQuery] = useState<{
+    page: number
+    search: string
+    groupScope: DormitoryGroupFilter
+  }>({
+    page: 1,
+    search: '',
+    groupScope: 'ALL',
+  })
+  const requestKey = `${query.page}::${query.search}::${query.groupScope}`
   const [prevKey, setPrevKey] = useState(requestKey)
   const [snapshot, setSnapshot] = useState<DormitoriesListSnapshot>(() =>
     emptySnapshot('loading', 1, pageSize),
@@ -144,6 +161,7 @@ export function useDormitoriesList(
       query.page,
       pageSize,
       query.search,
+      query.groupScope,
       controller.signal,
     )
     if (!mountedRef.current || controllerRef.current !== controller) {
@@ -156,7 +174,7 @@ export function useDormitoriesList(
     if (next) {
       setSnapshot(next)
     }
-  }, [query.page, query.search, pageSize])
+  }, [query.page, query.search, query.groupScope, pageSize])
 
   useEffect(() => {
     mountedRef.current = true
@@ -166,6 +184,7 @@ export function useDormitoriesList(
       query.page,
       pageSize,
       query.search,
+      query.groupScope,
       controller.signal,
     ).then((next) => {
       if (!mountedRef.current || controllerRef.current !== controller) {
@@ -184,27 +203,33 @@ export function useDormitoriesList(
       controllerRef.current?.abort()
       controllerRef.current = null
     }
-  }, [query.page, query.search, pageSize])
+  }, [query.page, query.search, query.groupScope, pageSize])
 
   const setPage = useCallback((nextPage: number) => {
     setQuery((prev) => ({ ...prev, page: Math.max(1, nextPage) }))
   }, [])
 
   const applySearch = useCallback((nextSearch: string) => {
-    setQuery({ page: 1, search: nextSearch.trim() })
+    setQuery((prev) => ({ ...prev, page: 1, search: nextSearch.trim() }))
   }, [])
 
-  const resetSearch = useCallback(() => {
-    setQuery({ page: 1, search: '' })
+  const setGroupScope = useCallback((nextGroup: DormitoryGroupFilter) => {
+    setQuery((prev) => ({ ...prev, page: 1, groupScope: nextGroup }))
+  }, [])
+
+  const resetFilters = useCallback(() => {
+    setQuery({ page: 1, search: '', groupScope: 'ALL' })
   }, [])
 
   return {
     ...snapshot,
     page: query.page,
     search: query.search,
+    groupScope: query.groupScope,
     setPage,
     applySearch,
-    resetSearch,
+    setGroupScope,
+    resetFilters,
     retry: executeFetch,
   }
 }

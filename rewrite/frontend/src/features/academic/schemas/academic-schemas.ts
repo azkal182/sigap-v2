@@ -87,9 +87,13 @@ export const createDormitoryFormSchema = z.object({
       message: 'Nama asrama maksimal 255 byte.',
     }),
   groupScope: z.enum(['PUTRA', 'PUTRI']),
-  level: z.string().refine((val) => Number.isInteger(parseIntegerField(val)), {
-    message: 'Level asrama harus berupa bilangan bulat.',
-  }),
+  level: z.string().refine(
+    (val) => {
+      const n = parseIntegerField(val)
+      return Number.isInteger(n) && n >= 1
+    },
+    { message: 'Level asrama harus bilangan bulat minimal 1.' },
+  ),
 }) satisfies z.ZodType<CreateDormitoryFormValues>
 
 export interface UpdateDormitoryFormValues {
@@ -106,9 +110,13 @@ export const updateDormitoryFormSchema = z.object({
     .refine((val) => byteLength(val.trim()) <= 255, {
       message: 'Nama asrama maksimal 255 byte.',
     }),
-  level: z.string().refine((val) => Number.isInteger(parseIntegerField(val)), {
-    message: 'Level asrama harus berupa bilangan bulat.',
-  }),
+  level: z.string().refine(
+    (val) => {
+      const n = parseIntegerField(val)
+      return Number.isInteger(n) && n >= 1
+    },
+    { message: 'Level asrama harus bilangan bulat minimal 1.' },
+  ),
 }) satisfies z.ZodType<UpdateDormitoryFormValues>
 
 export interface CreateTrackFormValues {
@@ -178,7 +186,7 @@ export interface AttachTrackFormValues {
 
 export const attachTrackFormSchema = z.object({
   trackId: z.string().regex(UUID_REGEX, {
-    message: 'Masukkan UUID fan yang valid.',
+    message: 'Pilih fan yang akan dihubungkan.',
   }),
   level: z
     .string()
