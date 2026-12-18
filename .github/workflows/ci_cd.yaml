@@ -38,33 +38,38 @@ jobs:
 
   #---
 
-  # Job untuk build aplikasi
+  # Job untuk build aplikasi (matrix 2 target: old & new)
   build:
     needs: start_notify
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        app: [sigap]
+        target: [old, new]
         include:
-          # - app: dev
-          #   port: 4042
-          #   folder: dev
-          #   db: sigap_v2
-          #   env: staging
-          #   url: https://dev.amtsilatipusat.com
-          - app: sigap
+          - target: old
+            app: sigap
             port: 4043
             folder: sigap
             db: sigap_v2
             env: production
             url: https://sigap.amtsilatipusat.com
+            migrate_in_ci: 'true'
+          - target: new
+            app: sigap
+            port: 4043
+            folder: sigap
+            db: sigap_v2
+            env: production
+            url: https://sigap.amtsilatipusat.com
+            migrate_in_ci: 'false'
 
     outputs:
       build_status: ${{ job.status }}
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Verify pnpm-lock.yaml exists
         run: |
@@ -76,18 +81,18 @@ jobs:
           fi
 
       - name: Setup Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: '20.x'
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v2
+        uses: pnpm/action-setup@v4
         with:
           version: 9.15.2
 
       # --- Implementasi Cache ---
       - name: Cache pnpm store
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.pnpm-store
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -95,7 +100,7 @@ jobs:
             ${{ runner.os }}-pnpm-store-
 
       - name: Cache node_modules
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: node_modules
           key: ${{ runner.os }}-node-modules-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -103,58 +108,87 @@ jobs:
             ${{ runner.os }}-node-modules-
 
       - name: Cache Next.js build cache
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ./.next/cache
-          key: ${{ runner.os }}-nextjs-build-${{ hashFiles('**/pnpm-lock.yaml', '**/*.js', '**/*.jsx', '**/*.ts', '**/*.tsx') }}
+          key: ${{ runner.os }}-nextjs-build-${{ matrix.target }}-${{ hashFiles('**/pnpm-lock.yaml', '**/*.js', '**/*.jsx', '**/*.ts', '**/*.tsx') }}
           restore-keys: |
-            ${{ runner.os }}-nextjs-build-
+            ${{ runner.os }}-nextjs-build-${{ matrix.target }}-
       # --- Akhir Implementasi Cache ---
-      - name: Create .env file
+
+      - name: Create .env file for build (${{ matrix.target }})
+        env:
+          TARGET: ${{ matrix.target }}
+          OLD_DB_USER: ${{ secrets.DB_USER }}
+          OLD_DB_PASS: ${{ secrets.DB_PASS }}
+          OLD_DB_HOST: ${{ secrets.DB_HOST }}
+          NEW_APP_URL: ${{ secrets.NEW_APP_URL }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN_REPORT: ${{ secrets.TELEGRAM_BOT_TOKEN_REPORT }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REDIS_HOST: ${{ secrets.REDIS_HOST }}
+          REDIS_PORT: ${{ secrets.REDIS_PORT }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          WHATSAPP_API_KEY: ${{ secrets.WHATSAPP_API_KEY }}
+          WA_API_KEY: ${{ secrets.WA_API_KEY }}
+          WA_ENDPOINT: ${{ secrets.WA_ENDPOINT }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          DRIVE_DAUROH_FOLDER_ID: ${{ secrets.DRIVE_DAUROH_FOLDER_ID }}
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          API_KEY: ${{ secrets.API_KEY }}
         run: |
-          echo "DIRECT_DATABASE_URL=postgresql://${{ secrets.DB_USER }}:${{ secrets.DB_PASS }}@${{ secrets.DB_HOST }}:35060/${{ matrix.db }}" > .env
-          echo "DATABASE_URL=postgresql://${{ secrets.DB_USER }}:${{ secrets.DB_PASS }}@${{ secrets.DB_HOST }}:35060/${{ matrix.db }}?pgbouncer=true" > .env
-          echo "NEXTAUTH_URL=${{ matrix.url }}" >> .env
-          echo "AUTH_TRUST_HOST=${{ matrix.url }}" >> .env
-          echo "AUTH_SECRET=${{ secrets.AUTH_SECRET }}" >> .env
-          echo "TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}" >> .env
-          echo "TELEGRAM_BOT_TOKEN_REPORT=${{ secrets.TELEGRAM_BOT_TOKEN_REPORT }}" >> .env
-          echo "TELEGRAM_CHAT_ID=${{ secrets.TELEGRAM_CHAT_ID }}" >> .env
-          echo "HUSKY=0" >> .env
-          echo "NODE_ENV=${{ matrix.env }}" >> .env
-          echo "NEXT_PUBLIC_IS_PRODUCTION=${{ matrix.env }}" >> .env
-          echo "NEXT_PUBLIC_APP_VERSION=${{ needs.start_notify.outputs.project_version || '1.0.0' }}" >> .env
+          if [ "$TARGET" = "old" ]; then
+            DIRECT_DB_URL="postgresql://${OLD_DB_USER}:${OLD_DB_PASS}@${OLD_DB_HOST}:35060/${{ matrix.db }}"
+            DB_URL="postgresql://${OLD_DB_USER}:${OLD_DB_PASS}@${OLD_DB_HOST}:35060/${{ matrix.db }}?pgbouncer=true"
+            APP_URL="${{ matrix.url }}"
+          else
+            # DB baru hanya dapat diakses dari dalam server baru; pakai placeholder valid untuk prisma generate & next build
+            DIRECT_DB_URL="postgresql://build:build@127.0.0.1:5432/${{ matrix.db }}"
+            DB_URL="postgresql://build:build@127.0.0.1:5432/${{ matrix.db }}"
+            APP_URL="${NEW_APP_URL:-${{ matrix.url }}}"
+          fi
 
-          echo "REDIS_HOST=${{ secrets.REDIS_HOST }}" >> .env
-          echo "REDIS_PORT=${{ secrets.REDIS_PORT }}" >> .env
-          echo "REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }}" >> .env
-          echo "WHATSAPP_API_KEY=${{ secrets.WHATSAPP_API_KEY }}" >> .env
-          echo "WA_API_KEY=${{ secrets.WA_API_KEY }}" >> .env
-          echo "WA_ENDPOINT=${{ secrets.WA_ENDPOINT }}" >> .env
-
-          # Google Drive (OAuth2)
-          echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> .env
-          echo "GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}" >> .env
-          echo "GOOGLE_REFRESH_TOKEN=${{ secrets.GOOGLE_REFRESH_TOKEN }}" >> .env
-          echo "DRIVE_DAUROH_FOLDER_ID=${{ secrets.DRIVE_DAUROH_FOLDER_ID }}" >> .env
-          echo "DRIVE_PUBLIC=true" >> .env
-
-          # Dauroh config
-          echo "DAUROH_MAX_FILE_SIZE_MB=100" >> .env
-          echo "DAUROH_MAX_UPLOADS=5" >> .env
-
-          # Eksternal API config
-          echo "API_BASE_URL=${{ secrets.API_BASE_URL }}" >> .env
-          echo "API_KEY=${{ secrets.API_KEY }}" >> .env
+          sed 's/^          //' > .env <<EOF
+          DIRECT_DATABASE_URL=${DIRECT_DB_URL}
+          DATABASE_URL=${DB_URL}
+          NEXTAUTH_URL=${APP_URL}
+          AUTH_TRUST_HOST=${APP_URL}
+          AUTH_SECRET=${AUTH_SECRET}
+          TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+          TELEGRAM_BOT_TOKEN_REPORT=${TELEGRAM_BOT_TOKEN_REPORT}
+          TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+          HUSKY=0
+          NODE_ENV=${{ matrix.env }}
+          NEXT_PUBLIC_IS_PRODUCTION=${{ matrix.env }}
+          NEXT_PUBLIC_APP_VERSION=${{ needs.start_notify.outputs.project_version || '1.0.0' }}
+          REDIS_HOST=${REDIS_HOST}
+          REDIS_PORT=${REDIS_PORT}
+          REDIS_PASSWORD=${REDIS_PASSWORD}
+          WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
+          WA_API_KEY=${WA_API_KEY}
+          WA_ENDPOINT=${WA_ENDPOINT}
+          GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+          GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+          GOOGLE_REFRESH_TOKEN=${GOOGLE_REFRESH_TOKEN}
+          DRIVE_DAUROH_FOLDER_ID=${DRIVE_DAUROH_FOLDER_ID}
+          DRIVE_PUBLIC=true
+          DAUROH_MAX_FILE_SIZE_MB=100
+          DAUROH_MAX_UPLOADS=5
+          API_BASE_URL=${API_BASE_URL}
+          API_KEY=${API_KEY}
+          EOF
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run Prisma Migrations
+      - name: Run Prisma Migrations (old target via CI)
+        if: matrix.migrate_in_ci == 'true'
         env:
           DIRECT_DATABASE_URL: postgresql://${{ secrets.DB_USER }}:${{ secrets.DB_PASS }}@${{ secrets.DB_HOST }}:35060/${{ matrix.db }}?pgbouncer=true
           DATABASE_URL: postgresql://${{ secrets.DB_USER }}:${{ secrets.DB_PASS }}@${{ secrets.DB_HOST }}:35060/${{ matrix.db }}?pgbouncer=true
-
         run: |
           for i in {1..3}; do
             npx prisma migrate deploy && exit 0 || true
@@ -186,91 +220,215 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          # Perbaikan: Membuat nama artefak unik per aplikasi
-          name: absensi-build-tarball-${{ matrix.app }}
+          name: absensi-build-tarball-${{ matrix.target }}-${{ matrix.app }}
           path: build-files.tar.gz
           retention-days: 1
       # --- Akhir Mengelola Artefak ---
 
   #---
 
-  # Job untuk deploy aplikasi
+  # Job untuk deploy aplikasi (matrix 2 target: old & new)
   deploy:
     needs: [build, start_notify]
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        app: [sigap]
+        target: [old, new]
         include:
-          # - app: dev
-          #   port: 4042
-          #   folder: dev
-          #   db: sigap_v2
-          #   env: staging
-          #   url: https://dev.amtsilatipusat.com
-          - app: sigap
+          - target: old
+            app: sigap
             port: 4043
             folder: sigap
             db: sigap_v2
             env: production
             url: https://sigap.amtsilatipusat.com
+            migrate_on_vps: 'false'
+          - target: new
+            app: sigap
+            port: 4043
+            folder: sigap
+            db: sigap_v2
+            env: production
+            url: https://sigap.amtsilatipusat.com
+            migrate_on_vps: 'true'
 
     steps:
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
-          # Perbaikan: Mengunduh artefak dengan nama unik yang sesuai
-          name: absensi-build-tarball-${{ matrix.app }}
+          name: absensi-build-tarball-${{ matrix.target }}-${{ matrix.app }}
           path: ./
 
-      - name: Add SSH key
+      - name: Resolve target SSH configuration
+        id: target_cfg
+        env:
+          TARGET: ${{ matrix.target }}
+          OLD_IP: ${{ secrets.VPS_IP }}
+          OLD_USER: ${{ secrets.VPS_USER }}
+          OLD_PORT: ${{ secrets.VPS_PORT }}
+          NEW_IP: ${{ secrets.NEW_VPS_IP }}
+          NEW_USER: ${{ secrets.NEW_VPS_USER }}
+          NEW_PORT: ${{ secrets.NEW_VPS_PORT }}
+        run: |
+          if [ "$TARGET" = "old" ]; then
+            echo "vps_ip=${OLD_IP}" >> "$GITHUB_OUTPUT"
+            echo "vps_user=${OLD_USER}" >> "$GITHUB_OUTPUT"
+            echo "vps_port=${OLD_PORT:-22}" >> "$GITHUB_OUTPUT"
+          else
+            echo "vps_ip=${NEW_IP}" >> "$GITHUB_OUTPUT"
+            echo "vps_user=${NEW_USER}" >> "$GITHUB_OUTPUT"
+            echo "vps_port=${NEW_PORT:-22}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Add SSH key (old)
+        if: matrix.target == 'old'
         uses: webfactory/ssh-agent@v0.9.0
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
+      - name: Add SSH key (new)
+        if: matrix.target == 'new'
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.NEW_SSH_PRIVATE_KEY }}
+
       - name: Add known hosts entry
         run: |
-          ssh-keyscan ${{ secrets.VPS_IP }} >> ~/.ssh/known_hosts
+          mkdir -p ~/.ssh
+          ssh-keyscan -p "${{ steps.target_cfg.outputs.vps_port }}" "${{ steps.target_cfg.outputs.vps_ip }}" >> ~/.ssh/known_hosts
 
-      - name: Clone or pull on VPS
+      - name: Clone or pull on VPS (${{ matrix.target }})
         run: |
-          ssh -tt ${{ secrets.VPS_USER }}@${{ secrets.VPS_IP }} << EOF
-          if [ ! -d "/home/${{ secrets.VPS_USER }}/project/${{ matrix.folder }}" ]; then
+          ssh -p "${{ steps.target_cfg.outputs.vps_port }}" "${{ steps.target_cfg.outputs.vps_user }}@${{ steps.target_cfg.outputs.vps_ip }}" << 'EOF'
+          set -euo pipefail
+          APP_DIR="$HOME/project/${{ matrix.folder }}"
+          if [ ! -d "$APP_DIR" ]; then
             echo "Directory not found, cloning..."
+            mkdir -p "$HOME/project"
             GIT_URL="https://${{ secrets.GH_PAT }}@github.com/azkal182/sigap-v2.git"
-            git clone "\$GIT_URL" /home/${{ secrets.VPS_USER }}/project/${{ matrix.folder }}
-            cd /home/${{ secrets.VPS_USER }}/project/${{ matrix.folder }}
+            git clone "$GIT_URL" "$APP_DIR"
+            cd "$APP_DIR"
             git checkout main
           else
             echo "Directory exists, pulling latest code..."
-            cd /home/${{ secrets.VPS_USER }}/project/${{ matrix.folder }}
+            cd "$APP_DIR"
             git pull origin main
           fi
-          exit
           EOF
 
-      - name: Deploy to VPS
+      - name: Deploy to VPS (${{ matrix.target }})
+        env:
+          TARGET: ${{ matrix.target }}
+          MIGRATE_ON_VPS: ${{ matrix.migrate_on_vps }}
+          APP_NAME: ${{ matrix.app }}
+          APP_PORT: ${{ matrix.port }}
+          APP_FOLDER: ${{ matrix.folder }}
+          APP_ENV: ${{ matrix.env }}
+          APP_VERSION: ${{ needs.start_notify.outputs.project_version || '2.0.0' }}
+          OLD_DB_USER: ${{ secrets.DB_USER }}
+          OLD_DB_PASS: ${{ secrets.DB_PASS }}
+          OLD_DB_HOST: ${{ secrets.DB_HOST }}
+          OLD_DB_NAME: ${{ matrix.db }}
+          OLD_APP_URL: ${{ matrix.url }}
+          NEW_DATABASE_URL: ${{ secrets.NEW_DATABASE_URL }}
+          NEW_DIRECT_DATABASE_URL: ${{ secrets.NEW_DIRECT_DATABASE_URL }}
+          NEW_APP_URL: ${{ secrets.NEW_APP_URL }}
+          NEW_REDIS_HOST: ${{ secrets.NEW_REDIS_HOST }}
+          NEW_REDIS_PORT: ${{ secrets.NEW_REDIS_PORT }}
+          NEW_REDIS_PASSWORD: ${{ secrets.NEW_REDIS_PASSWORD }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          NEW_AUTH_SECRET: ${{ secrets.NEW_AUTH_SECRET }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BOT_TOKEN_REPORT: ${{ secrets.TELEGRAM_BOT_TOKEN_REPORT }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REDIS_HOST: ${{ secrets.REDIS_HOST }}
+          REDIS_PORT: ${{ secrets.REDIS_PORT }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          WHATSAPP_API_KEY: ${{ secrets.WHATSAPP_API_KEY }}
+          WA_API_KEY: ${{ secrets.WA_API_KEY }}
+          WA_ENDPOINT: ${{ secrets.WA_ENDPOINT }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          DRIVE_DAUROH_FOLDER_ID: ${{ secrets.DRIVE_DAUROH_FOLDER_ID }}
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          API_KEY: ${{ secrets.API_KEY }}
         run: |
-          rsync -avz build-files.tar.gz ${{ secrets.VPS_USER }}@${{ secrets.VPS_IP }}:/home/${{ secrets.VPS_USER }}/project/${{ matrix.folder }}/
+          if [ "$TARGET" = "old" ]; then
+            FINAL_DIRECT_DB_URL="postgresql://${OLD_DB_USER}:${OLD_DB_PASS}@${OLD_DB_HOST}:35060/${OLD_DB_NAME}"
+            FINAL_DB_URL="postgresql://${OLD_DB_USER}:${OLD_DB_PASS}@${OLD_DB_HOST}:35060/${OLD_DB_NAME}?pgbouncer=true"
+            FINAL_APP_URL="${OLD_APP_URL}"
+            FINAL_AUTH_SECRET="${AUTH_SECRET}"
+            FINAL_REDIS_HOST="${REDIS_HOST}"
+            FINAL_REDIS_PORT="${REDIS_PORT}"
+            FINAL_REDIS_PASSWORD="${REDIS_PASSWORD}"
+          else
+            FINAL_DB_URL="${NEW_DATABASE_URL}"
+            FINAL_DIRECT_DB_URL="${NEW_DIRECT_DATABASE_URL:-${NEW_DATABASE_URL}}"
+            FINAL_APP_URL="${NEW_APP_URL:-${OLD_APP_URL}}"
+            FINAL_AUTH_SECRET="${NEW_AUTH_SECRET:-${AUTH_SECRET}}"
+            FINAL_REDIS_HOST="${NEW_REDIS_HOST:-127.0.0.1}"
+            FINAL_REDIS_PORT="${NEW_REDIS_PORT:-6379}"
+            FINAL_REDIS_PASSWORD="${NEW_REDIS_PASSWORD:-}"
+          fi
 
-          ssh ${{ secrets.VPS_USER }}@${{ secrets.VPS_IP }} << EOF
+          sed 's/^          //' > .env.deploy <<EOF
+          DIRECT_DATABASE_URL=${FINAL_DIRECT_DB_URL}
+          DATABASE_URL=${FINAL_DB_URL}
+          NEXTAUTH_URL=${FINAL_APP_URL}
+          AUTH_TRUST_HOST=${FINAL_APP_URL}
+          AUTH_SECRET=${FINAL_AUTH_SECRET}
+          JWT_SECRET=${JWT_SECRET}
+          TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+          TELEGRAM_BOT_TOKEN_REPORT=${TELEGRAM_BOT_TOKEN_REPORT}
+          TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+          NEXT_PUBLIC_APP_VERSION=${APP_VERSION}
+          NODE_ENV=${APP_ENV}
+          NEXT_PUBLIC_IS_PRODUCTION=${APP_ENV}
+          HUSKY=0
+          REDIS_HOST=${FINAL_REDIS_HOST}
+          REDIS_PORT=${FINAL_REDIS_PORT}
+          REDIS_PASSWORD=${FINAL_REDIS_PASSWORD}
+          WHATSAPP_API_KEY=${WHATSAPP_API_KEY}
+          WA_API_KEY=${WA_API_KEY}
+          WA_ENDPOINT=${WA_ENDPOINT}
+          GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+          GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+          GOOGLE_REFRESH_TOKEN=${GOOGLE_REFRESH_TOKEN}
+          DRIVE_DAUROH_FOLDER_ID=${DRIVE_DAUROH_FOLDER_ID}
+          DRIVE_PUBLIC=true
+          DAUROH_MAX_FILE_SIZE_MB=100
+          DAUROH_MAX_UPLOADS=5
+          API_BASE_URL=${API_BASE_URL}
+          API_KEY=${API_KEY}
+          EOF
+          chmod 600 .env.deploy
+
+          rsync -avz -e "ssh -p ${{ steps.target_cfg.outputs.vps_port }}" build-files.tar.gz .env.deploy "${{ steps.target_cfg.outputs.vps_user }}@${{ steps.target_cfg.outputs.vps_ip }}:~/project/${APP_FOLDER}/"
+
+          ssh -p "${{ steps.target_cfg.outputs.vps_port }}" "${{ steps.target_cfg.outputs.vps_user }}@${{ steps.target_cfg.outputs.vps_ip }}" "MIGRATE_ON_VPS=${MIGRATE_ON_VPS} APP_NAME=${APP_NAME} APP_PORT=${APP_PORT} APP_FOLDER=${APP_FOLDER} bash -s" << 'EOF'
+          set -euo pipefail
 
           # Load NVM di awal agar node/pnpm tersedia sepanjang sesi
-          export NVM_DIR="\$HOME/.nvm"
-          [ -s "\$NVM_DIR/nvm.sh" ] && . "\$NVM_DIR/nvm.sh"
-          NODE_BIN=\$(nvm which current)
-          PNPM_BIN="\$(dirname \$NODE_BIN)/pnpm"
-          echo "Using node: \$NODE_BIN"
-          echo "Using pnpm: \$PNPM_BIN"
+          export NVM_DIR="$HOME/.nvm"
+          [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+          NODE_BIN=$(nvm which current)
+          PNPM_BIN="$(dirname "$NODE_BIN")/pnpm"
+          echo "Using node: $NODE_BIN"
+          echo "Using pnpm: $PNPM_BIN"
 
-          cd /home/${{ secrets.VPS_USER }}/project/${{ matrix.folder }}
+          cd "$HOME/project/$APP_FOLDER"
 
           # Hapus file lama termasuk semua file build Next.js 16
           rm -rf .next/ public/ package.json pnpm-lock.yaml next.config.ts tailwind.config.ts tsconfig.json .env.example
 
-          # Ekstrak artefak
+          # Ekstrak artefak & pasang .env
           tar -xzf build-files.tar.gz
-          rm build-files.tar.gz
+          rm -f build-files.tar.gz
+          mv .env.deploy .env
+          chmod 600 .env
 
           # Verifikasi struktur build Next.js 16
           echo "Verifying Next.js 16 build structure..."
@@ -282,110 +440,46 @@ jobs:
             exit 1
           fi
 
-          # Periksa file manifest yang diharapkan Next.js 16
           if [ -f ".next/server/app-manifest.json" ] || [ -d ".next/server/pages" ] || [ -d ".next/server/app" ]; then
             echo "✓ Next.js 16 server files found"
           else
             echo "⚠️ Next.js 16 server structure not as expected, but continuing..."
           fi
 
-          # Buat .env
-          rm .env
-          echo "DIRECT_DATABASE_URL=postgresql://${{ secrets.DB_USER }}:${{ secrets.DB_PASS }}@${{ secrets.DB_HOST }}:35060/${{ matrix.db }}" >> .env
-          echo "DATABASE_URL=postgresql://${{ secrets.DB_USER }}:${{ secrets.DB_PASS }}@${{ secrets.DB_HOST }}:35060/${{ matrix.db }}?pgbouncer=true" >> .env
-          echo "NEXTAUTH_URL=${{ matrix.url }}" >> .env
-          echo "AUTH_TRUST_HOST=${{ matrix.url }}" >> .env
-          echo "AUTH_SECRET=${{ secrets.AUTH_SECRET }}" >> .env
-          echo "TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}" >> .env
-          echo "TELEGRAM_BOT_TOKEN_REPORT=${{ secrets.TELEGRAM_BOT_TOKEN_REPORT }}" >> .env
-          echo "TELEGRAM_CHAT_ID=${{ secrets.TELEGRAM_CHAT_ID }}" >> .env
-          echo "NEXT_PUBLIC_APP_VERSION=${{ needs.start_notify.outputs.project_version || '2.0.0' }}" >> .env
-          echo "NODE_ENV=${{ matrix.env }}" >> .env
-          echo "NEXT_PUBLIC_IS_PRODUCTION=${{ matrix.env }}" >> .env
-          echo "HUSKY=0" >> .env
+          # Install dependensi produksi (--ignore-scripts agar postinstall prisma generate tidak gagal tanpa devDependencies)
+          "$PNPM_BIN" install --prod --frozen-lockfile --ignore-scripts
 
-          echo "REDIS_HOST=${{ secrets.REDIS_HOST }}" >> .env
-          echo "REDIS_PORT=${{ secrets.REDIS_PORT }}" >> .env
-          echo "REDIS_PASSWORD=${{ secrets.REDIS_PASSWORD }}" >> .env
-          echo "WHATSAPP_API_KEY=${{ secrets.WHATSAPP_API_KEY }}" >> .env
-          echo "WA_API_KEY=${{ secrets.WA_API_KEY }}" >> .env
-          echo "WA_ENDPOINT=${{ secrets.WA_ENDPOINT }}" >> .env
-
-          # Google Drive (OAuth2)
-          echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> .env
-          echo "GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}" >> .env
-          echo "GOOGLE_REFRESH_TOKEN=${{ secrets.GOOGLE_REFRESH_TOKEN }}" >> .env
-          echo "DRIVE_DAUROH_FOLDER_ID=${{ secrets.DRIVE_DAUROH_FOLDER_ID }}" >> .env
-          echo "DRIVE_PUBLIC=true" >> .env
-
-          # Dauroh config
-          echo "DAUROH_MAX_FILE_SIZE_MB=100" >> .env
-          echo "DAUROH_MAX_UPLOADS=5" >> .env
-
-          # Eksternal API config
-          echo "API_BASE_URL=${{ secrets.API_BASE_URL }}" >> .env
-          echo "API_KEY=${{ secrets.API_KEY }}" >> .env
-
-          # Install dependensi dengan pnpm dari NVM
-          "\$PNPM_BIN" install --prod --frozen-lockfile
-
-          # Verify Next.js 16 build structure and files
-          echo "🔍 Verifying Next.js 16 deployment files..."
-
-          # Check critical Next.js 16 files
-          REQUIRED_FILES=(".next/server/next-server.js.nft" ".next/server/middleware-manifest.json" ".next/server/app-manifest.json")
-          MISSING_FILES=()
-
-          for file in "${REQUIRED_FILES[@]}"; do
-            if [ -f "$file" ]; then
-              echo "✓ Found: $file"
-            else
-              echo "⚠️  Missing: $file"
-              MISSING_FILES+=("$file")
-            fi
-          done
-
-          # Check for required directories
-          REQUIRED_DIRS=(".next/static" ".next/server" ".next/cache")
-          for dir in "${REQUIRED_DIRS[@]}"; do
-            if [ -d "$dir" ]; then
-              echo "✓ Found directory: $dir"
-            else
-              echo "⚠️  Missing directory: $dir"
-            fi
-          done
-
-          # If critical files are missing, attempt to fix with Next.js 16 specific commands
-          if [ ${#MISSING_FILES[@]} -gt 0 ]; then
-            echo "🔧 Attempting to fix missing Next.js 16 files..."
-
-            # Try to regenerate missing files if possible
-            if [ -f "package.json" ] && [ -d "node_modules" ]; then
-              echo "Running Next.js build verification..."
-              npx next build --debug 2>&1 | head -20 || echo "Build verification completed with warnings"
-            fi
+          # Jalankan Prisma migrate deploy di dalam VPS jika target menggunakan DB privat (server baru)
+          if [ "$MIGRATE_ON_VPS" = "true" ]; then
+            echo "Running Prisma migrations on VPS..."
+            for i in 1 2 3; do
+              "$PNPM_BIN" dlx prisma@7.1.0 migrate deploy && break || true
+              if [ "$i" -eq 3 ]; then
+                echo "Failed to run Prisma migrations after 3 attempts."
+                exit 1
+              fi
+              echo "Migration failed, retrying in 5 seconds ($i/3)..."
+              sleep 5
+            done
           fi
 
-
-          # Restart PM2 dengan penanganan error yang lebih baik
+          # Restart PM2
           echo "🔄 Restarting PM2 process..."
-          if pm2 describe ${{ matrix.app }} > /dev/null 2>&1; then
+          if pm2 describe "$APP_NAME" > /dev/null 2>&1; then
             echo "Stopping existing process..."
-            pm2 stop ${{ matrix.app }} || echo "Failed to stop process (may not be running)"
-            pm2 delete ${{ matrix.app }} || echo "Failed to delete process (may not exist)"
+            pm2 stop "$APP_NAME" || echo "Failed to stop process (may not be running)"
+            pm2 delete "$APP_NAME" || echo "Failed to delete process (may not exist)"
           fi
 
-          # Start dengan path absolut node dari NVM (fix: pm2 start npm gagal karena NVM)
-          echo "Starting application on port ${{ matrix.port }}..."
-          pm2 start "\$NODE_BIN" \
-            --name "${{ matrix.app }}" \
-            -- node_modules/next/dist/bin/next start -p ${{ matrix.port }}
+          echo "Starting application on port $APP_PORT..."
+          pm2 start "$NODE_BIN" \
+            --name "$APP_NAME" \
+            -- node_modules/next/dist/bin/next start -p "$APP_PORT"
 
-          # Verifikasi aplikasi berjalan
           sleep 5
-          if pm2 describe ${{ matrix.app }} > /dev/null; then
+          if pm2 describe "$APP_NAME" > /dev/null; then
             echo "✅ Application started successfully"
-            pm2 logs ${{ matrix.app }} --lines 10 --nostream || echo "No logs available"
+            pm2 logs "$APP_NAME" --lines 10 --nostream || echo "No logs available"
           else
             echo "❌ Failed to start application"
             exit 1
